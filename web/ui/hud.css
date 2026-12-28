@@ -33,6 +33,3 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 #ui [hidden]{display:none!important}
 @media(min-width:800px){#ui .low.one{right:auto;width:470px;top:0;display:flex;flex-direction:column;justify-content:flex-end;padding:0 60px 48px 48px;background:radial-gradient(90% 62% at 0 100%,rgba(var(--shade),.8),rgba(var(--shade),.5) 45%,rgba(var(--shade),0) 100%)!important}#ui h1{font-size:60px}}
 @media(prefers-reduced-motion:reduce){#ui .low{transition:none}}
-#wait{position:fixed;inset:0;z-index:3;display:grid;place-items:center;font:600 clamp(56px,17vw,150px)/1 Host,system-ui,sans-serif;letter-spacing:-.045em;color:#fffaf0;background:#4f7f7d;transition:opacity 1s;text-transform:capitalize}
-body[data-place=rookery] #wait{background:#a7dcd3;color:#17222d}body[data-place=patio] #wait{background:#e8436a}
-#wait.off{opacity:0;pointer-events:none}

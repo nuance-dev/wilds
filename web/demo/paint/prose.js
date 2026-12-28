@@ -1,7 +1,5 @@
 // Body text for pages nobody reads closely, but somebody will: each project has its own few honest sentences.
 export const PROSE = {
-  vaccine:
-    'We followed everyone for 28 days and called those who missed a visit. Two families had moved away. Fever was measured at home, twice a day, and written in a small book. Nobody knew who had been given salt water. The books were read by two people who did not talk to each other. Where they disagreed, a third one looked. Children answered as well as adults, and for longer. We do not know yet if it lasts a second year. Nights were warmer than we had planned for, and one fridge failed. All vials from it were thrown away.',
   flood:
     'The water came up twice in the night. Nobody on the lower road had heard the bell. We went from door to door with lamps and counted people out, one by one, until the last house was dark. By morning the river had gone back. There was mud on every step and a chair in the plum tree. The gauge at the weir reads six centimetres low. We have corrected for it since June. If it rains again before Friday, the ground will not take it.',
   sky: 'Each field was photographed four times, an hour apart. Stars stay where they are, and whatever moves is worth a second look. Most of it is ours: satellites, planes, one weather balloon. Two dots were left. We measured them against forty neighbours. The error is about the width of a coin seen from ten kilometres. A third night would settle it. Clouds are expected from two.',

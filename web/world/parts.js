@@ -1,6 +1,6 @@
 // Carved, cast and split things. One mesh for each kind of thing, one instance for each time it is worn, held or stood on the ground.
 import * as THREE from 'three';
-import { pickU, LIGHT, NOISE, DEFORM, SKY } from './gl.js';
+import { pickU, LIGHT, NOISE, DEFORM, SKY, sinks } from './gl.js';
 export const K = { paint: 0, horn: 1, bronze: 2, slate: 3, stone: 4, weave: 5, wood: 6, fan: 7 };
 const VERT = (depth) => /* glsl */`
 precision highp float; in vec4 position,normal,color; in vec4 m0,m1,m2,dA,dB,dC; uniform mat4 viewMatrix,projectionMatrix; uniform vec4 uBox;
@@ -41,7 +41,7 @@ export class Parts {
   constructor(bin, meta, tPic, scene, cap = 24) { this.kinds = {}; this.tips = meta.tips; this.scene = scene;
     for (const [k, m] of Object.entries(meta.parts)) { const g = new THREE.InstancedBufferGeometry(), i16 = new Int16Array(bin, m.o, m.nv * 8), i8 = new Int8Array(bin, m.o, m.nv * 16), u8 = new Uint8Array(bin, m.o, m.nv * 16), a = new THREE.InterleavedBuffer(i16, 8), b = new THREE.InterleavedBuffer(i8, 16), c = new THREE.InterleavedBuffer(u8, 16);
       g.setAttribute('position', new THREE.InterleavedBufferAttribute(a, 4, 0)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(b, 4, 8, true)); g.setAttribute('color', new THREE.InterleavedBufferAttribute(c, 4, 12, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, m.o + m.nv * 16, m.ni), 1));
-      const uni = { uBox: { value: new THREE.Vector4(...m.c, m.s) }, tPic: { value: tPic } }; const mat = (d) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT(d), fragmentShader: d ? DF : FRAG, side: THREE.DoubleSide, uniforms: pickU(uni) });
+      const uni = { uBox: { value: new THREE.Vector4(...m.c, m.s) }, tPic: { value: tPic } }; const mat = (d) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: d ? VERT(d) : sinks(VERT(d)), fragmentShader: d ? DF : FRAG, side: THREE.DoubleSide, uniforms: pickU(uni) });
       const o = new THREE.Mesh(g, mat(0)); o.frustumCulled = false; o.userData = { lit: o.material, depth: mat(1), noShadow: ['token', 'pebble', 'hand', 'yoke'].includes(k) }; scene.add(o); this.kinds[k] = { g, o, items: [], cap: 0 }; } }
   // item: { m: Matrix4, a:[r,g,b,pattern], b:[r,g,b,kind], c:[seed,wear,cell,on], hide }
   add(k, it) { it.m = new THREE.Matrix4(); it.kind = k; this.kinds[k].items.push(it); return it; }

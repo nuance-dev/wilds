@@ -1,22 +1,26 @@
 // The one light of the place, shared by everything that stands in it.
 import * as THREE from 'three';
+import { SUN, SUNCOL, HAZE } from './sky.js';
+export { SKY } from './sky.js';
 export const V3 = THREE.Vector3;
 export const COLS = 12;                       // texels of state for each body
 export const U = {                            // uniforms shared by reference
   tChar: { value: null }, uTime: { value: 0 }, uWind: { value: new THREE.Vector4(0.86, 0, 0.5, 0.6) },
-  uSunDir: { value: new V3(-0.80, 0.38, 0.20).normalize() }, uSunCol: { value: new V3(8.8, 5.6, 2.95) },
+  uSunDir: { value: new V3(...SUN).normalize() }, uSunCol: { value: new V3(...SUNCOL) },
   uSH: { value: Array.from({ length: 9 }, () => new V3()) },
   tShC: { value: null }, tShL: { value: null }, uShC: { value: new THREE.Matrix4() }, uShL: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector4(1 / 2048, 10, 30, 0) },
   uCam: { value: new V3() }, uPix: { value: 0.001 }, tWood: { value: null }, tRock: { value: null }, tEnv: { value: null }, uHaze: { value: new THREE.Vector4(26, .0125, 1, 0) }, uShL2: { value: new THREE.Vector4(.06, .02, 0, 0) },
+  tSink: { value: null }, uSink: { value: new THREE.Vector4(0, 0, 0, 0) }, tLight: { value: null }, uLand: { value: new THREE.Vector4() }, uLight: { value: 0 }, // how far each island is still under the sea (opening.js)
 };
+// r: metres under. g: still wet, 0 to 1. b: rising, 0 to 1. Everything on an island keeps its own place and light; only where it is drawn goes down.
+export const SINK = /* glsl */`uniform highp sampler2D tSink; uniform highp vec4 uSink; vec3 sunk(highp vec2 p){ if(uSink.z==0.) return vec3(0.); return textureLod(tSink,(p-uSink.xy)*uSink.zw,0.).rgb; }`;
+export const sinks = (vs) => vs.replace(/gl_Position=projectionMatrix\*viewMatrix\*vec4\((\w+),1\.\)/, 'gl_Position=projectionMatrix*viewMatrix*vec4($1-vec3(0.,sunk($1.xz).r,0.),1.)').replace('void main()', SINK + ' void main()');
 export const NOISE = /* glsl */`
 float h11(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
 float h21(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float vn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float fbm(vec3 p){ return vn(p)*.5+vn(p*2.03+7.1)*.27+vn(p*4.1+3.7)*.15+vn(p*8.3)*.08; }`;
-export const SKY = /* glsl */`
-vec3 skyCol(vec3 d){ float y=max(d.y,0.); float s=max(dot(d,uSunDir),0.); vec3 c=mix(vec3(1.02,.90,.74),vec3(.30,.50,.80),pow(y,.42)); c+=vec3(1.0,.62,.30)*pow(s,6.)*.55+vec3(1.,.8,.5)*pow(s,60.)*1.6; return c*1.0; }`;
 export const LIGHT = /* glsl */`
 uniform vec3 uSunDir,uSunCol,uCam; uniform vec3 uSH[9]; uniform highp sampler2D tShC,tShL; uniform mat4 uShC,uShL; uniform vec4 uShInfo,uShL2,uHaze; uniform float uTime;
 vec3 irr(vec3 n){ return max(vec3(0),uSH[0]+uSH[1]*n.y+uSH[2]*n.z+uSH[3]*n.x+uSH[4]*(n.x*n.y)+uSH[5]*(n.y*n.z)+uSH[6]*(3.*n.z*n.z-1.)+uSH[7]*(n.x*n.z)+uSH[8]*(n.x*n.x-n.y*n.y)); }
@@ -24,14 +28,14 @@ const vec2 VG[12]=vec2[12](vec2(.204,0),vec2(-.26,.239),vec2(.0427,-.4545),vec2(
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 // how much sun is left at wp behind the bodies: a contact-hardening penumbra; soft>0 lets some light seep through a coat
 float shBodies(vec3 wp,float bias,float soft){
-  vec3 q=(uShC*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))||q.z>.999) return 1.;
-  float a=ign(gl_FragCoord.xy)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float D=uShInfo.z,W=uShInfo.y; float z=q.z*D-bias; float bs=0.,bn=0.;
+  vec3 q=(uShC*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))) return 1.;
+  float a=ign(gl_FragCoord.xy)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float D=uShInfo.z,W=uShInfo.y; float z=min(q.z,1.)*D-bias; float bs=0.,bn=0.;
   for(int i=0;i<6;i++){ float d=texture(tShC,q.xy+R*VG[i*2]*(.075/W)).r*D; if(d<z){ bs+=d; bn+=1.; } }
   if(bn<.5) return 1.; float gap=z-bs/bn; float r=clamp(gap*.030+.006,.006,.11)/W; float s=0.;
   for(int i=0;i<10;i++){ float d=z-texture(tShC,q.xy+R*VG[i]*r).r*D; s+=soft>0.?exp(-max(d,0.)*soft):step(d,0.); } return s/10.; }
-float shLand(vec3 wp,float bias){ vec3 q=(uShL*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))||q.z>.999) return 1.;
-  float a=ign(gl_FragCoord.yx+3.)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float s=0.; for(int i=0;i<6;i++) s+=step((q.z-texture(tShL,q.xy+R*VG[i*2]*uShL2.x*1.4*uShL2.y).r)*uShInfo.w,bias+uShL2.x*1.3); return s/6.; }
-vec3 haze(vec3 c,vec3 wp){ vec3 v=wp-uCam; float d=length(v); v/=d; float f=1.-exp(-pow(max(d-uHaze.x,0.)*uHaze.y,1.3)); float s=max(dot(v,uSunDir),0.); float w=v.x*uSunDir.x+v.z*uSunDir.z; return mix(c,mix(vec3(.60,.76,.86),vec3(1.30,1.02,.74),smoothstep(-.75,.75,w))+vec3(1.,.62,.30)*pow(s,3.)*.75,f); }`;
+float shLand(vec3 wp,float bias){ vec3 q=(uShL*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))) return 1.;
+  float a=ign(gl_FragCoord.yx+3.)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float s=0.; for(int i=0;i<6;i++) s+=step((min(q.z,1.)-texture(tShL,q.xy+R*VG[i*2]*uShL2.x*1.4*uShL2.y).r)*uShInfo.w,bias+uShL2.x*1.3); return s/6.; }
+${HAZE}`;
 // how a body bends, sits, twists, sheds. p is in the body's own space
 export const DEFORM = /* glsl */`
 uniform highp sampler2D tChar; uniform vec4 uWind;
@@ -40,7 +44,7 @@ mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
 vec3 bodyDef(vec3 p,int ci){ vec4 a=ST(0),b=ST(1),c=ST(2),t=ST(9); float h=clamp(p.y/b.x,0.,1.3); float k=1.-h*.55; p.xz*=mix(1.,b.z,k); p.y*=b.y;
   p.xz=rot(t.x*h*h+c.z*sin(c.w-h*2.6)*(.25+h))*p.xz; vec2 L=c.xy*h; p.y-=dot(L,L)*p.y*.33+dot(L,p.xz)*.75; p.xz+=L*p.y*.62; p.xz=rot(-a.w)*p.xz; return p+a.xyz; }
 vec3 bodyDir(vec3 d,int ci){ vec4 a=ST(0); d.xz=rot(-a.w)*d.xz; return d; }`;
-export const COMMON_U = ['uSunDir', 'uSunCol', 'uCam', 'uSH', 'tShC', 'tShL', 'uShC', 'uShL', 'uShInfo', 'uTime', 'tChar', 'uWind', 'uPix', 'tWood', 'tRock', 'tEnv', 'uShL2', 'uHaze'];
+export const COMMON_U = ['uSunDir', 'uSunCol', 'uCam', 'uSH', 'tShC', 'tShL', 'uShC', 'uShL', 'uShInfo', 'uTime', 'tChar', 'uWind', 'uPix', 'tWood', 'tRock', 'tEnv', 'uShL2', 'uHaze', 'tSink', 'uSink', 'tLight', 'uLand', 'uLight'];
 export const pickU = (extra = {}) => { const o = {}; for (const k of COMMON_U) o[k] = U[k]; return Object.assign(o, extra); };
 
 export function setAmbient(fn, bounce) { // project a radiance function on nine cosine-convolved harmonics

@@ -81,23 +81,16 @@ export function world(p, day, X, o = {}) {
   };
   far(690, 150, 0.0034, 40, p.down([S[3], mix(S[3], S[1], 0.55)], 420, 720));
   if (o.ruins !== false) {
-    const x = 520 - ((X * 60) % 1900);
-    for (const q of [x, x + 950, x + 1900]) {
-      const c = mix(S[3], S[4], 0.6);
-      p.shape(c, [
-        [q, 620],
-        [q + 12, 380],
-        [q + 40, 360],
-        [q + 66, 384],
-        [q + 80, 620],
-      ]);
-      p.shape(c, [
-        [q + 120, 620],
-        [q + 128, 470],
-        [q + 180, 455],
-        [q + 190, 620],
-      ]);
-      p.fill(S[1], q + 32, 420, 14, 60);
+    // one old arch, worn by the wind
+    const c = mix(S[3], S[4], 0.6),
+      bow = (x, w, top, from, to, n = 14) =>
+        Array.from({ length: n + 1 }, (_, i) => {
+          const a = Math.PI * (1 - lerp(from, to, i / n));
+          return [x + Math.cos(a) * w, 620 - Math.sin(a) * top];
+        });
+    for (const q of [0, 1900]) {
+      const x = 700 - ((X * 60) % 1900) + q;
+      p.shape(c, [[x - 236, 660], ...bow(x, 214, 262, 0.04, 1), [x + 232, 660], [x + 128, 660], ...bow(x - 6, 132, 176, 1, 0), [x - 142, 660]]);
     }
   }
   far(760, 130, 0.0022, 110, p.down([S[4], mix(S[4], S[1], 0.3)], 560, 820));

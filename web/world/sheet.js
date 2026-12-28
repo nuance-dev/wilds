@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 
 export class Sheet {
-  constructor(renderer, { cols, rows, w, h, levels = 4 }) {
-    Object.assign(this, { r: renderer, cols, rows, w, h, levels, n: cols * rows, lum: new Float32Array(cols * rows) });
+  constructor(renderer, { cols, rows, w, h, levels = 4, live = false }) {
+    Object.assign(this, { r: renderer, cols, rows, w, h, levels, live, n: cols * rows, lum: new Float32Array(cols * rows) });
     const gl = (this.gl = renderer.getContext());
     this.id = gl.createTexture();
     this.texture = new THREE.Texture();
@@ -16,8 +16,8 @@ export class Sheet {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const an = gl.getExtension('EXT_texture_filter_anisotropic');
     if (an) gl.texParameteri(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
-    this.c = Array.from({ length: levels }, (_, l) =>
-      Object.assign(document.createElement('canvas'), { width: w >> l, height: h >> l }).getContext('2d', { alpha: false, willReadFrequently: true }),
+    this.c = Array.from({ length: live ? 1 : levels }, (_, l) =>
+      Object.assign(document.createElement('canvas'), { width: w >> l, height: h >> l }).getContext('2d', { alpha: false, willReadFrequently: !live }),
     );
     this.g = this.c[0];
   }
@@ -33,6 +33,12 @@ export class Sheet {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    if (this.live) {
+      // one picture that keeps changing: the card makes the smaller copies
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, c[0].canvas);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      return true;
+    }
     for (let l = 0; l < this.levels; l++) {
       const { width: W, height: H } = c[l].canvas;
       if (l) {
