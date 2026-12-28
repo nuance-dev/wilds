@@ -57,7 +57,7 @@ export function makeLand({ form, R, seed, rock: rk, seats = [], cell = .17, flip
     if (c < 0) { const sand = .015 + .34 * ss(0, 1.5, e) + .22 * ss(1.2, 3, e), beach = bay_ * ss(1.9 + R * .06, 1.0 + R * .04, -E[k] + noise(x * .5, z * .5) * .7); const edge = .62 + .45 * K.wall + .3 * noise(x * .3, z * .3 + sx), cliff = lift < 0 ? Math.max(G[k] + lift, edge * .62) : Math.max(G[k] + lift * ss(0, .6, e), edge + lift * .8 * (.75 + .5 * noise(x * .14 + sz, z * .14)));
       // not a biscuit: on some sides the land comes down to the sea in a long slope of rubble and grass
       const easy = ss(-.02, .30, noise(x / R * 1.4 + sx * 1.3, z / R * 1.4 + sz * 1.3) + clamp(z / R, -1, 1) * .20), q = Math.max(0, -C[k]), land = lerp(cliff, Math.min(cliff, .10 + q * (.50 + .30 * K.wall) + noise(x * .9, z * .9) * .16 * Math.min(1, q)), easy); H[k] = beach > .5 ? sand : lerp(land, Math.min(land, sand + (.5 - beach) * 3), ss(.0, .5, beach)); }
-    else { const wall = 1 - bay_, reach = lerp(2.2 + R * .24, .9 + R * .08, wall) * (1 + .9 * noise(x * .16 + 9, z * .16)), t = c / reach; H[k] = Math.max(FLOOR, -lerp(.02, .9, wall) * ss(0, .25, c) - 1.15 * ss(0, 1.15, t) - 1.6 * ss(.7, 2.1, t)); C[k] = c; } }
+    else { const wall = 1 - bay_, reach = lerp(2.6 + R * .32, .5 + R * .04, wall) * (1 + .9 * noise(x * .16 + 9, z * .16)), t = c / reach; H[k] = Math.max(FLOOR, -lerp(.02, 1.5, wall) * ss(0, .25, c) - 1.15 * ss(0, 1.15, t) - 1.6 * ss(.7, 2.1, t)); C[k] = c; } }
   // and nowhere does the shelf end at the edge of the grid
   for (let k = 0; k < N; k++) if (H[k] < 0) { const e = Math.min(k % W, n - k % W, k / W | 0, n - (k / W | 0)) / n; H[k] = lerp(FLOOR, H[k], ss(.005, .11, e)); }
   // under water nothing is sharp: sand has filled the steps
