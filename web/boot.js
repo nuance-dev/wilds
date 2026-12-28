@@ -4,6 +4,7 @@ import { createDemo } from './demo/index.js';
 import { start } from './world/main.js';
 import { toTeam, keyed } from './world/adapt.js';
 import { mount } from './ui/index.js';
+import { mark } from './world/ready.js';
 import { opening, lands, warm, prime, drawn, low, same } from './world/opening.js';
 document.title = NAME; const still = !!window.__still, sea = window.sea, now = () => (Date.now() - sea.born) / 1000, canvas = document.getElementById('gl'), hud = document.getElementById('hud');
 // while real history is read, the water already says how far it is and how many projects there are
@@ -21,8 +22,8 @@ const land = lands(S);
 if (still && window.__open) S.opening = opening(S, { full: sea.full, still: sea.still, land, lit: window.__lit });
 if (still && !window.__open) document.documentElement.classList.remove('opening');
 if (!still) {
-  sea.light(0.65); sea.land(land); await warm(S, (p) => sea.light(0.7 + 0.3 * p));
-  await prime(S);
+  sea.light(0.65); sea.land(land); await warm(S, (p) => sea.light(0.7 + 0.3 * p)); mark('shaders');
+  await prime(S); mark('up');
   S.opening = opening(S, { full: sea.full, still: sea.still, land, lit: 1 }); rising = true;
   S.clock(now()); S.step(1e-4); S.draw(); await drawn(S);
   // how long one frame takes says how sharp the rise can be: smooth matters more while everything moves

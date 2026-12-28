@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { U, COLS } from './gl.js';
 import { Tide, heave } from './tide.js';
+import { ask } from './ready.js';
 const clamp = (x) => Math.max(0, Math.min(1, x)),
   smooth = (a, b, x) => {
     const t = clamp((x - a) / (b - a));
@@ -51,20 +52,15 @@ export function lands({ map, terra }) {
 
 /** Lets the graphics chip prepare everything that will be drawn, without holding the page up. told(0..1) as it gets on. */
 export async function warm(S, told) {
-  const { renderer: r, scene, cam } = S,
-    all = scene.children.map((o) => o.material);
-  r.setRenderTarget(S.hdr);
-  r.compile(scene, cam);
-  scene.children.forEach((o) => o.userData.depth && (o.material = o.userData.depth));
-  r.compile(scene, cam);
-  scene.children.forEach((o, i) => (o.material = all[i]));
-  r.setRenderTarget(null);
+  const { renderer: r, scene, cam } = S;
+  ask(r, scene, cam, S.hdr);
   // the film it is all seen on
   const film = new THREE.Scene(),
     glass = new THREE.PlaneGeometry(2, 2);
   for (const m of Object.values(S.post)) if (m?.isMaterial) film.add(new THREE.Mesh(glass, m));
   r.compile(film, cam);
   const L = [...r.info.programs];
+  if (S.near) ask(r, S.near.scene, cam, S.hdr); // for later, so nobody waits for it
   if (!r.extensions.has('KHR_parallel_shader_compile') || !L.length) return told(1);
   for (const t0 = performance.now(); performance.now() - t0 < 8000; ) {
     const done = L.filter((p) => p.isReady()).length;
@@ -121,6 +117,11 @@ export async function prime(S) {
     if (dim.length) await look(dim, dark, true);
   }
   Object.assign(view, was);
+  // what a close look needs, if there is still time for it. otherwise it follows when everything stands
+  while (S.near && performance.now() < 2600) {
+    if (!r.extensions.has('KHR_parallel_shader_compile') || r.info.programs.every((p) => p.isReady())) await S.near.go(() => drawn(S));
+    else await new Promise((f) => setTimeout(f, 16));
+  }
 }
 
 /** Takes S.step over until everything stands. full: the whole of it, otherwise under a second. */

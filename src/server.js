@@ -165,7 +165,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
     }
     const range = request.headers.range?.match(/^bytes=(\d*)-(\d*)$/)
     let from = 0, to = size - 1, code = 200
-    if (range && (range[1] || range[2])) {
+    if (size && range && (range[1] || range[2])) { // an empty file has no parts: someone is still writing it
       from = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
       to = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
       if (from > to) { if (!whole) await handle.close(); response.writeHead(416, { 'content-range': `bytes */${size}` }); return response.end() }

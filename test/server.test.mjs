@@ -85,6 +85,8 @@ test('a picture that is being rewritten still arrives whole, in parts or not', a
       assert.deepEqual([status, text.length], [200, Number(headers['content-length'])])
     }
   } finally { clearInterval(redo) }
+  writeFileSync(path, '')
+  assert.equal((await ask(`/media/${key}`, { cookie, range: 'bytes=0-' })).status, 200)
   writeFileSync(path, '0123456789')
   const some = await ask(`/media/${key}`, { cookie, range: 'bytes=2-4' })
   assert.deepEqual([some.status, some.text, some.headers['content-range']], [206, '234', 'bytes 2-4/10'])
