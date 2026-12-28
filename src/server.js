@@ -132,9 +132,15 @@ export async function serve(hub, { port = 4747, tools } = {}) {
   }
   hub.world.listeners.add((change) => { for (const send of pages) send(change) })
 
-  // In a page, /style.css means the top of its own folder.
+  // In a page, /style.css means the top of its own folder. The browser asks each time whether
+  // a part has changed, so work an agent just redid never shows its old look.
   function part(request, response, code, found) {
-    const open = { 'access-control-allow-origin': '*' }
+    const open = { 'access-control-allow-origin': '*', 'cache-control': 'private, no-cache' }
+    try {
+      const { mtimeMs, size } = statSync(found.path)
+      open.etag = `"${Math.round(mtimeMs).toString(36)}-${size.toString(36)}"`
+      if (request.headers['if-none-match'] === open.etag) { response.writeHead(304, { ...alone, ...open }); return response.end() }
+    } catch {}
     if (!found || !/^text\/(html|css)/.test(found.type)) return media(request, response, found, open)
     const top = `/page/${code}/`
     const text = readFileSync(found.path, 'utf8').replace(/((?:src|href|poster|srcset)=["']?|url\(["']?|@import\s+["'])\/(?!\/)/gi, `$1${top}`)
@@ -158,6 +164,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
       head['content-range'] = `bytes ${from}-${to}/${size}`
     }
     response.writeHead(code, { ...head, 'content-length': to - from + 1 })
+    if (!size) return response.end()
     createReadStream(found.path, { start: from, end: to }).on('error', () => response.destroy()).pipe(response)
   }
 
