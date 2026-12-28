@@ -119,10 +119,15 @@ export async function start({ canvas, hud, team, still, from }) {
     path.set(0, 0, 0, 0);
     if (a?.beside) path.set(a.beside.x, a.beside.z, a.lens, STONE.w * a.stone.size / 2 + .10);
     for (const o of actors) o.ax.t = o.az.t = o.tuck.t = 0;
+    if (!a) bridges.o.visible = bridges.posts.length > 0;
     if (!a) { if (trees.skip?.length) { trees.skip = null; focusAt.set(1e9, 0, 0); } return; }
     const d = reach(a), ex = Math.sin(a.lens), ez = Math.cos(a.lens), [l0, l1] = pair(a), mid0 = (l0 + l1) / 2, half = (l1 - l0) / 2 + .05, view = TAN * W / HH;
+    bridges.o.visible = bridges.posts.length > 0 && !bridges.near(a.home, ex, ez, d);
     trees.skip = trees.hits(a.mid(new V3()), new V3(ex * .99, .14, ez * .99), d);
     if (trees.skip.length) focusAt.set(1e9, 0, 0);
+    // its own things too, when they lie in front of the stone
+    a.clear = !!a.beside && !a.beside.side;
+    if (a.beside?.side && a.pp) { const X = a.pp.x - a.home.x, Z = a.pp.z - a.home.z, t = X * ex + Z * ez, l = X * ez - Z * ex, S = STONE.w * a.stone.size / 2, m = a.beside.side * apart(a), w = { mast: .3, hoist: .6, menhir: .5, cairn: 2.2, page: .7 }[a.spot.prop] || .4; a.clear = t > (a.spot.prop === 'cairn' ? -1.4 : -.1) && Math.abs(l - m) < S + w; }
     // what has to stay clear at t steps towards you: the two of them, and in front of them most of the picture
     const clear = (t) => t > d + .8 ? 0 : Math.max(half * (1 - clamp(t / d) * .72), t > d * .22 ? view * (d - t) * .80 : 0) + more;
     for (const o of actors) {
@@ -134,10 +139,10 @@ export async function start({ canvas, hud, team, still, from }) {
         if (t > .5 && t < d + 2.5 && Math.abs(l) < 1.6) o.tuck.t = 1;
       }
       // their stones and tools go into the ground for a while
-      for (const [q, w] of [[o.stone?.home, o.stone ? STONE.w * o.stone.size / 2 : 0], [o.pp, { mast: .5, hoist: .95, menhir: .55, cairn: .5 }[o.spot.prop] || .3]]) {
+      for (const [q, w, back] of [[o.stone?.home, o.stone ? STONE.w * o.stone.size / 2 : 0, 1.8], [o.pp, { mast: .5, hoist: .95, menhir: .55, cairn: 1.05, pool: 1 }[o.spot.prop] || .3, { cairn: 1, pool: 1.1 }[o.spot.prop] || .25]]) {
         if (!q) continue;
         const X = q.x - a.home.x, Z = q.z - a.home.z, t = X * ex + Z * ez, l = Math.abs(X * ez - Z * ex - mid0);
-        if (t > -.25 && t < d + 1.2 && l < Math.max(half, t > .3 ? view * (d - t) * .9 : 0) + w) o.tuck.t = 1;
+        if (t > -back && t < d + 1.2 && l < Math.max(half, t > .3 ? view * (d - t) * .9 : 0) + w) o.tuck.t = 1;
       }
     }
   };
@@ -200,7 +205,7 @@ export async function start({ canvas, hud, team, still, from }) {
       h.next = null;
       n++;
     }
-    return clamp((14 / Math.max(n, 1)) ** .5, .30, 1);
+    return clamp((5 / Math.max(n, 1)) ** .6, .22, 1); // one fire on a quiet sea stands tall, many stay low: the red smoke comes first
   };
   const beside = (h) => {
     const a = h.a, S = a.spot;
@@ -232,7 +237,7 @@ export async function start({ canvas, hud, team, still, from }) {
     for (const a of actors) if (a.stone) { a.stone.flag = !a.gone && !a.near && a.act === 'claims' && !raised.has(a.dist > 150 ? a.spot.cell.isle : a.spot.cell) ? a.H + .2 : 0; if (a.stone.flag) raised.add(a.dist > 150 ? a.spot.cell.isle : a.spot.cell); }
     if (sheetNames) sheetNames.block = stones.raised(cam, W, HH);
     for (const a of actors) {
-      const S = a.spot, aside = a === open && a.beside && !a.beside.side, cold = a.gone || COLD.test(a.act) ? 1 : 0, vis = a.seen || (a.gone && sees(a)), up = 1 - a.tuck.v;
+      const S = a.spot, aside = a === open && a.clear, cold = a.gone || COLD.test(a.act) ? 1 : 0, vis = a.seen || (a.gone && sees(a)), up = 1 - a.tuck.v;
       const L = a.px < (map.isles.length > 120 ? 9 : 6) ? 3 : a.px < 10 ? 2 : a.px > 60 && !a.gone ? 0 : 1;
       if (a.seen && !a.near && !a.gone) far.put(a, a.role === 'chief' ? 0 : L);
       // whoever rests has put the tools away: seen from afar only those who work have something in hand
@@ -249,7 +254,7 @@ export async function start({ canvas, hud, team, still, from }) {
         const near = (open === a ? .35 : 1) * (1 - clamp(a.tuck.v));
         if (near < .03) { if (a.seen) T.push(a); continue; }
         if (a.act === 'ask' && (a.dist < 60 || open === a || !smoking.has(S.cell.isle) && smoking.add(S.cell.isle))) plumes.put(0, a.home.x - .35, a.home.y + a.H * .4, a.home.z - .55, S.cell.isle.size < 10 ? 2.8 : 6.5, S.pseed || .3, Math.min(1, a.t * .5) * near, a.dist < 60 ? 1 : low);
-        else if (a.act === 'claims' && a.dist < 60 && (!open || open === a || a.dist > 16)) { const y = a.yaw.v; kites.put(a.pos.x - Math.cos(y) * a.R(.6) * .8, a.pos.y + a.H * .62, a.pos.z + Math.sin(y) * a.R(.6) * .8, a.H * .5 + 1.5, S.pseed || .3, open === a ? .8 : 1, Math.min(1, a.t * .45) * (1 - clamp(a.tuck.v))); }
+        else if (a.act === 'claims' && a.dist < 60 && open !== a && (!open || a.dist > 16)) { const y = a.yaw.v; kites.put(a.pos.x - Math.cos(y) * a.R(.6) * .8, a.pos.y + a.H * .62, a.pos.z + Math.sin(y) * a.R(.6) * .8, a.H * .5 + 1.5, S.pseed || .3, open === a ? .8 : 1, Math.min(1, a.t * .45) * (1 - clamp(a.tuck.v))); }
         else if (a.act === 'quiet' && a.dist < 40) plumes.put(2, a.home.x, a.home.y, a.home.z + .3, 1.55, S.pseed || .3, Math.min(1, a.t * .2) * (open === a ? .4 : 1));
       }
       if (a.seen) T.push(a);
