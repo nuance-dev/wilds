@@ -10,6 +10,9 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      only:
+        description: One system, such as mac-arm64. Empty for all.
 
 permissions:
   contents: read
@@ -23,14 +26,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { name: linux-x64, os: ubuntu-latest }
-          - { name: linux-arm64, os: ubuntu-24.04-arm }
-          - { name: mac-arm64, os: macos-latest }
-          - { name: mac-x64, os: macos-15-intel }
-          - { name: windows-x64, os: windows-latest }
+        # Every system for a release or when asked. Two that differ most for each push.
+        name: ${{ fromJSON(inputs.only && format('["{0}"]', inputs.only) || (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && '["linux-x64","linux-arm64","mac-arm64","mac-x64","windows-x64"]' || '["linux-x64","windows-x64"]') }}
     name: ${{ matrix.name }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ fromJSON('{"linux-x64":"ubuntu-latest","linux-arm64":"ubuntu-24.04-arm","mac-arm64":"macos-latest","mac-x64":"macos-15-intel","windows-x64":"windows-latest"}')[matrix.name] }}
     timeout-minutes: 25
     env:
       DISABLE_TELEMETRY: '1'

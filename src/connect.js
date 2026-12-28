@@ -55,7 +55,7 @@ function removeShared(app, all) {
 
 const apps = {
   claude: {
-    says: 'Adds a small plugin through Claude Code\'s own plugin command. It tells Wilds what your agents do, and carries your messages and answers to them.',
+    says: 'Adds a small plugin, so Wilds sees your agents and they hear you.',
     async on() {
       const program = findProgram('claude')
       if (!program) throw new Error('Claude Code is not installed')
@@ -79,7 +79,7 @@ const apps = {
     },
   },
   codex: {
-    says: 'Adds two skills to ~/.agents/skills. Wilds then reads and talks to your agents through Codex\'s own local server.',
+    says: 'Adds two skills in ~/.agents/skills. Wilds uses Codex\'s own local server.',
     async on(all) {
       if (!findProgram('codex')) throw new Error('Codex is not installed')
       addShared('codex', all)
@@ -88,7 +88,7 @@ const apps = {
     async off(all) { removeShared('codex', all) },
   },
   opencode: {
-    says: 'Adds one file to OpenCode\'s plugin folder, and two skills to ~/.agents/skills. The file tells Wilds what your agents do, and carries your messages and answers to them.',
+    says: 'Adds one plugin file, and two skills in ~/.agents/skills.',
     async on(all) {
       const dir = join(configDir(), 'plugin')
       const path = join(dir, 'wilds.js')

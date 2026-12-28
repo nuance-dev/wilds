@@ -59,7 +59,7 @@ const run = (...words) => new Promise((done) => {
 })
 
 try {
-  if (wanted.includes('opencode')) await warmUp()
+  if (wanted.includes('opencode')) { const start = Date.now(); await warmUp(); console.log(`OpenCode was ready after ${Math.round((Date.now() - start) / 1000)} s`) }
   const connected = await run('connect', ...wanted)
   for (const app of wanted) check(`${app} connects`, new RegExp(`^${app}: connected`, 'm').test(connected.out), connected.out)
   const opened = (await run('--no-open')).out

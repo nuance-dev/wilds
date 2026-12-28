@@ -1,7 +1,7 @@
 // Finding and starting other programs, on any system.
 import { spawn, spawnSync } from 'node:child_process'
-import { accessSync, constants, existsSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { accessSync, constants, existsSync, readFileSync, realpathSync } from 'node:fs'
+import { delimiter, join, resolve, win32 } from 'node:path'
 import { user } from './home.js'
 
 const windows = process.platform === 'win32'
@@ -47,12 +47,25 @@ export function env(extra) {
   return own
 }
 
-// A .cmd file on Windows needs the shell, which would read special characters in the
-// words we pass. Those words come from people and agents, so they are quoted for it.
-const quote = (word) => `"${String(word).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`.replace(/([()%!^"<>&|])/g, '^$1').replace(/[\r\n]+/g, ' ')
+// On Windows, npm puts a small .cmd file in front of a program. It would read special characters
+// in the words we pass, so start the program behind it instead.
+export function behind(program, read = (path) => readFileSync(path, 'utf8')) {
+  let target
+  try { target = read(program).match(/"%(?:~dp0|dp0%)\\?([^"%]+)"\s+%\*/)?.[1] } catch {}
+  if (!target) return null
+  const path = win32.join(win32.dirname(program), target)
+  if (/\.exe$/i.test(path)) return [path]
+  return /\.[cm]?js$/i.test(path) || !win32.extname(path) ? [findProgram('node') ?? 'node', path] : null
+}
+
+// Any other .cmd file needs the shell. It reads the words twice, so they are quoted twice.
+const special = /([()\][%!^"`<>&|;, *?])/g
+export const quote = (word) => `"${String(word).replace(/[\r\n]+/g, ' ').replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`.replace(special, '^$1').replace(special, '^$1')
 export function start(program, args, options = {}) {
   if (windows && /\.(cmd|bat)$/i.test(program)) {
-    return spawn(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${[program, ...args].map(quote).join(' ')}"`], { windowsHide: true, windowsVerbatimArguments: true, ...options, env: env(options.env) })
+    const real = behind(program)
+    if (real) return spawn(real[0], [...real.slice(1), ...args], { windowsHide: true, ...options, env: env(options.env) })
+    return spawn(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${[program.replace(special, '^$1'), ...args.map(quote)].join(' ')}"`], { windowsHide: true, windowsVerbatimArguments: true, ...options, env: env(options.env) })
   }
   return spawn(program, args, { windowsHide: true, ...options, env: env(options.env) })
 }
@@ -90,4 +103,10 @@ export async function gone(pid) {
     try { process.kill(pid, 0) } catch { return }
     await new Promise((done) => setTimeout(done, 100))
   }
+}
+
+// Two spellings of one folder: short names, links, and on Windows any mix of letters and slashes.
+export function sameFolder(a, b) {
+  const plain = (path) => { try { path = realpathSync.native(path) } catch { path = resolve(path) } return windows ? path.replaceAll('/', '\\').toLowerCase() : path }
+  return !!a && !!b && (a === b || plain(a) === plain(b))
 }
