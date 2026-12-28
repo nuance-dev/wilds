@@ -1,7 +1,7 @@
 // Wilds. Every project an island, every agent a spirit that keeps it.
 import * as THREE from 'three';
 import { U, COLS, V3, Shadow, DEFORM } from './gl.js';
-import { strandMats, LAWN, PATH } from './strands.js';
+import { strandMats, LAWN, PATH, share } from './strands.js';
 import { Body } from './cast.js';
 import { Parts } from './parts.js';
 import { Actor } from './actor.js';
@@ -396,7 +396,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
       // from far away their shadows can be a frame late
       if (still || view.d < 60 || frame & 1 || !S._shade) { S._shade = 1; const wc = open ? clamp(view.d * .62, 2.4, 14) : clamp(view.d * T / TAN * (W > HH ? 1.25 : 1.05), 6, Math.max(terra.W, terra.D) * .9), dc = open ? 40 : Math.max(150, wc * 2.3); shC.fit(mid.set(view.x, view.y, view.z).clone(), wc, dc); U.uShInfo.value.set(1 / 2048, wc, dc, U.uDeep || 260); const M = strandMats(); for (const a of actors) if (a.near) { a.lod = clamp(8.5 * a.big ** .7 / a.dist, .30, 1); if (phone) a.lod = Math.min(a.lod, a === open ? .85 : .36); state[(a.i * COLS + 9) * 4 + 1] = 1; for (const o of a.meshes) if (o.userData.n) o.geometry.instanceCount = Math.ceil(o.userData.n * Math.min(.34, a.lod * .7)); }
       tState.needsUpdate = true; M.hairD.uniforms.uFat.value = 2.3; M.flatD.uniforms.uFat.value = 1.6; M.hairD.uniforms.uPix.value = wc / 2048 * .75; M.flatD.uniforms.uPix.value = wc / 2048; only((u) => u.depth && !u.still && !u.noShadow); D('depth'); for (const o of K) if (o.userData.solid) o.geometry.setDrawRange(0, view.d > 40 ? o.userData.solid * 3 : Infinity); shC.draw(renderer, scene); all(); D('lit'); for (const o of K) if (o.userData.solid) o.geometry.setDrawRange(0, Infinity); }
-      for (const a of actors) if (a.near) { state[(a.i * COLS + 9) * 4 + 1] = 1 / Math.sqrt(a.lod); for (const o of a.meshes) { o.visible = a.seen && !a.gone; if (o.userData.n) o.geometry.instanceCount = Math.ceil(o.userData.n * a.lod); } } tState.needsUpdate = true;
+      for (const a of actors) if (a.near) { state[(a.i * COLS + 9) * 4 + 1] = 1 / Math.sqrt(a.lod); for (const o of a.meshes) { o.visible = a.seen && !a.gone; if (o.userData.n) o.geometry.instanceCount = share(o, a.lod); } } tState.needsUpdate = true;
       post.wall.value = wall?.busy ? wall.show : 0; wall?.busy ? post.focus.value.set(wall.D ?? 10, wall.show, 9 * HH * dp / 1520, (wall.D ?? 10) * .6) : sharpen(); post.world(scene, cam, still ? null : moves()); post.run(time); S.calls = renderer.info.render.calls; if (!still && !S._more) { S._more = 1; setTimeout(() => Promise.all([...more.map(bin), json('parts.json'), S.calm]).then((r) => { if (!S._dead) detail(r); }), 60); } },
     dispose() { S._dead = 1; wall?.dispose(); off.forEach((f) => f()); for (const a of actors) if (a.near) a.detach(); shown.dispose(); stones.dispose(); post.dispose(); renderer.dispose(); st.remove(); } };
   const rockHi = () => Object.values(terra.rock).some((r) => r.hi);
