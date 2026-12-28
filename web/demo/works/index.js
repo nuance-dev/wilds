@@ -1,8 +1,11 @@
 // Finished pieces that a project can open, play and use. Each one is loaded the first time somebody needs it.
 //   works[name].title, .kind
-//   works[name].still(ctx, w, h, t)  paints a living picture; returns false until its code and fonts have arrived
+//   works[name].still(ctx, w, h, t)  paints a living picture; returns false until its code and fonts have arrived.
+//                                    What takes the chip long to prepare has a photograph for the first moments
 //   works[name].open(el, { seed })   mounts the real thing in `el` and returns { close() }
 //   works[name].ready()              resolves when still() can paint
+import { now } from './kit.js';
+
 const list = {
   hand: ['A new hand', 'object'],
   film: ['The Long Tide', 'film'],
@@ -18,19 +21,32 @@ const list = {
   document: ['How to bring back a river', 'document'],
 };
 
+const PHOTOS = ['hand', 'film', 'house', 'website', 'map'];
+
 export const works = Object.fromEntries(
   Object.entries(list).map(([name, [title, kind]]) => {
     let mod = null,
-      wait = null;
-    const ready = () => (wait ||= import(`./${name}.js`).then(async (m) => (await m.ready?.(), (mod = m))));
+      wait = null,
+      photo = null;
+    const load = () => (wait ||= import(`./${name}.js`).then(async (m) => (await m.ready?.(), (mod = m))));
     return [
       name,
       {
         title,
         kind,
-        ready,
+        ready: () => (now(), load()), // somebody wants to see it
         still(ctx, w, h, t = 0) {
-          if (!mod) return (ready(), false);
+          if (!mod) {
+            load();
+            if (!PHOTOS.includes(name)) return false;
+            if (!photo) (photo = new Image()).src = new URL(`first/${name}.webp`, import.meta.url).href;
+            if (!photo.naturalWidth) return false;
+            const k = Math.max(w / photo.naturalWidth, h / photo.naturalHeight),
+              [a, b] = [photo.naturalWidth * k, photo.naturalHeight * k];
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(photo, (w - a) / 2, (h - b) / 2, a, b);
+            return true;
+          }
           ctx.save();
           ctx.beginPath();
           ctx.rect(0, 0, w, h);
@@ -42,7 +58,8 @@ export const works = Object.fromEntries(
         open(el, opts = {}) {
           let piece = null,
             shut = false;
-          ready().then((m) => shut || (piece = m.open(el, opts)));
+          now();
+          load().then((m) => shut || (piece = m.open(el, opts)));
           return {
             close() {
               shut = true;

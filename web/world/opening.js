@@ -235,6 +235,7 @@ export function opening(S, { full, still, land, lit = 0 }) {
     tools.set = set;
     S.step = step;
     S.pace = 0;
+    document.documentElement.classList.remove('rising');
     rest();
     setTimeout(() => keep(S), 50);
   };
@@ -251,6 +252,7 @@ export function opening(S, { full, still, land, lit = 0 }) {
     pose(dt * rush);
     if (t >= last) finish();
   };
+  document.documentElement.classList.add('rising');
   pose(1);
   EV.forEach((e) => addEventListener(e, skip, { capture: true, passive: true }));
   keep(S);

@@ -101,6 +101,25 @@ export class Studio {
     this.renderer.setRenderTarget(null);
     await all;
   }
+  // uses everything once, one thing at a time and with a pause between them, so that the first picture asks nothing new of the chip
+  async rehearse() {
+    const { renderer: r, scene, camera: c } = this,
+      g = r.getContext(),
+      L = [];
+    scene.traverse((o) => o.isMesh && L.push([o, o.layers.mask]));
+    for (const [it] of L) {
+      for (const [o, mask] of L) o.layers.mask = o === it ? mask : 0;
+      r.setRenderTarget(this.one);
+      r.render(scene, c);
+      r.setRenderTarget(null);
+      for (const [o, mask] of L) o.layers.mask = mask;
+      const f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      g.flush();
+      do await new Promise((k) => setTimeout(k, 16));
+      while (g.clientWaitSync(f, 0, 0) === g.TIMEOUT_EXPIRED);
+      g.deleteSync(f);
+    }
+  }
   // adds k samples and shows the sum
   draw(k = 4, most = 160) {
     const {

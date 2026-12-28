@@ -64,6 +64,7 @@ export const ready = async () => {
   frame(s, { turn: 0.24, tilt: 0.16, zoom: 0.92 }, 64, 40);
   s.resize(64, 40);
   await s.ask();
+  await s.rehearse();
   s.draw(1);
 };
 

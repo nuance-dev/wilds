@@ -1,4 +1,5 @@
 // What every finished piece shares: a shadow root to live in, a clock, fonts, small WebGL shaders and a sound desk.
+import { quiet } from '../../world/quiet.js';
 const FONTS = {
   Alegreya: ['alegreya', '400'],
   'Alegreya ': ['alegreya-bold', '700'],
@@ -248,6 +249,7 @@ export function stillShader(ctx, w, h, t, key, frag, uniforms, { most = 720, eve
 }
 // Resolves when such a still can be painted without the page waiting for its shader: linked, and used once on a few points.
 export async function stillReady(key, frag) {
+  await risen();
   small ||= shader(new OffscreenCanvas(8, 8));
   if (!small) return;
   const q = small.use(key, frag);
@@ -255,9 +257,17 @@ export async function stillReady(key, frag) {
   small.canvas.width = small.canvas.height = 8;
   small.draw({}, q);
 }
-// Resolves when the world has come up: what is heavy and can wait, waits for it.
+// Resolves when the world has come up and nobody is touching it: what is heavy and can wait, waits for this.
+// Once somebody opens a piece, nothing waits any longer.
+let hurry = null;
+const wanted = new Promise((r) => (hurry = r)),
+  after = (ms) => new Promise((r) => setTimeout(r, ms)),
+  rising = () => ['opening', 'rising'].some((c) => document.documentElement.classList.contains(c));
+export const now = () => hurry(true);
 export const risen = async () => {
-  while (document.documentElement.classList.contains('opening')) await new Promise((r) => setTimeout(r, 300));
+  if (window.__still) return;
+  while (rising()) if (await Promise.race([wanted, after(200)])) return;
+  await Promise.race([wanted, quiet(1500), after(20000)]);
 };
 // Keeps the last picture of a slow still and paints it again until it is `every` seconds old or too small.
 export function keep(ctx, w, h, t, key, every, most, make) {

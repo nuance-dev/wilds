@@ -410,6 +410,7 @@ export const ready = async () => {
   s.resize(64, 40);
   setup(s, 12, 12, { turn: 0.55, tilt: 0.5, zoom: 0.72 }, 0, false);
   await s.ask();
+  await s.rehearse();
   s.draw(1);
 };
 export function still(ctx, w, h, t) {
