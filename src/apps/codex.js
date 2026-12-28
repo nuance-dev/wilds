@@ -1,7 +1,7 @@
 // Codex. Its terminal app keeps one local server that every terminal shares. Wilds joins
 // that server as one more window, so nothing has to be installed in Codex at all.
 import { existsSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Duplex } from 'node:stream'
 import { user, version } from '../home.js'
 import { withFiles } from '../mail.js'
@@ -9,6 +9,7 @@ import { findProgram, run, start } from '../run.js'
 import { hash, isImage, isSound, short, unwrap } from '../text.js'
 import { overSocket, webSocket } from '../ws.js'
 
+const list = (dir) => { try { return readdirSync(dir) } catch { return [] } }
 const WEEK = 7 * 86_400
 const home = () => process.env.CODEX_HOME || join(user, '.codex')
 const can = ['say', 'allow', 'stop', 'fire', 'replace', 'praise', 'scold']
@@ -39,14 +40,16 @@ export class Codex {
     }
     return count
   }
-  start() { this.on = true; this.join(); this.timer = setInterval(() => (this.link ? this.census() : this.join()), 10_000) }
+  start() { this.on = true; this.join(); this.timer = setInterval(() => (this.link && !this.alone ? this.census() : this.join()), 10_000) }
   stop() { this.on = false; clearInterval(this.timer); this.link?.close() }
   refresh() { if (this.connected()) this.join(); for (const id of this.world.raw.keys()) if (id.startsWith('codex:')) this.world.put(id, { can: this.connected() ? can : [] }) }
 
   // ---- the line to Codex
 
   async stream() {
-    if (process.platform !== 'win32') return overSocket(join(home(), 'app-server-control', 'app-server-control.sock'))
+    const place = join(home(), 'app-server-control', 'app-server-control.sock')
+    if (process.platform !== 'win32') return overSocket(place)
+    if (!list(dirname(place)).length) throw new Error('No Codex window is open')
     const child = start(findProgram('codex'), ['app-server', 'proxy'], { stdio: ['pipe', 'pipe', 'ignore'] })
     const stream = Duplex.from({ writable: child.stdin, readable: child.stdout })
     child.on('error', () => stream.destroy())
@@ -58,21 +61,37 @@ export class Codex {
   join() { return (this.joining ??= this.enter().finally(() => { this.joining = null })) }
 
   async enter() {
-    if (this.link || !this.connected() || !findProgram('codex')) return
+    if (!this.connected() || !findProgram('codex') || (this.link && !this.alone)) return
+    const hears = { onMessage: (text) => this.heard(JSON.parse(text)), onClose: () => this.left() }
+    const busy = [...this.turns.values()].some(Boolean)
     try {
-      let stream = await this.stream().catch(() => null)
-      if (!stream) {
-        // The same server Codex starts for itself.
-        const { err } = await run(findProgram('codex'), ['app-server', 'daemon', 'start'], { timeout: 90_000 })
-        this.trouble = /non-elevated/.test(err) ? 'Codex won\'t join an administrator window. Open Wilds from its icon' : null
-        stream = await this.stream()
-      }
-      const link = await webSocket(stream, { onMessage: (text) => this.heard(JSON.parse(text)), onClose: () => this.left() })
-      this.link = link
+      // The server Codex's own windows share. If there is none, ask Codex for a private one,
+      // which closes with Wilds, and move over as soon as a window opens the shared one.
+      const shared = busy && this.alone ? null : await this.stream().then((stream) => webSocket(stream, hears)).catch(() => null)
+      if (!shared && this.link) return this.census()
+      if (shared && this.link) { this.alone = false; this.link.close(); this.left() }
+      this.alone = !shared
+      this.link = shared ?? this.ownServer(hears)
       await this.call('initialize', { clientInfo: { name: 'wilds', title: 'Wilds', version }, capabilities: { experimentalApi: true } })
-      link.send(JSON.stringify({ method: 'initialized' }))
+      this.link.send(JSON.stringify({ method: 'initialized' }))
       await this.census()
     } catch { this.link?.close(); this.link = null }
+  }
+
+  ownServer({ onMessage, onClose }) {
+    const child = start(findProgram('codex'), ['app-server'], { stdio: ['pipe', 'pipe', 'ignore'], cwd: user })
+    let rest = '', open = true
+    const close = () => { if (!open) return; open = false; child.stdin.end(); child.kill(); if (this.link === link) onClose() }
+    const link = { send: (text) => { if (open) child.stdin.write(`${text}\n`) }, close }
+    child.stdout.setEncoding('utf8').on('data', (part) => {
+      const lines = (rest + part).split('\n')
+      rest = lines.pop()
+      for (const line of lines) if (line.trim()) try { onMessage(line) } catch (error) { console.error(error) }
+    })
+    child.stdin.on('error', close)
+    child.on('error', close)
+    child.on('exit', close)
+    return link
   }
 
   left() {
@@ -325,7 +344,7 @@ export class Codex {
       this.world.put(`codex:${thread.id}`, { task: short(text, 56) })
       await this.call('turn/start', { threadId: thread.id, input: this.input(text, files) })
       return { ok: true, id: `codex:${thread.id}` }
-    } catch (error) { return { ok: false, say: this.trouble ?? short(error.message, 80) } }
+    } catch (error) { return { ok: false, say: short(error.message, 80) } }
   }
 }
 

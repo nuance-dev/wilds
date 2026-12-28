@@ -42,7 +42,7 @@ change, and changes nothing.
 
 ## 3. Ask, then connect
 
-Show the person that plan and ask which apps to connect. Without connecting, Wilds can only
+Show the person that plan as it is printed and ask which apps to connect. Without connecting, Wilds can only
 watch some of them. Connect only what they agree to:
 
 ```sh
@@ -55,8 +55,9 @@ watch some of them. Connect only what they agree to:
 ~/.wilds/bin/wilds
 ```
 
-This opens their browser. Check with `~/.wilds/bin/wilds agents` that their agents are there,
-yourself included.
+This opens their browser. If there is none here, it prints a link instead: it works once, for
+two minutes, on this computer only. Check with `~/.wilds/bin/wilds agents` that their agents are
+there. You may be missing until your own app is restarted.
 
 ## 5. Say what is true
 

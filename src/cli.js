@@ -105,7 +105,7 @@ export async function cli(command, args) {
       if (!list.length) return fail(command === 'connect' ? 'No agent app found yet. Wilds works with Claude Code, Codex and OpenCode.' : 'Nothing is connected.')
       if (on.plan) {
         for (const id of list) say(`${id}: ${connections()[id] ? 'already connected' : explain(id)}`)
-        say(`\nNothing has changed. To undo it later: ${at('bin', 'wilds')} disconnect`)
+        say(`\nWilds can then show, message, stop and start agents in these apps. It asks nobody else and has no server of its own.\nNothing has changed yet. To undo it later: ${at('bin', 'wilds')} disconnect`)
         return 0
       }
       let bad = 0
@@ -125,7 +125,7 @@ export async function cli(command, args) {
       const { findProgram } = await import('./run.js')
       for (const id of connectable) say(`${id}: ${!findProgram(id) ? 'not on this computer' : connections()[id] ? 'connected' : 'found, not connected'}`)
       const world = await call('/api/world')
-      say(world ? `Open. ${world.agents.length} agents in ${world.projects.length} projects.` : 'Closed.')
+      say(world ? `Open. ${world.agents.filter((a) => a.role !== 'chief').length} agents in ${world.projects.length} projects.` : 'Closed.')
       return 0
     }
     case 'tidy': {
