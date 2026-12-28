@@ -28,6 +28,7 @@ All ids are strings, stable across restarts. Never use an array index as an id.
   tint: '#rrggbb',           // stable, derived from id when nobody chose one
   seed: 0..1,                // stable, use it for climate and shape
   preview: Shot | null,      // the big screen
+  works: [Shot],             // everything made here, newest first, at most 24
   updated: ms,
 }
 ```
@@ -62,8 +63,11 @@ States, from what the app records:
 
 ### Shot (an image, a video, a page, or text drawn as a screen)
 ```js
-{ id, t, kind: 'image'|'video'|'page'|'code'|'text'|'diff'|'table', src?: url, text?: string, w?, h?, alt }
+{ id, t, kind: 'image'|'video'|'sound'|'page'|'file'|'code'|'text'|'diff'|'table', src?: url, text?: string, w?, h?, alt, by?: agentId }
 ```
+`works` also holds files nobody mentioned: Wilds looks in the project's own folder, never
+outside it, for things made while an agent was working there. A `file` (PDF, Word, 3D) has only
+a name. `text` and `table` carry the beginning in `text` and the whole in `src`, as plain text.
 `src` works in <img>, <video>, or a sandboxed <iframe> for `page`. A `page` may also be an
 address such as `http://localhost:3000/`: something the agent is running right now.
 When there is no `src`, draw `text`. Text is written by agents: use textContent, never innerHTML.
@@ -79,6 +83,8 @@ await w.act(agentId, 'praise')            // see verbs
 await w.hire({ project, role, text, app? })
 await w.tell(text, files)                 // to the coordinator: it picks who does what
 ```
+
+`w.open(id)` opens a Shot in the person's own app for it, or a project's folder. Same answer as an act.
 
 `option` is the index of the choice. `w.means(agentId, verb)` gives one true sentence about
 what an action does in the app that agent lives in, for whoever wants to know before pressing.

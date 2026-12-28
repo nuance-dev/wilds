@@ -31,7 +31,7 @@ writeFileSync(join(home, '.codex', 'config.toml'), `model = "stand-in"\nmodel_pr
 writeFileSync(join(home, '.config', 'opencode', 'opencode.json'), JSON.stringify({ $schema: 'https://opencode.ai/config.json', model: 'standin/m', provider: { standin: { npm: '@ai-sdk/openai-compatible', name: 'standin', options: { baseURL: `http://127.0.0.1:${ai.port}/v1`, apiKey: 'none' }, models: { m: { name: 'm', tool_call: true } } } }, permission: { bash: 'ask' } }))
 const before = Object.fromEntries(['.codex/config.toml', '.config/opencode/opencode.json'].map((path) => [path, readFileSync(join(home, path), 'utf8')]))
 
-const env = { STANDIN_KEY: 'none', ANTHROPIC_API_KEY: key, ANTHROPIC_BASE_URL: `http://127.0.0.1:${ai.port}`, DISABLE_TELEMETRY: '1', DISABLE_AUTOUPDATER: '1', DISABLE_ERROR_REPORTING: '1', HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'), XDG_CONFIG_HOME: join(home, '.config'), WILDS_DEBUG: '1' }
+const env = { STANDIN_KEY: 'none', ANTHROPIC_API_KEY: key, ANTHROPIC_BASE_URL: `http://127.0.0.1:${ai.port}`, DISABLE_TELEMETRY: '1', DISABLE_AUTOUPDATER: '1', DISABLE_ERROR_REPORTING: '1', HOME: home, USERPROFILE: home, CODEX_HOME: join(home, '.codex'), APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local'), XDG_CONFIG_HOME: join(home, '.config'), WILDS_DEBUG: '1' }
 for (const name of ['PATH', 'Path', 'LANG', 'SHELL', 'TMPDIR', 'TEMP', 'TMP', 'SystemRoot', 'ComSpec', 'PATHEXT', 'SystemDrive', 'ProgramFiles', 'ProgramData', 'windir', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE', 'HTTPS_PROXY', 'https_proxy', 'NODE_EXTRA_CA_CERTS', 'CLAUDE_CODE_GIT_BASH_PATH']) if (process.env[name]) env[name] = process.env[name]
 env.NO_PROXY = '127.0.0.1,localhost'
 env.PATH = [env.PATH ?? env.Path, join(homedir(), '.local', 'bin')].join(delimiter)
@@ -41,7 +41,7 @@ if (windows) delete env.Path
 async function warmUp() {
   const child = spawn('opencode', ['serve', '--port', '45870'], { cwd: place, env, stdio: 'ignore', shell: windows })
   child.on('error', () => {})
-  const parts = join(home, '.config', 'opencode', 'node_modules', '@opencode-ai', 'plugin', 'package.json')
+  const parts = join(home, '.config', 'opencode', 'package-lock.json')
   for (const end = Date.now() + 240_000; Date.now() < end && !existsSync(parts); await wait(1000)) await fetch(`http://127.0.0.1:45870/session?directory=${encodeURIComponent(place)}`, { signal: AbortSignal.timeout(20_000) }).catch(() => {})
   await wait(1500)
   if (windows) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
@@ -89,9 +89,9 @@ try {
     for (const [verb, there] of [['allow', true], ['deny', false]]) {
       const file = `${app}-${verb}.txt`
       await until(id, (one) => one.state !== 'work', 15_000)
-      await post('/api/act', { agent: id, do: 'say', text: tools[app](file) })
+      const said = await post('/api/act', { agent: id, do: 'say', text: tools[app](file) })
       const asking = await until(id, (one) => one.ask)
-      if (!check(`${app}: asks before it runs something`, asking?.ask.kind === 'allow', await agent(id))) continue
+      if (!check(`${app}: asks before it runs something`, asking?.ask.kind === 'allow', [said, await agent(id)])) continue
       await post('/api/act', { agent: id, do: verb, ask: asking.ask.id })
       await until(id, (one) => !one.ask && one.state !== 'work', 20_000)
       for (let i = 0; i < 20 && there && !existsSync(join(place, file)); i++) await wait(200)

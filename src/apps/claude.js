@@ -9,7 +9,7 @@ import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
 import { at, readJson, user } from '../home.js'
 import { fromPerson, Mail, withFiles } from '../mail.js'
-import { findProgram, run } from '../run.js'
+import { gone, findProgram, run } from '../run.js'
 import { fileName, hash, short } from '../text.js'
 
 const DAY = 86_400_000
@@ -85,17 +85,24 @@ export class Claude {
 
   // Reads what was added since last time. Long conversations start near their end.
   read(file) {
-    let size
+    let size, touched
     // A new conversation can be known before its file is there. Only a file we have read can go.
-    try { size = statSync(file.path).size } catch { file.gone = file.at > 0; return }
+    try { ({ size, mtimeMs: touched } = statSync(file.path)) } catch { file.gone = file.at > 0; return }
     if (size < file.at) Object.assign(file, { at: 0, rest: '' })
     if (size === file.at) return
-    const most = 1_500_000
+    const most = Date.now() - touched < DAY ? 1_500_000 : 300_000
     const skipped = size - file.at > most
     const from = skipped ? size - most : file.at
     const bytes = Buffer.alloc(size - from)
     const handle = openSync(file.path, 'r')
-    try { readSync(handle, bytes, 0, bytes.length, from) } finally { closeSync(handle) }
+    try {
+      readSync(handle, bytes, 0, bytes.length, from)
+      if (skipped && !file.began) {
+        const start = Buffer.alloc(16_000)
+        readSync(handle, start, 0, start.length, 0)
+        file.began = Date.parse(start.toString('latin1').match(/"timestamp":"([^"]+)"/)?.[1]) || undefined
+      }
+    } finally { closeSync(handle) }
     file.at = size
     // Keep an unfinished last line as bytes, so a letter is never cut in half.
     const whole = Buffer.concat([skipped ? Buffer.alloc(0) : Buffer.from(file.rest, 'latin1'), bytes])
@@ -122,7 +129,7 @@ export class Claude {
     const boss = file.helper ? `claude:${file.session}` : null
     if (boss && this.world.has(boss)) this.world.put(boss, { helpers: (this.world.get(boss).helpers ?? 0) + 1 })
     return this.world.put(file.id, {
-      app: 'claude', cwd: entry.cwd, boss, phase: 'done', started: Date.parse(entry.timestamp) || Date.now(),
+      app: 'claude', cwd: entry.cwd, boss, phase: 'done', started: file.began ?? (Date.parse(entry.timestamp) || Date.now()),
       kind: about.agentType && !/general/.test(about.agentType) ? about.agentType : '', can: this.can(file.helper, file.session),
       ...(about.description && { task: short(about.description, 56) }),
     })
@@ -374,21 +381,26 @@ export class Claude {
     if (live?.pid) {
       this.mail.release(id)
       await claude('stop', live.id)
-      // It says "stopped" a moment before it is, and opening it in that moment makes a copy.
-      await new Promise((done) => setTimeout(done, 1500))
+      await gone(live.pid)
     }
-    const { ok, out, err } = await claude('--bg', '--resume', session, '--', words)
-    const copy = out.match(/backgrounded\W+([0-9a-f]{6,})/)?.[1]
-    const copied = ok && copy && !session.startsWith(copy)
-    if (copied) await claude('stop', copy)
-    if (!ok || copied) this.world.put(id, { phase: 'done' })
-    await this.census()
-    if (copied) {
+    // It says "stopped" a moment before it is, and opening it in that moment makes a copy.
+    // Then the copy goes, and it gets a little longer.
+    for (const patience of [live?.pid ? 1000 : 0, 3000, 6000]) {
+      await new Promise((done) => setTimeout(done, patience))
+      const { ok, out, err } = await claude('--bg', '--resume', session, '--', words)
+      const copy = out.match(/backgrounded\W+([0-9a-f]{6,})/)?.[1]
+      const copied = ok && copy && !session.startsWith(copy)
+      if (copied) await claude('stop', copy)
+      await this.census()
+      if (!copied) {
+        if (!ok) this.world.put(id, { phase: 'done' })
+        return ok ? { ok, when: 'now', say: 'Heard' } : { ok, when: 'now', say: short(err, 80) || 'It did not wake up' }
+      }
       for (const one of this.alive.values()) if (one.id === copy) Object.assign(this.world.note(`claude:${one.sessionId}`), { fired: Date.now() })
       this.world.save()
-      return { ok: false, when: 'now', say: 'It was busy closing. Say it again' }
     }
-    return ok ? { ok, when: 'now', say: 'Heard' } : { ok, when: 'now', say: short(err, 80) || 'It did not wake up' }
+    this.world.put(id, { phase: 'done' })
+    return { ok: false, when: 'now', say: 'It was busy closing. Say it again' }
   }
 
   // Claude Code wakes an idle window for a hook only so many times in a row. If this one

@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, openSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { at, folder, packaged, readJson, remove, running, self, version, writeJson } from './home.js'
+import { openFile } from './run.js'
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 const say = (words) => console.log(words)
@@ -20,13 +21,7 @@ async function call(path, body) {
   } catch { return null }
 }
 
-function show(url) {
-  const [program, args] = process.platform === 'darwin' ? ['open', [url]]
-    : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]]
-  const child = spawn(program, args, { stdio: 'ignore', detached: true })
-  child.on('error', () => say(`Open this in your browser: ${url}`))
-  child.unref()
-}
+const show = (url) => openFile(url, () => say(`Open this in your browser: ${url}`))
 
 // One Wilds at a time. If it is closed, start it on its own so the terminal is free again.
 async function wake() {

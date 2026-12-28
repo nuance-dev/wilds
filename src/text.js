@@ -65,10 +65,13 @@ export const isSound = (path) => /\.(mp3|wav|m4a|ogg|webm|flac)$/i.test(path)
 
 // Files an agent mentions that a person would want to see.
 export function seenFiles(text) {
-  const found = String(text ?? '').slice(0, 20_000).match(/(?:[A-Za-z]:)?[\w@%+~./\\-][\w@%+~ ./\\-]*?\.(?:png|jpe?g|webp|gif|avif|mp4|webm|mov)\b/gi)
+  const all = String(text ?? '').slice(0, 20_000)
+  // From each ending, read back to where the path could have begun.
+  const found = [...all.matchAll(/\.(?:png|jpe?g|webp|gif|avif|mp4|webm|mov)\b/gi)].slice(0, 12)
+    .map((ending) => all.slice(Math.max(0, ending.index - 240), ending.index).match(/(?:[A-Za-z]:)?[\w@%+~ ./\\-]*$/)[0] + ending[0])
   // Paths may hold spaces, and so do sentences: offer every reading, and only real files get shown.
   const readings = (words) => words.trim().split(' ').map((_, i, all) => all.slice(i).join(' ')).filter((path) => path.length > 4)
-  return [...new Set((found ?? []).slice(0, 12).flatMap(readings))].slice(0, 60)
+  return [...new Set(found.flatMap(readings))].slice(0, 60)
 }
 
 // Addresses of something the agent is running on this computer.
