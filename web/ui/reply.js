@@ -15,7 +15,7 @@ export function hearer(w, shot, ref) {
 }
 
 // host: the viewer's box. now() gives { shot, ref, face, live }. lift(px) makes room above a phone keyboard.
-export function mountReply({ w, host, now, lift = () => {}, talk = () => {} }) {
+export function mountReply({ w, host, now, lift = () => {}, talk = () => {}, sent = () => {} }) {
   const bar = el('form', 'wk-say wk-own', { hidden: true }), things = el('div', 'wk-things'), field = el('textarea', '', { rows: 1, enterKeyHint: 'send' }), said = el('output', ''), pick = el('input', '', { type: 'file', multiple: true, hidden: true })
   const key = (svg, label, type = 'button') => { const b = el('button', '', { type, innerHTML: svg }); b.setAttribute('aria-label', label); return b }
   const add = key(ADD, 'Add'), mic = key(MIC, 'Speak'), send = key(SEND, 'Send', 'submit'); mic.hidden = true; field.setAttribute('aria-label', 'Message')
@@ -48,8 +48,8 @@ export function mountReply({ w, host, now, lift = () => {}, talk = () => {} }) {
     const { shot, ref, live } = at, mine = draft, who = hearer(w, shot, ref), name = (shot.alt || '').trim(), when = live?.time ? ` at ${clock(live.time())}` : '', shown = await seen()
     const about = name || when ? `About ${name || 'this ' + shot.kind}${when}${mine.spots.length && shown ? ', where I circled' : ''}: ` : ''
     const files = [...(shown ? [shown] : []), ...mine.files], words = about + (text || 'look at this')
-    let r; try { r = who ? await w.act(who.id, 'say', { text: words, files }) : await w.tell(words, files) } catch { r = null }
-    busy = false; bar.classList.remove('busy'); if (r?.ok) drafts.delete(shot.id); if (!on || draft !== mine) return
+    const began = Date.now(); let r; try { r = who ? await w.act(who.id, 'say', { text: words, files }) : await w.tell(words, files) } catch { r = null }
+    busy = false; bar.classList.remove('busy'); if (r?.ok) { drafts.delete(shot.id); sent(who ?? w.world.agents.find((a) => a.role === 'chief'), began) } if (!on || draft !== mine) return
     said.textContent = r?.say ?? 'Not sent'; bar.classList.add('told'); setTimeout(() => { if (!on || draft !== mine) return; if (r?.ok) { field.value = ''; close() } else { bar.classList.remove('told'); field.focus() } }, r?.ok ? 1100 : 1700) }
 
   // Speech only when this browser can turn it into words on this computer. Only Google Chrome can,

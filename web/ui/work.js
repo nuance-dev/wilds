@@ -12,6 +12,7 @@ import { mountReply, TALK } from './reply.js'
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t
 const el = (tag, cls, more) => Object.assign(document.createElement(tag), { className: cls }, more)
 const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>'
+const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 12.5l4 4 8-9"/></svg>'
 const OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16L17 7M9.5 7H17v7.5"/></svg>'
 
 // The transform that lays a w by h box onto any four corners.
@@ -66,18 +67,26 @@ export function mountWork({ S = {}, w, root = document.body }) {
 
   function build(shot) {
     const box = el('div', 'wk-slab wk-k-' + shot.kind), face = el('div', 'wk-face'); box.append(face); box.setAttribute('aria-label', shot.alt ?? '')
-    const s = { shot, box, face, size: sizeOf(shot), w: 1, h: 1, live: null, far: { x: 0, y: 0, s: 1 } }
+    const s = { shot, box, face, size: sizeOf(shot), w: 1, h: 1, live: null, seen: { ...shot }, far: { x: 0, y: 0, s: 1 } }
     label(s); return s
   }
+  const same = (a, b) => a.src === b.src && a.text === b.text && (a.t === b.t || !a.src) && b.kind !== 'log'
+  const feed = (s) => fill(s.face, s.shot, { project: ref.project ? w.project(ref.project) : w.project(w.agent(ref.agent)?.project), size: (a, b) => { if (!a || !b || (s.size.w === a && s.size.h === b)) return; s.size = { ...s.size, w: a, h: b }; measure(); run() } })
+  // A new version of the piece you are looking at takes its place while you watch: the old one stays until the new one is there.
+  function renew(s) {
+    const old = [...s.face.children], was = s.live; was.play?.(false); s.live = feed(s); s.live.fit?.(s.w, s.h); for (const n of old) s.face.append(n)
+    const t0 = performance.now(), look = () => { if (!s.face.querySelector(':scope > .in:not(.wk-old)') && performance.now() - t0 < 6000 && s.face.isConnected) return setTimeout(look, 40); s.box.classList.add('wk-new'); setTimeout(() => { was.end?.(); for (const n of old) n.remove(); s.box.classList.remove('wk-new') }, 900) }; for (const n of old) n.classList.add('wk-old'); look() }
   function gather(keep) {
     const known = new Map(slabs.map((s) => [s.shot.id, s])), list = worksOf(ref), next = list.map((shot) => {
-      const s = known.get(shot.id); if (s && s.shot.src === shot.src && s.shot.text === shot.text && shot.kind !== 'log') { known.delete(shot.id); s.shot = shot; return s } return build(shot) })
+      const s = known.get(shot.id); if (!s) return build(shot); if (same(s.seen, shot)) { known.delete(shot.id); s.shot = shot; return s }
+      if (s.shot.kind !== shot.kind || shot.kind === 'log') return build(shot)
+      known.delete(shot.id); s.shot = shot; s.seen = { ...shot }; if (s.live) renew(s); if (s !== slabs[now] || wall.to) s.fresh = true; return s })
     const here = keep ?? slabs[now]?.shot.id
     for (const s of known.values()) { drop(s); s.box.remove() }
     if (slabs.length) for (const s of next) if (!slabs.includes(s)) s.fresh = true
     slabs = next; for (const s of slabs) if (!s.box.parentNode) box.insertBefore(s.box, marks)
     const i = Math.max(0, slabs.findIndex((s) => s.shot.id === here)), jump = i - now; now = i; at.v += jump; at.to = i
-    marks.replaceChildren(...slabs.map((s, k) => { const m = el('i', ''); m.style.setProperty('--r', ((k * 47) % 31) - 15 + 'deg'); s.mark = m; return m })); marks.hidden = slabs.length < 2
+    marks.replaceChildren(...slabs.map((s, k) => { const m = el('i', ''); m.style.setProperty('--r', ((k * 47) % 31) - 15 + 'deg'); s.mark = m; return m })); marks.hidden = slabs.length < 2; if (awaited) coming()
     measure()
   }
 
@@ -132,12 +141,12 @@ export function mountWork({ S = {}, w, root = document.body }) {
     slabs.forEach((s, i) => {
       const cur = i === now && !m, page = s.shot.kind === 'page', close = m ? s.shown > .05 : Math.abs(i - now) <= 1
       let want = cur || (close && ready); if (page && !cur) want = m && s.shown > .3 && ready && pages++ < (Math.min(W, H) < 560 ? 1 : 3)
-      if (want && !s.live) { s.face.replaceChildren(); s.live = fill(s.face, s.shot, { project: ref.project ? w.project(ref.project) : w.project(w.agent(ref.agent)?.project), size: (a, b) => { if (!a || !b || (s.size.w === a && s.size.h === b)) return; s.size = { ...s.size, w: a, h: b }; measure(); run() } }); s.live.fit?.(s.w, s.h) }
+      if (want && !s.live) { s.face.replaceChildren(); s.live = feed(s); s.live.fit?.(s.w, s.h) }
       else if (!want && s.live && (page || !close)) drop(s)
       const film = s.shot.kind === 'video' || s.shot.demo; s.live?.play?.(open.to === 1 && (cur || (m && film && s.shown > .4 && films++ < (Math.min(W, H) < 560 ? 4 : 9))), cur)
       if (s.cur !== cur) { s.cur = cur; s.box.classList.toggle('wk-now', cur); s.box.inert = !cur }
     })
-    ;[...marks.children].forEach((k, i) => { if (i === now) slabs[i].fresh = false; k.classList.toggle('on', i === now); k.classList.toggle('new', !!slabs[i].fresh) }); apart.hidden = !canOpen()
+    ;slabs.forEach(({ mark: k }, i) => { if (i === now) slabs[i].fresh = false; k.classList.toggle('on', i === now); k.classList.toggle('new', !!slabs[i].fresh) }); apart.hidden = !canOpen()
   }
   const canOpen = () => !!w.open && w.world.mode === 'live' && slabs[now] && !['log'].includes(slabs[now].shot.kind)
 
@@ -158,8 +167,23 @@ export function mountWork({ S = {}, w, root = document.body }) {
   function paint(dt) { const gl = world(); if (!gl) return; if (dt) S.step(Math.min(.05, dt)); S.draw(); const a = Math.round(innerWidth / 4), b = Math.round(innerHeight / 4); if (far.width !== a || far.height !== b) { far.width = a; far.height = b } fg.filter = 'blur(1.75px) saturate(1.06)'; fg.drawImage(gl, 0, 0, a, b) }
   const near0 = () => { if (ref || document.hidden) return; const id = S.at?.(); if (id != null && w.project(id)) ahead(worksOf({ project: id })[0]) }
   const run = () => { if (!raf && ref) { last = performance.now(); raf = requestAnimationFrame(tick) } }
-  const reply = mountReply({ w, host: box, now: () => { const s = !wall.to && open.to && slabs[now]; return s ? { shot: s.shot, ref, face: s.face, live: s.live } : null }, lift: (up) => { if (zoom.to > 1 || !slabs[now]) return; const s = slabs[now]; pullY.to = up ? -Math.max(0, s.y + s.h - (H - up - 78)) : 0; run() } })
-  function done() { cancelAnimationFrame(raf); raf = 0; for (const s of slabs) { drop(s); s.box.remove() } slabs = []; ref = null; box.hidden = true; S.hold = false; away = false; box.classList.remove('wk-away'); world()?.classList.remove('wk-out'); open.set(0); before?.focus?.(); before = null }
+  // After you answer: a hollow stone while its maker works on it, then the piece itself, then what the maker said.
+  let awaited = null, wordsOff = 0, asked = null; const ghost = el('i', 'wk-soon'), words = el('p', 'wk-word'); words.setAttribute('role', 'status'); words.hidden = true; box.append(words)
+  function coming() {
+    if (!awaited || !ref) return; const a = w.agent(awaited.id), last = a?.log.findLast?.((l) => (l.kind === 'say' || l.kind === 'done') && l.t >= awaited.t)
+    const wants = a?.state === 'ask' && a.ask, going = a && (a.state === 'work' || wants || (!last && Date.now() - awaited.t < 20000))
+    if (going) { if (ghost.parentNode !== marks) marks.prepend(ghost); marks.hidden = false } else { ghost.remove(); marks.hidden = slabs.length < 2; awaited = null }
+    box.classList.toggle('wk-wait', !!going); if (open.to === 0) return
+    if (wants) return asks(a, wants); if (asked) { asked = null; words.hidden = true }
+    if (!going && last) { words.className = 'wk-word'; words.replaceChildren(el('b', '', { textContent: a.name }), last.say); words.hidden = false; clearTimeout(wordsOff); wordsOff = setTimeout(() => { words.hidden = true }, 5200) } }
+  // Its maker needs a yes or a choice before going on: answer it here, without leaving the work.
+  function asks(a, ask) {
+    if (asked === ask.id) return; asked = ask.id; clearTimeout(wordsOff); words.className = 'wk-word wk-ask wk-own'; const put = el('span', 'wk-picks'), act = (verb, more) => async () => { put.inert = true; const r = await w.act(a.id, verb, { ask: ask.id, ...more }).catch(() => null); if (!r?.ok) { put.inert = false; asked = null } else { words.hidden = true } coming() }
+    const pick = (label, inner, go, cls = '') => { const b = el('button', cls, { type: 'button' }); b.setAttribute('aria-label', label); inner ? (b.innerHTML = inner) : (b.textContent = label); b.onclick = go; put.append(b) }
+    if (ask.kind === 'choice') ask.options.forEach((o, option) => pick(o, '', act('answer', { option }))); else if (ask.kind === 'allow') { pick('No', CROSS, act('deny'), 'round'); pick('Yes', TICK, act('allow'), 'round yes') }
+    words.replaceChildren(el('b', '', { textContent: a.name }), ask.q, ...(ask.detail && ask.detail !== ask.q ? [el('code', '', { textContent: ask.detail })] : []), put); words.hidden = false }
+  const reply = mountReply({ w, host: box, sent: (who, t) => { if (who) { awaited = { id: who.id, t }; asked = null; coming() } }, now: () => { const s = !wall.to && open.to && slabs[now]; return s ? { shot: s.shot, ref, face: s.face, live: s.live } : null }, lift: (up) => { if (zoom.to > 1 || !slabs[now]) return; const s = slabs[now]; pullY.to = up ? -Math.max(0, s.y + s.h - (H - up - 78)) : 0; run() } })
+  function done() { cancelAnimationFrame(raf); raf = 0; for (const s of slabs) { drop(s); s.box.remove() } slabs = []; ref = null; words.hidden = true; asked = null; box.hidden = true; S.hold = false; away = false; box.classList.remove('wk-away'); world()?.classList.remove('wk-out'); open.set(0); before?.focus?.(); before = null }
 
   // ---------- coming and going
   const world = () => S.renderer?.domElement ?? document.getElementById('gl')
@@ -169,11 +193,12 @@ export function mountWork({ S = {}, w, root = document.body }) {
     ref = { ...what }; from = point ?? null; viaWall = false; for (const [s, v] of [[wall, 0], [pullX, 0], [pullY, 0], [zoom, 1], [scroll, 0], [film, 0], [at, 0]]) s.set(v); now = 0
     box.hidden = false; box.classList.remove('wk-idle', 'wk-film', 'wk-warm'); seen = performance.now(); gather(id); at.set(now); open.set(0); open.to = 1; born = performance.now(); place(); wake(); world()?.classList.add('wk-behind'); box.focus({ preventScroll: true }); run()
     try { S.seen?.(ref) } catch {}
+    coming()
     try { if (!history.state?.wk) history.pushState({ wk: 1 }, '') } catch {}
   }
-  function hide(quietly) { if (!ref || open.to === 0) return; reply.close(); open.to = 0; open.speed = 13; if (away) { away = false; box.classList.remove('wk-away'); world()?.classList.remove('wk-out') } cinema(false); pullX.to = 0; world()?.classList.remove('wk-behind'); S.hold = false; box.classList.add('wk-gone'); if (quietly !== true) try { if (history.state?.wk) history.back() } catch {} setTimeout(() => { box.classList.remove('wk-gone'); open.speed = 11 }, 600); run() }
+  function hide(quietly) { if (!ref || open.to === 0) return; reply.close(); words.hidden = true; asked = null; open.to = 0; open.speed = 13; if (away) { away = false; box.classList.remove('wk-away'); world()?.classList.remove('wk-out') } cinema(false); pullX.to = 0; world()?.classList.remove('wk-behind'); S.hold = false; box.classList.add('wk-gone'); if (quietly !== true) try { if (history.state?.wk) history.back() } catch {} setTimeout(() => { box.classList.remove('wk-gone'); open.speed = 11 }, 600); run() }
   const back = () => { if (reply.on) return reply.close(); if (film.to) return cinema(false); if (zoom.to > 1) return flat(); if (viaWall && !wall.to) return all(); hide() }
-  const all = () => { if (slabs.length < 2) return hide(); reply.close(); cinema(false); flat(); viaWall = true; pullY.to = 0; wall.to = 1; const f = slabs[now].far; scroll.set(clamp(f.y + slabs[now].h * f.s / 2 - H / 2, 0, tall)); stir() }
+  const all = () => { if (slabs.length < 2) return ghost.parentNode ? undefined : hide(); reply.close(); cinema(false); flat(); viaWall = true; pullY.to = 0; wall.to = 1; const f = slabs[now].far; scroll.set(clamp(f.y + slabs[now].h * f.s / 2 - H / 2, 0, tall)); stir() }
   const pick = (i) => { now = i; at.set(i); wall.to = 0; stir() }
   const flat = () => { zoom.to = 1; pullX.to = 0; pullY.to = 0 }
   function cinema(on) { if (!!film.to === on) return; film.to = on ? 1 : 0; box.classList.toggle('wk-film', on); measure(); const f = document.fullscreenElement; if (on) box.requestFullscreen?.().catch(() => {}); else if (f === box) document.exitFullscreen().catch(() => {}) }
@@ -232,7 +257,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && film.to && ref) cinema(false) })
   // A page that knows it lives here may ask to be closed. It can ask for nothing else.
   addEventListener('message', (e) => { if (e.data === 'wilds:back' && ref && e.source && e.source === slabs[now]?.live?.frame?.contentWindow) back() })
-  const stop = w.on?.('change', ({ agents, projects }) => { if (!ref || !open.to) return; if (ref.agent ? agents.has(ref.agent) && w.agent(ref.agent) : projects.has(ref.project) && w.project(ref.project)) { const a = worksOf(ref), same = a.length === slabs.length && a.every((s, i) => s.id === slabs[i].shot.id && s.text === slabs[i].shot.text && s.src === slabs[i].shot.src && s.kind !== 'log'); if (!same) { gather(); run() } } })
+  const stop = w.on?.('change', ({ agents, projects }) => { if (!ref || !open.to) return; if (awaited && agents.has(awaited.id)) coming(); if (ref.agent ? agents.has(ref.agent) && w.agent(ref.agent) : projects.has(ref.project) && w.project(ref.project)) { const a = worksOf(ref), still = a.length === slabs.length && a.every((s, i) => s.id === slabs[i].shot.id && same(slabs[i].seen, s)); if (!still) { gather(); run() } } })
   if (S) S.onWork ??= ({ shot, ...what }) => show(what, shot)
   // First use is slow in every browser: shaders for the shadow and the blur, the stone, the font. Do it while nobody waits.
   const warm = setTimeout(() => (globalThis.requestIdleCallback ?? setTimeout)(() => { if (ref) return; const s = build({ kind: 'text', id: 'warm', text: '# a\n\nb', alt: '' }); s.face.style.cssText = s.box.style.cssText = 'width:300px;height:200px'; fill(s.face, s.shot, {}); box.insertBefore(s.box, marks); box.classList.add('wk-warm'); box.hidden = false; setTimeout(() => { s.box.remove(); box.classList.remove('wk-warm'); if (!ref) box.hidden = true }, 260) }), 1600), watch = setInterval(near0, 400)

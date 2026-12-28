@@ -15,9 +15,13 @@ export function sizeOf({ kind, w, h, text }) {
   return { fill: true, max: kind === 'text' ? 780 : 1160, tall: kind === 'text' ? 1200 : Math.max(280, lines * (kind === 'table' ? 38 : 23) + 90) }
 }
 
+// The same file, changed, has the same address. The date makes the browser fetch the new one.
+const dated = ({ src, t }) => { if (!src || !t || !/^\/(media|page)\//.test(src)) return src; return src + (src.includes('?') ? '&' : '?') + 'v=' + Math.round(t) }
+
 // fill() puts the work on the slab and returns its handles: play(on, sound), tap, seek, mute, scroll, fit, end,
 // and for answering it: still (the picture), time, rest.
 export function fill(face, shot, { size, project }) {
+  shot = { ...shot, src: dated(shot) }
   const make = shot.demo && !shot.src ? drawn : KINDS[shot.kind] ?? file
   return make(face, shot, { size, project }) ?? {}
 }
@@ -25,6 +29,7 @@ export function fill(face, shot, { size, project }) {
 // The piece you are most likely to open next is fetched before you ask for it.
 let soon = null
 export function ahead(shot) {
+  shot &&= { ...shot, src: dated(shot) }
   if (!shot?.src || soon?.src === shot.src || !/^(image|video)$/.test(shot.kind)) return; soon?.end(); const v = el(shot.kind === 'video' ? 'video' : 'img')
   if (shot.kind === 'video') { v.muted = true; v.playsInline = true; v.preload = 'auto' }
   v.src = shot.src; soon = { src: shot.src, node: v, end() { if (v.pause) { v.removeAttribute('src'); v.load() } } }; v.decode?.().catch(() => {}) }
