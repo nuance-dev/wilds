@@ -272,7 +272,7 @@ export class Names {
           break;
         }
     }
-    return n > (this.map ? 2 : 1);
+    return n > (this.map ? this.lax : 1);
   }
   /** quiet: nobody should be named now, because you are looking at someone or at a work */
   step(dt, cam, W, H, quiet, all) {
@@ -304,7 +304,8 @@ export class Names {
         if (quiet || room < 1) continue;
         // it only moves while nobody can see it
         const spots = e.a < 0.05 && e.spots?.length > 1 ? e.spots : [null];
-        if (![1, 0.76].some((less) => spots.some((at) => this.fits(e, at, taken, W, H, less)))) continue;
+        // first where nothing stands before a single letter, then where a peak may touch one
+        if (![0, 2].some((lax) => ((this.lax = lax), [1, 0.76].some((less) => spots.some((at) => this.fits(e, at, taken, W, H, less)))))) continue;
         room--;
       }
     }

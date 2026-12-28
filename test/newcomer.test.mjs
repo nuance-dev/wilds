@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { createDemo } from '../web/demo/index.js'
+import { toTeam } from '../web/world/adapt.js'
 import { layout, roomiest } from '../web/world/layout.js'
 
 // projects of these sizes, the last one inside the first
@@ -22,4 +24,15 @@ test('a newcomer always finds a place among its own people', () => {
   })
   assert.ok(roomiest(map.cells).g >= 0)
   assert.equal(roomiest(map.cells.filter((c) => c.g < 0)), null)
+})
+
+test('every project of the demo takes a newcomer, its main place and all it holds', () => {
+  const demo = createDemo({ run: false }), T = toTeam(demo), map = layout(T, 1.7)
+  const within = (g, top) => { for (let k = g; k >= 0; k = T.groups[k].parent) if (k === top) return true; return false }
+  assert.ok(T.groups.length >= demo.world.projects.length)
+  for (const g of T.groups) {
+    const c = roomiest(map.groups[g.id].cells)
+    assert.ok(c, g.name + ' has room')
+    assert.ok(within(c.g, g.id), g.name + ' keeps its newcomers at home')
+  }
 })
