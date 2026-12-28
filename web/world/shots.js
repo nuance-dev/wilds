@@ -63,7 +63,7 @@ const cut = (g, s, w) => {
   while (s.length > 1 && g.measureText(s + '…').width > w) s = s.slice(0, -1);
   return s.trimEnd() + '…';
 };
-function wrap(g, s, w, most) {
+export function wrap(g, s, w, most) {
   const out = [];
   for (const para of s.split('\n')) {
     let line = '';
@@ -184,8 +184,8 @@ export function paintShot(g, w, h, shot, agent, t) {
 }
 // the newest line of the log, along the foot of the stone. white where the light gets in: the stone does the rest
 export function paintLine(g, y, w, h, agent) {
-  // a stone held out already says that it is finished
-  const l = agent.state === 'claims' ? null : agent.log[agent.log.length - 1];
+  // a stone held out already says that it is finished, and one that asks has its answers there
+  const l = agent.state === 'claims' || agent.state === 'ask' ? null : agent.log[agent.log.length - 1];
   g.save();
   g.fillStyle = '#000';
   g.fillRect(0, y, w, h);
@@ -200,3 +200,4 @@ export function paintLine(g, y, w, h, agent) {
   }
   g.restore();
 }
+export { SANS };

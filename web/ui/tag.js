@@ -1,7 +1,8 @@
-// A small stone beside whoever you are looking at: their name, what they ask, and what you can say to them.
-// The world already shows how they are doing and what they made, so none of that is repeated here.
+// Whoever you are looking at: a name at their feet, and the answers to what they ask, which are keys in their stone.
+// Whatever else you can say to them comes out when you point at them or touch them.
 import { mountReply, TALK } from './reply.js';
 import { stoneTile } from './work-kinds.js';
+import { bare } from '../world/keys.js';
 
 const el = (tag, cls, more) => Object.assign(document.createElement(tag), { className: cls ?? '' }, more);
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -13,7 +14,6 @@ const BACK = icon('M14 5.5 7.5 12l6.5 6.5'),
   LEAVE = icon('M13 5H6v14h7M10.5 12H20m-3.5-3.5L20 12l-3.5 3.5'),
   TALE = icon('M5.5 7h13M5.5 12h13M5.5 17h8'),
   OUT = icon('M8 16 17 7M9.5 7H17v7.5'),
-  TICK = icon('M6 12.5l4 4 8-9'),
   MORE = icon('M6 12h.01M12 12h.01M18 12h.01');
 const MEANS = {
   say: 'Say something',
@@ -26,7 +26,6 @@ const MEANS = {
   story: 'Everything it did',
   open: 'Open where it lives',
 };
-const ROLE = { chief: 'Chief', lead: 'Lead', maker: 'Maker', painter: 'Painter', writer: 'Writer', scout: 'Scout', judge: 'Judge', keeper: 'Keeper' };
 const typing = (e) => !!(e.composedPath?.()[0] ?? e.target)?.matches?.('input,textarea,select,[contenteditable]');
 
 /** Turns a name into a field, right where it stands. Enter keeps it, Escape does not, and nothing at all brings the old one back. */
@@ -58,23 +57,45 @@ export function edit(at, name, keep) {
 export function mountTag({ S, w, work, root }) {
   root.style.setProperty('--stone', `url(${stoneTile()})`);
   const name = el('button', 'name', { type: 'button' }),
-    role = el('p', 'role'),
-    ask = el('p', 'q'),
-    detail = el('p', 'why'),
-    picks = el('div', 'picks'),
     row = el('div', 'row'),
     rest = el('div', 'row rest', { hidden: true }),
+    hint = el('p', 'hint'),
+    more = el('div', 'more'),
     tag = el('aside', 'tag', { hidden: true }),
+    picks = el('div', 'picks'),
     back = el('button', 'peb back', { type: 'button', innerHTML: BACK, hidden: true }),
     calls = el('button', 'peb calls', { type: 'button', hidden: true });
-  tag.append(name, role, ask, detail, picks, row, rest);
+  more.append(row, rest, hint);
+  tag.append(name, more);
+  hint.setAttribute('role', 'status');
   back.setAttribute('aria-label', 'Back');
-  root.append(back, calls, tag);
+  root.append(back, calls, picks, tag);
   let id = null,
     drawn = '',
     sure = null,
     note = 0,
-    after = null;
+    after = null,
+    idle = '',
+    pinned = false,
+    away = 0;
+
+  // ---------- pointing at someone brings out what you can say to them; touching keeps it out
+  const out = (on) => {
+    clearTimeout(away);
+    if (on) tag.classList.add('out');
+    else
+      away = setTimeout(() => {
+        if (pinned || sure || tag.matches(':hover') || more.contains(document.activeElement)) return;
+        tag.classList.remove('out');
+        rest.hidden = true;
+      }, 420);
+  };
+  S.onPoint = (on) => (on || tag.classList.contains('out')) && out(on);
+  S.onSelf = () => ((pinned = !pinned), out(pinned));
+  tag.onpointerenter = (e) => e.pointerType === 'mouse' && out(true);
+  tag.onpointerleave = (e) => e.pointerType === 'mouse' && out(false);
+  tag.onfocusin = (e) => e.target.matches(':focus-visible') && out(true);
+  tag.onfocusout = () => out(false);
 
   // ---------- saying something: the same field as on a piece of work
   const box = el('div', 'wk tag-say');
@@ -91,13 +112,16 @@ export function mountTag({ S, w, work, root }) {
   });
 
   const tell = (s, secs = 2.6) => {
-    role.textContent = s;
+    hint.textContent = s;
+    tag.classList.add('out');
     clearTimeout(note);
-    note = setTimeout(() => ((role.textContent = who()), (sure = null), tag.querySelector('.sure')?.classList.remove('sure')), secs * 1000);
-  };
-  const who = () => {
-    const a = w.agent(id);
-    return a ? (ROLE[a.role] ?? '') : '';
+    note = setTimeout(() => {
+      note = 0;
+      hint.textContent = idle;
+      sure = null;
+      tag.querySelector('.sure')?.classList.remove('sure');
+      out(false);
+    }, secs * 1000);
   };
   const can = (a, v) => !a.can || a.can.includes(v) || v === 'accept';
   async function act(verb, more) {
@@ -117,8 +141,8 @@ export function mountTag({ S, w, work, root }) {
     const b = el('button', 'peb', { type: 'button', innerHTML: svg });
     b.dataset.verb = verb;
     b.setAttribute('aria-label', MEANS[verb]);
-    b.onpointerenter = (e) => e.pointerType === 'mouse' && !sure && ((role.textContent = means(verb)), clearTimeout(note));
-    b.onpointerleave = (e) => e.pointerType === 'mouse' && !sure && tell(role.textContent, 0.12);
+    b.onpointerenter = (e) => e.pointerType === 'mouse' && !sure && ((hint.textContent = means(verb)), clearTimeout(note));
+    b.onpointerleave = (e) => e.pointerType === 'mouse' && !sure && tell(hint.textContent, 0.12);
     b.onclick = () => {
       if (twice && sure !== verb) {
         tag.querySelector('.sure')?.classList.remove('sure');
@@ -143,27 +167,45 @@ export function mountTag({ S, w, work, root }) {
     const fresh = !drawn.startsWith(id + '|');
     drawn = sig;
     if (name.isConnected) name.textContent = a.name;
-    if (fresh || !note) role.textContent = who();
     const q = a.state === 'ask' && a.ask;
-    ask.hidden = !q;
-    ask.textContent = q ? q.q : '';
-    detail.hidden = !(q && q.detail);
-    detail.textContent = (q && q.detail) || '';
-    detail.classList.toggle('code', q?.kind === 'allow');
-    const L = !q ? [] : q.options?.length ? q.options : q.kind === 'allow' ? ['Allow', 'Refuse'] : [];
+    idle = (q && q.kind !== 'allow' && q.detail) || '';
+    if (fresh || !note) hint.textContent = idle;
+    // what is asked is cut into the stone only where the answers do not say it themselves
+    const allow = q?.kind === 'allow',
+      L = q ? (q.options?.length ? q.options.slice(0, 4) : allow ? ['Allow', 'Refuse'] : ['Answer']) : claims ? ['Good', 'Not yet'] : [],
+      run = (i) => {
+        if (claims) return act(i ? 'scold' : 'accept');
+        if (!allow && !q.options?.length) return reply.open();
+        return act(allow ? (i ? 'deny' : 'allow') : 'answer', { ask: q.id, option: i });
+      };
+    S.keys.offer(L.length ? { options: L, ask: q && (allow || !q.options?.length || bare(L)) ? q.q : '', detail: allow ? q.detail || '' : '' } : null);
     picks.replaceChildren(
-      ...L.slice(0, 4).map((s, i) => {
-        const b = el('button', i ? '' : 'yes', { type: 'button', textContent: s });
-        b.onclick = () => act(q.kind === 'allow' ? (i ? 'deny' : 'allow') : 'answer', { ask: q.id, option: i });
+      ...L.map((s, i) => {
+        const b = el('button', '', { type: 'button' });
+        b.setAttribute('aria-label', q ? `${q.q} ${s}` : s);
+        let busy = false;
+        b.onpointerenter = (e) => e.pointerType === 'mouse' && S.keys.over(i);
+        b.onpointerleave = () => (S.keys.over(-1), busy || S.keys.down(-1));
+        b.onfocus = () => b.matches(':focus-visible') && S.keys.over(i);
+        b.onblur = () => S.keys.over(-1);
+        b.onpointerdown = () => S.keys.down(i);
+        b.onpointercancel = () => S.keys.down(-1);
+        b.onclick = async () => {
+          if (busy) return;
+          busy = true;
+          S.keys.down(i);
+          await new Promise((f) => setTimeout(f, 170)); // stone is heavy: it goes in before anything happens
+          await run(i);
+          S.keys.down(-1);
+          busy = false;
+        };
         return b;
       }),
     );
-    picks.hidden = !L.length;
     const P = [];
-    if (claims) P.push(peb('accept', TICK, () => act('accept')));
     if (can(a, 'say')) P.push(peb('say', TALK, () => reply.open()));
     if (!claims && can(a, 'praise')) P.push(peb('praise', GOOD, () => act('praise')));
-    if (can(a, 'scold')) P.push(peb('scold', AGAIN, () => act('scold')));
+    if (!claims && can(a, 'scold')) P.push(peb('scold', AGAIN, () => act('scold')));
     const R = [peb('story', TALE, () => work.show({ agent: id }, 'story'))];
     if (w.open && w.world.mode === 'live') R.push(peb('open', OUT, () => w.open(id).then((r) => r?.ok || tell(r?.say ?? 'Not found'))));
     if (a.state === 'work' && can(a, 'stop')) R.push(peb('stop', STOP, () => act('stop')));
@@ -179,12 +221,32 @@ export function mountTag({ S, w, work, root }) {
     row.replaceChildren(...P, m);
     rest.replaceChildren(...R);
   }
-  name.onclick = () =>
+  name.onclick = () => {
+    if (!tag.classList.contains('out')) return S.onSelf();
     edit(name, w.agent(id)?.name ?? '', async (s) => {
       const r = await w.rename?.(id, s);
       if (r && !r.ok) tell(r.say);
       name.textContent = w.agent(id)?.name ?? '';
     });
+  };
+  // the name stays at their feet, and what can be pressed stays on its key
+  let was = '';
+  const put = () => {
+    const f = S.feet(),
+      R = S.keys.rects(),
+      sig = [f, ...R].flat().map((v) => Math.round(v * 2)).join();
+    if (sig === was) return;
+    was = sig;
+    const half = 104,
+      low = innerHeight - 128;
+    if (f) tag.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, f[0])).toFixed(1)}px,${Math.min(low, f[1] + 10).toFixed(1)}px)`;
+    picks.hidden = !R.length;
+    R.forEach(([x0, y0, x1, y1], i) => {
+      const b = picks.children[i],
+        more = Math.max(0, 48 - (y1 - y0)) / 2;
+      if (b) b.style.cssText = `left:${x0}px;top:${y0 - more}px;width:${x1 - x0}px;height:${y1 - y0 + more * 2}px`;
+    });
+  };
 
   // ---------- who needs you, longest wait first
   const waiting = () => w.world.agents.filter((a) => a.state === 'ask').sort((a, b) => b.rank - a.rank || a.since - b.since);
@@ -224,12 +286,18 @@ export function mountTag({ S, w, work, root }) {
         drawn = '';
         sure = null;
         rest.hidden = true;
+        pinned = false;
+        was = '';
+        picks.replaceChildren();
+        tag.classList.remove('out');
         clearTimeout(note);
         note = 0;
         tag.hidden = !id;
         tag.classList.remove('in');
         if (id) (fill(), void tag.offsetWidth, tag.classList.add('in'));
       }
+      if (id) put();
+      else picks.hidden = true;
       const deep = !!id || S.at() != null;
       if (back.hidden === deep) back.hidden = !deep;
       if (!old) return;
