@@ -68,7 +68,7 @@ export class Names {
   lines(c, s, max) {
     s = s.length > 34 ? s.slice(0, 33).trimEnd() + '…' : s;
     const w = (t) => c.measureText(t).width / 100;
-    if (w(s) <= max || s.length < 12) return [s];
+    if (w(s) <= max || s.length < 9) return [s];
     let best = [s],
       b = w(s);
     for (let i = 3; i < s.length - 2; i++) {
@@ -131,9 +131,14 @@ export class Names {
     for (let i = 0; i <= 8; i++) {
       const X = x + (i / 8 - 0.5) * w;
       for (const k of [0, 0.5, 1]) if (H.height(X, z + k * d) > -0.35) bad++;
-      // from above you look down at it over whatever stands in front
-      for (let s = 1; s < 15; s++)
-        if (H.height(X, z + d * 0.6 + s * 1.3) > s * 1.3 * 0.4) {
+      // it is read from where you first see the world: is anything between?
+      const Z = z + d * 0.5,
+        ex = this.eye ? this.eye.x - X : 0,
+        ez = this.eye ? this.eye.z - Z : 1,
+        L = Math.hypot(ex, ez),
+        up = this.eye ? this.eye.y / L : 0.4;
+      for (let s = 1.2; s < 30; s *= 1.3)
+        if (H.height(X + (ex / L) * s, Z + (ez / L) * s) > s * up - (s > 5 ? 1.7 : 0)) {
           bad += 0.8;
           break;
         }
@@ -148,22 +153,26 @@ export class Names {
       near = Math.min(...own.map(gap));
     let bad = 0;
     for (const I of e.c ? [e.I] : this.terra.map.isles) if (e.c || (I !== e.I && Math.abs(I.x - x) < 60)) for (const L of I.lands) if (!own.includes(L) && !(e.c && L.main)) bad = Math.max(bad, near + 0.8 - gap(L));
-    return bad * 2.2;
+    return bad * 3;
   }
   place(e) {
+    // as large as it will be when the whole world is in view
     const { I, c } = e,
-      { w, d } = e;
+      far = this.eye && !c ? Math.hypot(this.eye.x - I.x, this.eye.y, this.eye.z - I.z - I.rz) : 0,
+      grow = far ? clamp(11 / ((e.h * LINE * this.unit * this.eye.y) / far / far), 1, 1.9) : 1,
+      w = e.w * grow,
+      d = e.d * grow;
     this.busy = this.busy.filter((b) => b[4] !== e);
     // which shore it belongs to
     const own = c ? (c.land && !c.land.main ? { x: c.land.x, z: c.land.z, rx: c.land.R, rz: c.land.R } : null) : I,
       A = !own ? null : { x: c ? c.x * 0.5 + own.x * 0.5 : I.x, z: own.z, rx: own.rx, rz: own.rz };
     let best = null;
     if (A)
-      for (let k = 0; k < 11 && (!best || best[0] > 0.6); k++) {
+      for (let k = 0; k < 15 && (!best || best[0] > 0.6 + k * 0.12); k++) {
         const dx = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.17 * A.rx;
         // down from the middle until the water begins, and a little on
         let shore = null;
-        for (let z = A.z; z < A.z + A.rz + 9; z += 0.5) {
+        for (let z = A.z - (k > 8 ? A.rz * 0.3 : 0); z < A.z + A.rz + 9; z += 0.5) {
           if (this.terra.height(A.x + dx, z) > -0.35) shore = null;
           else shore ??= z;
           if (shore === null || z < shore + 0.5) continue;
@@ -181,7 +190,17 @@ export class Names {
       Object.assign(e, { x: best?.[1] ?? I.x, z: best?.[2] ?? I.z + I.rz + 1, y: 0, k: 1, sea: true });
       this.busy.push([e.x, e.z + d / 2, w / 2, d / 2, e]);
     }
-    if (!c) I.name = { x: e.x, z: e.z + d / 2, w, h: d };
+    if (!c) I.name = { x: e.x, z: e.z + e.d / 2, w: e.w, h: e.d };
+  }
+  /** where the world is first seen from. Every name finds its place again, so that as many as can be are in view */
+  from(eye, unit) {
+    this.unit = unit; // pixels for something one wide, one away
+    if (this.eye && this.eye.distanceTo(eye) < 5) return;
+    this.eye = eye.clone();
+    this.busy = this.busy.filter((b) => !b[4]);
+    for (const e of this.L) if (e.sea) this.place(e);
+    this.fill();
+    this.wait = 0;
   }
   fill() {
     const { iA, iB, iC, iD } = this.at;
@@ -236,12 +255,12 @@ export class Names {
         L = Math.hypot(c.x - x, c.z - z),
         up = (c.y - e.y) / L;
       for (let s = 1.2; s < Math.min(L, 40); s *= 1.32)
-        if (this.terra.height(x + ((c.x - x) / L) * s, z + ((c.z - z) / L) * s) > e.y + s * up + 0.1) {
+        if (this.terra.height(x + ((c.x - x) / L) * s, z + ((c.z - z) / L) * s) > e.y + s * up + (s > 5 ? -1.7 : 0.1)) {
           n++;
           break;
         }
     }
-    return n > 2;
+    return n > 1;
   }
   /** quiet: nobody should be named now, because you are looking at someone or at a work */
   step(dt, cam, W, H, quiet, all) {
@@ -261,7 +280,7 @@ export class Names {
         const px = (R[3] - R[1]) / e.tall,
           least = e.c ? 9 : 11,
           most = e.c ? 24 : 40;
-        if (e.c && px < 7) continue;
+        if (e.c && px < 7.5) continue;
         const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1);
         if ((px * k) / e.k < (e.c ? 7 : 5)) continue;
         R = this.box(e, k);

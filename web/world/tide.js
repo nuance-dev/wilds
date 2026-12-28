@@ -9,7 +9,6 @@ import * as THREE from 'three';
 import { U } from './gl.js';
 import { clamp, smooth } from './util.js';
 
-const N = 192; // the sea is told on a grid this fine which island is where
 // a great weight: slow to start, long to settle, never past its place
 export const heave = (t) => {
   t = clamp(t);
@@ -21,31 +20,41 @@ export class Tide {
     const B = map.box,
       W = (this.W = B.x1 - B.x0),
       D = (this.D = B.z1 - B.z0),
+      N = (this.N = Math.round(clamp(Math.max(W, D) / 1.6, 192, 640))), // the sea is told on a grid this fine which island is where
       at = new Map(map.isles.map((I, i) => [I, i])),
-      rounds = [...map.cells.map((c) => [c.x, c.z, c.r, at.get(c.isle)]), ...map.peaks.map((p) => [p.x, p.z, p.w * 0.6, at.get(p.isle)])];
+      rounds = map.isles.flatMap((I, i) => I.lands.map((L) => [L.x, L.z, L.R, i]));
     this.box = B;
     this.places = at;
     // whose water is whose: every point belongs to the island nearest to it
     this.own = new Uint16Array(N * N);
-    for (let j = 0; j < N; j++)
-      for (let i = 0; i < N; i++) {
-        const x = B.x0 + ((i + 0.5) / N) * W,
-          z = B.z0 + ((j + 0.5) / N) * D;
-        let least = 1e9;
-        for (const [cx, cz, r, k] of rounds) {
-          const d = Math.hypot(cx - x, cz - z) - r;
-          if (d < least) {
-            least = d;
-            this.own[j * N + i] = k;
+    const Q = 16; // a square of points at a time: only lands that could be the nearest to one of them are asked
+    for (let b = 0; b < N; b += Q)
+      for (let a = 0; a < N; a += Q) {
+        const mx = B.x0 + ((a + Q / 2) / N) * W,
+          mz = B.z0 + ((b + Q / 2) / N) * D,
+          far = rounds.map(([cx, cz, r]) => Math.hypot(cx - mx, cz - mz) - r),
+          lim = far.reduce((m, d) => Math.min(m, d), 1e9) + Math.hypot(W, D) * (Q / N),
+          few = rounds.filter((_, i) => far[i] <= lim);
+        for (let j = b; j < Math.min(N, b + Q); j++)
+          for (let i = a; i < Math.min(N, a + Q); i++) {
+            const x = B.x0 + ((i + 0.5) / N) * W,
+              z = B.z0 + ((j + 0.5) / N) * D;
+            let least = 1e9;
+            for (const [cx, cz, r, k] of few) {
+              const d = Math.hypot(cx - x, cz - z) - r;
+              if (d < least) {
+                least = d;
+                this.own[j * N + i] = k;
+              }
+            }
           }
-        }
       }
     this.isles = map.isles.map((I) => {
       let top = 1;
       for (const c of I.cells) top = Math.max(top, c.y + 7);
-      for (const p of map.peaks) if (p.isle === I) top = Math.max(top, p.h * 1.12 + 0.6);
+      for (const L of I.lands) for (const h of L.H) if (h + 0.6 > top) top = h + 0.6;
       if (I.court) top = Math.max(top, terra.height(I.court.x, I.court.z) + (I.court.w ?? I.court.r * 1.8));
-      return { I, top: top + 1.4, up: 1, down: 0, wet: 0, v: 0 };
+      return { I, top: top + 3, up: 1, down: 0, wet: 0, v: 0 };
     });
     this.px = new Float32Array(N * N * 4);
     this.tex = new THREE.DataTexture(this.px, N, N, THREE.RGBAFormat, THREE.FloatType);
@@ -57,7 +66,8 @@ export class Tide {
   }
   // how far up the ground at this place is
   at(x, z) {
-    const i = Math.floor(clamp((x - this.box.x0) / this.W, 0, 0.999) * N),
+    const { N } = this,
+      i = Math.floor(clamp((x - this.box.x0) / this.W, 0, 0.999) * N),
       j = Math.floor(clamp((z - this.box.z0) / this.D, 0, 0.999) * N);
     return this.isles[this.own[j * N + i]]?.up ?? 1;
   }

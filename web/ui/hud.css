@@ -36,7 +36,15 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 #ui .calls::before{z-index:-1;background:var(--ember);box-shadow:inset 1.5px 1.5px 1px #ffb08a99,inset -1.5px -2px 2px #5a1a0880,0 5px 10px -2px #1b140c80}
 @media(hover:hover){#ui .peb:hover::before{transform:scale(1.07)}#ui .name:hover{box-shadow:0 2px 0 #2a231b40}}
 #ui .land{position:absolute;translate:-50% -50%;font-weight:600;color:#fffaf0;pointer-events:auto;text-align:center;width:auto;text-shadow:0 2px 12px #0d3a4080;caret-color:#fffaf0;box-shadow:0 2px 0 #fffaf0}
-.tag-say{pointer-events:none;z-index:4!important;background:none}.tag-say:not(.on){visibility:hidden}.tag-say .wk-say{pointer-events:auto}
+.tag-say{pointer-events:none;z-index:4!important;background:none}.tag-say .wk-say{pointer-events:auto}
+
+/* the god has no box: its words lie on the water */
+#ui .godsay{position:absolute;left:50%;bottom:calc(clamp(22px,6vh,64px) + env(safe-area-inset-bottom));translate:-50% 0;width:min(900px,100vw - 36px);text-align:center;color:#fff6e4;text-shadow:0 0 22px #0b1a20b3,0 1px 3px #0b1a2080}
+#ui .godsay p{margin:0;font-size:clamp(24px,3vw,42px);line-height:1.16;font-weight:600;letter-spacing:-.022em;text-wrap:balance;overflow-wrap:anywhere}
+#ui .godsay p button{pointer-events:auto;box-shadow:0 .07em 0 #ffcf7d}#ui .godsay nav{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 26px;margin-top:4px}
+#ui .godsay nav button{min-height:44px;font-size:clamp(17px,1.5vw,21px);font-weight:560;color:#ffe2ab;text-shadow:inherit}#ui .godsay .picks{justify-content:center;color:var(--ink);text-shadow:none}#ui .godsay .picks:empty{display:none}
+#ui .godsay>*{opacity:0;filter:blur(9px);translate:0 6px}#ui .godsay.in>*{opacity:1;filter:none;translate:0 0;transition:opacity 1.1s .5s,filter 1.3s .5s,translate 1.3s .5s var(--ease)}#ui .godsay.in>nav{transition-delay:1s}
+@media(hover:hover){#ui .godsay button:hover{color:#fff}}
 @media(max-width:640px){#ui .tag{left:14px;right:14px;width:auto;max-width:none;bottom:calc(14px + env(safe-area-inset-bottom));padding:15px 16px 11px 20px}#ui .name,#ui .edit{font-size:30px!important}}
 @media(prefers-reduced-motion:reduce){#ui *{transition-duration:.01s!important;transition-delay:0s!important}}
 #ui ::selection{background:#d9854f66}

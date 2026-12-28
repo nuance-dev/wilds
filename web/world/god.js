@@ -1,8 +1,9 @@
 // The god of the place: the Chief at its true size. It stands in the sea behind every island, asleep up to the horns
 // until somebody calls. It has no mouth. It answers in weather: the clouds close, and the sun falls on what it means.
 import * as THREE from 'three';
-import { U, V3, LIGHT, NOISE } from './gl.js';
+import { U, V3, LIGHT, NOISE, SKY } from './gl.js';
 import { raw } from './terra.js';
+import { HEAVEN } from './sky.js';
 import { rng } from './util.js';
 
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, ease = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -25,7 +26,7 @@ vec3 put(vec3 p){ return uBody.xyz+p*uBody.w; }`;
 // who stands in whose light: the head over the shoulder, the shoulders over the far side
 const SHADE = /* glsl */`uniform vec4 uBody,uHead,uLive; uniform vec3 uNeck;
 float ball(vec3 p,vec3 c,vec3 r,float soft){ vec3 o=(p-c)/r,d=normalize(uSunDir)/r; float l=length(d); d/=l; float b=dot(o,d); float m=length(o-d*b); return b>.0?1.:mix(smoothstep(1.-soft,1.+soft,m),1.,smoothstep(-.35,.0,b)); }
-vec3 air(vec3 c,vec3 p){ return fog(c,uCam+(p-uCam)*.66); } // the haze is kinder to it than to a stone at that distance
+vec3 air(vec3 c,vec3 p){ return fog(c*vec3(.42,.46,.52),uCam+(p-uCam)*.60); } // it stands in its own shadow: a dark shape in bright fog
 float lit(vec3 p){ return ball(p,vec3(0.,7.,.45),vec3(1.75,2.6,1.6),.28); }`;
 
 const LOCKV = /* glsl */`precision highp float; precision highp int; precision highp sampler2D; in vec2 position; in vec4 a0,a1,a2,a3,aN,aC; uniform mat4 viewMatrix,projectionMatrix; uniform vec3 uCam; uniform vec4 uWind; uniform float uTime; uniform float uPix; ${NOISE}${POSE}
@@ -38,9 +39,9 @@ void main(){ float t=position.y,x=position.x,seed=a1.w,head=a3.w; vec3 p=bz(a0.x
   float wd=a0.w*(.72+.5*sin(3.14*min(1.,t*1.15+.12)))*mix(1.,.42,smoothstep(.55,1.,t)); p+=sd*x*wd-fn*x*x*wd*.38; vL=p; vW=put(p); vN=normalize(fn+sd*x*.62); vT=tn; vP=vec4(x,t,a2.w,len); vC=vec4(aC.rgb*aC.rgb,seed+floor(aC.a*3.+.5)); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 // one lock is some two hundred hairs: the threads are cut from noise that runs along it
 const LOCKF = /* glsl */`precision highp float; precision highp int; precision highp sampler2D; in vec3 vW,vN,vT,vL; in vec4 vP; flat in vec4 vC; out vec4 o; uniform sampler2D tNoise; ${LIGHT}${NOISE}${SHADE}
-void main(){ float x=vP.x,t=vP.y,sd=fract(vC.w),kind=floor(vC.w); vec3 V=uCam-vW; float dist=length(V); V/=dist; vec2 u=vec2(x*.11+sd*7.3,t*vP.w*.022+sd*3.1+x*x*.01); vec3 f1=texture(tNoise,u).rgb,f2=texture(tNoise,vec2(x*.37+sd*5.,t*vP.w*.05+sd*9.)).rgb; float hair=f1.g*.6+f2.r*.4;
+void main(){ float x=vP.x,t=vP.y,sd=fract(vC.w),kind=floor(vC.w); vec3 V=uCam-vW; float dist=length(V); V/=dist; vec2 u=vec2(x*.26+sd*7.3,t*vP.w*.022+sd*3.1+x*x*.01); vec3 f1=texture(tNoise,u).rgb,f2=texture(tNoise,vec2(x*.8+sd*5.,t*vP.w*.05+sd*9.)).rgb; float hair=f1.g*.6+f2.r*.4;
   if(kind>1.5){ // water that runs off it as it comes up
-    float r=texture(tNoise,vec2(x*.16+sd*4.,t*.10*vP.w-uTime*.42-sd)).g*.6+texture(tNoise,vec2(x*.5+sd*9.,t*.35-uTime*.9)).r*.4; float k=smoothstep(.50,.66,r+uLive.y*.30-.22-.12*abs(x))*step(.001,uLive.y); if(k<.5) discard; vec3 c=(uSunCol*.34+irr(vec3(0,1,0))*.9)*vec3(.80,.90,.93); o=vec4(air(c,vW),dist); return; }
+    float r=texture(tNoise,vec2(x*.16+sd*4.,t*.10*vP.w-uTime*.42-sd)).g*.6+texture(tNoise,vec2(x*.5+sd*9.,t*.35-uTime*.9)).r*.4; float k=smoothstep(.50,.66,r+uLive.y*.30-.22-.12*abs(x))*step(.001,uLive.y); if(k<.5) discard; vec3 c=(uSunCol*.62+irr(vec3(0,1,0))*2.3)*vec3(.92,.98,1.); o=vec4(air(c,vW),dist); return; }
   float edge=1.-abs(x); if(edge+(f2.g-.5)*1.5<.10+.55*smoothstep(.45,1.,t)) discard; if(1.-t+(f1.b-.5)*.5-.10*abs(x)<.06) discard;
   vec3 T=normalize(vT+cross(vN,vT)*(hair-.5)*.8),N=normalize(vN+cross(vN,vT)*(hair-.5)*1.5),L=uSunDir; vec3 body=normalize(vec3(vL.x,1.2,vL.z*1.5)); 
   float ao=vP.z*mix(.34,1.,smoothstep(.0,.40,t))*mix(.50,1.12,smoothstep(.30,.66,hair))*mix(.62,1.,smoothstep(-.4,2.2,vL.y));
@@ -60,7 +61,7 @@ void main(){ if(vE>.055) discard; vec3 V=uCam-vW; float dist=length(V); V/=dist;
   col=mix(col,vec3(.70,.63,.50)*(.75+.4*n2.g),max(ink.r,line*.9)); col=mix(col,vec3(.60,.32,.055)*(.7+.5*rk.z),ink.g*smoothstep(.72,.40,n2.b*.6+n1.r*.5)*(1.-ink.r)*.95); col*=mix(1.,.5,uLive.z);
   vec3 N=normalize(vM*n),L=uSunDir; float nl=max(dot(N,L),0.); vec3 S=uSunCol*mix(.55,1.,smoothstep(.2,.6,ao)); vec3 H=normalize(L+V); vec3 am=irr(N)*ao*1.15; vec3 k=col*(S*nl+am)+S*nl*mix(.05,.5,uLive.z)*pow(max(dot(N,H),0.),mix(18.,70.,uLive.z))*ao;
   // daylight stands behind its eyes, and the ripples of its brow fill with sun when it answers
-  float deep=smoothstep(.0,-.075,max(eye,ev-lid)); k=mix(k,mix(vec3(.8,.22,.03),vec3(6.2,2.9,.62),deep)*(.9+.1*sin(uTime*.7)),open);
+  float deep=smoothstep(.0,-.075,max(eye,ev-lid)); k=mix(k,mix(vec3(1.6,.42,.05),vec3(15.,6.6,1.3),deep)*(.9+.1*sin(uTime*.7)),open);
   float r=length(p-vec2(0.,.80)); float w=uLive.w*3.6-r*2.2; float run=smoothstep(0.,.5,w)*uLive.w; k+=ink.r*step(.06,-vE)*vec3(3.6,1.75,.42)*run*exp(-r*1.1); 
   o=vec4(air(k,vW),dist); }`;
 
@@ -78,22 +79,28 @@ void main(){ vec3 V=uCam-vW; float dist=length(V); V/=dist; float kd=floor(vK.x+
   else { ao=.35; }
   c*=mix(1.,.5,uLive.z); float nl=dot(N,uSunDir),d=kd==5.||kd==3.?clamp(nl*.7+.3,0.,1.):max(nl,0.); float sh=kd==6.||kd==1.?lit(vL):1.; vec3 S=uSunCol*sh*mix(.6,1.,ao); vec3 H=normalize(uSunDir+V); vec3 k=c*(S*d+irr(N)*ao)+S*max(nl,0.)*gl*pow(max(dot(N,H),0.),24.); o=vec4(air(k,vW),dist); }`;
 
-const MISTV = /* glsl */`precision highp float; in vec2 position; in vec4 iT,iK; uniform mat4 viewMatrix,projectionMatrix; uniform vec3 uCam; uniform float uTime; uniform vec4 uBody,uLive; out vec2 v; out vec3 vW; flat out vec4 vK;
-void main(){ float f=fract(iK.x+uTime*iK.y); vec3 p=vec3(uBody.x,0.,uBody.z)+vec3(iT.x+(f-.5)*2.4,iT.y+f*.35*iT.w*.3,iT.z)*uBody.w; float s=iT.w*(.8+f*.5)*uBody.w; vec3 F=normalize(uCam-p),X=normalize(vec3(F.z,0.,-F.x)),Y=vec3(0.,1.,0.); vec3 P=p+X*position.x*s+Y*position.y*s*.34; v=position; vW=P; vK=vec4(smoothstep(0.,.3,f)*smoothstep(1.,.6,f)*iK.z*(1.+uLive.y*.7),iK.w,iK.x,0.); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); }`;
-const MISTF = /* glsl */`precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in vec4 vK; out vec4 o; uniform sampler2D tNoise; ${LIGHT} vec3 air(vec3 c,vec3 p){ return fog(c,p); } void main(){ float n=texture(tNoise,v*vec2(.13,.07)+vK.yz*3.+uTime*.002).r*.6+texture(tNoise,v*vec2(.34,.2)-vK.zy+uTime*.004).g*.4; float a=smoothstep(1.,.15,length(v)+(n-.5)*1.5)*vK.x*smoothstep(-.2,2.5,vW.y); vec3 c=(uSunCol*.24+irr(vec3(0,1,0))*.8)*vec3(.93,.97,1.); o=vec4(air(c,vW)*a,a); }`;
-
 const BIRDV = /* glsl */`precision highp float; in vec3 position; in vec4 iB; uniform mat4 viewMatrix,projectionMatrix; uniform float uTime; uniform vec4 uBody,uLive; out vec3 vW; void main(){ float sp=.10+.05*iB.y,a=iB.x*6.283+uTime*sp,R=(2.9+2.6*iB.z)*uBody.w; vec3 c=uBody.xyz+vec3(0.,(6.2+5.4*iB.w+.5*sin(uTime*.31+iB.x*20.))*uBody.w,.4); vec3 p=c+vec3(cos(a)*R,0.,sin(a)*R*.7),f=normalize(vec3(-sin(a),0.,cos(a)*.7)),s=vec3(-f.z,0.,f.x); float fl=sin(uTime*(5.+2.*iB.y)+iB.x*30.)*smoothstep(-.2,.5,sin(uTime*.5+iB.z*30.)); float k=.105*uBody.w; vW=p+(s*position.x+f*position.z+vec3(0.,abs(position.x)*(.25+fl*.5)-.1*abs(position.x)*abs(position.x),0.))*k; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const BIRDF = /* glsl */`precision highp float; precision highp sampler2D; in vec3 vW; out vec4 o; ${LIGHT} vec3 air(vec3 c,vec3 p){ return fog(c,p); } void main(){ o=vec4(air(vec3(.62,.60,.56)*(irr(vec3(0,-.3,.6))+uSunCol*.18),vW),length(vW-uCam)); }`;
 
 // sunlight you can see: it comes down through the hole in the clouds
-const RAYV = /* glsl */`precision highp float; in vec2 position; in float iI; uniform mat4 viewMatrix,projectionMatrix; uniform vec3 uCam; uniform highp vec4 uPool[8]; uniform highp float uGod; uniform vec4 uBody; out vec2 v; out vec3 vW; flat out vec2 vK;
-void main(){ vec4 q=uPool[int(iI+.5)]; vec3 a=normalize(vec3(-.52,1.,-.10)),b=vec3(q.x,0.,q.y); float L=uBody.w*13.; vec3 p=b+a*position.y*L; vec3 s=normalize(cross(a,uCam-p)); p+=s*position.x*q.z*mix(1.02,.66,position.y); v=position; vW=p; vK=vec2(q.w*uGod,iI); gl_Position=vK.x>.002?projectionMatrix*viewMatrix*vec4(p,1.):vec4(2.,2.,2.,1.); }`;
-const RAYF = /* glsl */`precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in vec2 vK; out vec4 o; uniform sampler2D tNoise; ${LIGHT} void main(){ float x=v.x,e=1.-x*x; float s=texture(tNoise,vec2(x*.17+vK.y*.31+uTime*.0021,v.y*.012+vK.y*.17)).r*.6+texture(tNoise,vec2(x*.52-uTime*.0034,v.y*.02+vK.y*.4)).g*.4; float k=pow(max(e,0.),1.4)*smoothstep(.28,.72,s)*smoothstep(1.,.35,v.y)*smoothstep(0.,.05,v.y); float d=length(vW-uCam); o=vec4(vec3(1.,.80,.50)*k*vK.x*.62*smoothstep(4.,40.,d),0.); }`;
+const RAYV = /* glsl */`precision highp float; in vec2 position; in float iI; uniform mat4 viewMatrix,projectionMatrix; uniform vec3 uCam; uniform highp vec4 uPool[12]; uniform highp vec2 uGod; uniform vec4 uBody; out vec2 v; out vec3 vW; flat out vec2 vK;
+void main(){ vec4 q=uPool[int(iI+.5)]; vec3 a=normalize(vec3(-.52,1.,-.10)),b=vec3(q.x,0.,q.y); float L=uBody.w*13.; vec3 p=b+a*position.y*L; vec3 s=normalize(cross(a,uCam-p)); p+=s*position.x*q.z*mix(1.02,.66,position.y); v=position; vW=p; vK=vec2(q.w*uGod.y,iI); gl_Position=vK.x>.002?projectionMatrix*viewMatrix*vec4(p,1.):vec4(2.,2.,2.,1.); }`;
+const RAYF = /* glsl */`precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in vec2 vK; out vec4 o; uniform sampler2D tNoise; ${LIGHT} void main(){ float x=v.x,e=1.-x*x; float s=texture(tNoise,vec2(x*.17+vK.y*.31+uTime*.0021,v.y*.012+vK.y*.17)).r*.6+texture(tNoise,vec2(x*.52-uTime*.0034,v.y*.02+vK.y*.4)).g*.4; float k=pow(max(e,0.),1.4)*smoothstep(.28,.72,s)*smoothstep(1.,.35,v.y)*smoothstep(0.,.05,v.y); float d=length(vW-uCam); o=vec4(vec3(1.,.80,.50)*k*vK.x*.50*smoothstep(4.,40.,d),0.); }`;
+
+// Nobody ever sees all of it. A wall of fog stands before it, as bright as the sky behind, so what it covers is simply not there;
+// banks drift through it and let go of one part at a time
+const VEILV = /* glsl */`precision highp float; in vec2 position; uniform mat4 viewMatrix,projectionMatrix; uniform vec4 uBody; out vec2 v; out vec3 vW; void main(){ v=position; vW=vec3(uBody.x+position.x*uBody.w*11.,position.y*uBody.w*16.-uBody.w*.5,uBody.z+uBody.w*5.6); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
+const VEILF = /* glsl */`precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; out vec4 o; uniform float uFog; uniform vec4 uWin; ${LIGHT}${NOISE}${SKY}${HEAVEN}
+void main(){ vec3 d=normalize(vW-uCam); vec2 p=vec2(v.x*11.,v.y*16.-.5); vec2 q=p*vec2(.19,.30)+vec2(uTime*.026,uTime*.006); q+=vec2(vn(vec3(p*.35,uTime*.05)),vn(vec3(p*.35+9.,uTime*.05)))*.55; float n=fbm(vec3(q,uTime*.021)); float fine=fbm(vec3(p*vec2(.7,1.2)+vec2(uTime*.07,0.),uTime*.05+4.));
+  float low=smoothstep(4.6,-.3,p.y); float k=smoothstep(.30,.60,n+(fine-.5)*.22+low*.16); float w=exp(-dot((p-uWin.xy)/uWin.z,(p-uWin.xy)/uWin.z))*uWin.w; k*=1.-w; float a=mix(uFog-.30*w,1.,k); a=mix(a,1.,low*.72); a*=smoothstep(1.,.62,abs(v.x))*smoothstep(1.,.84,v.y);
+  vec3 c=heaven(normalize(vec3(d.x,max(d.y,.004),d.z)))*(1.+(n-.45)*.10); o=vec4(c*a,a); }`;
 
 const strip = (n) => { const p = [], ix = []; for (let j = 0; j <= n; j++) for (const x of [-1, 0, 1]) p.push(x, j / n); for (let j = 0; j < n; j++) for (const i of [0, 1]) { const a = j * 3 + i; ix.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } return [new Float32Array(p), ix]; };
 const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
-const BONE = lin('#e8dcc2'), ASH = lin('#a89d8b'), EARTH = lin('#4c3524'), MOSS = lin('#6d7a2c'), MADDER = lin('#a02a1c');
+const BONE = lin('#e8dcc2'), ASH = lin('#a89d8b'), EARTH = lin('#4c3524'), MOSS = lin('#6d7a2c'), MADDER = lin('#7c2016');
 const mix3 = (a, b, t) => a.map((x, i) => lerp(x, b[i], t));
+
+const horn = (sd) => (t) => { const a = lerp(-1.02, 1.30, t), R = lerp(2.72, 2.42, t); return [sd * (Math.cos(a) * R * 1.02 + .02), 10.42 + Math.sin(a) * R * 1.03, .55 - .85 * Math.sin(t * 2.6) * .55]; };
 
 function coat(r, few) { // every lock: a root on the body, a fall along it, a colour of its own
   const O = [], push = (P, w, ao, head, n, c, kind = 0) => O.push([P, w, r(), ao, head, n, c.map((x) => Math.sqrt(clamp(x))), kind]);
@@ -108,6 +115,8 @@ function coat(r, few) { // every lock: a root on the body, a fall along it, a co
     const P = front ? [x0, y0, z0 + .15, lerp(x0, side, .55), y0 + .30, z0 + .55, side + sd * out, y0 - len * .35, .75 + layer * .3, side + sd * (out + .1), y0 - len, .65 + layer * .5] : [x0, y0, z0, x0 * (1.1 + out * .4), y0 - len * .15, z0 * (1.1 + out * .3), side + sd * out, y0 - len * .6, z0 * 1.2, side + sd * (out + .25), y0 - len, z0 * 1.35];
     let c = mix3(mix3(BONE, ASH, r()), EARTH, r() * r() * .6); const s = lerp(.6, 1.15, r()); push(P, lerp(.06, .17, r()), lerp(.34, 1.05, layer), .985, [Math.sin(th), .4, Math.cos(th) + .3], c.map((x) => x * s)); }
   for (let i = 0; i < (few ? 60 : 130); i++) { const y = lerp(1, 5.2, r()), th = (r() - .5) * 3.4; fall(th, y, lerp(2.2, 4.2, r()), .52, lerp(.05, .13, r()), 1, [1, 1, 1], 2); }
+  // and off the horns, in long threads
+  for (let i = 0; i < 70; i++) { const sd = i % 2 ? 1 : -1, t = .12 + .8 * r(), p = horn(sd)(t), l = lerp(.8, 3.4, r() * r()), x = p[0] + (r() - .5) * .25, y = p[1] - .12; push([x, y, p[2] + .2, x + .02, y - l * .3, p[2] + .24, x + .05, y - l * .65, p[2] + .26, x + .09, y - l, p[2] + .28], lerp(.03, .085, r()), 1, .985, [0, .1, 1], [1, 1, 1], 2); }
   return O;
 }
 
@@ -118,26 +127,25 @@ function limbs(r) {
   // the dark under the coat
   { const o = n; for (let j = 0; j <= 26; j++) for (let i = 0; i <= 40; i++) { const y = lerp(-4, 9.05, j / 26), a = i / 40 * TAU, R = radius(y) * .97; v([Math.sin(a) * R, y, Math.cos(a) * R * DEEP], ease(5.4, 6.4, y), [Math.sin(a), .3, Math.cos(a)], [6, i / 40, y, 0], [.030, .023, .017, 0]); } for (let j = 0; j < 26; j++) for (let i = 0; i < 40; i++) { const a = o + j * 41 + i; I.push(a, a + 1, a + 41, a + 1, a + 42, a + 41); } }
   // horns that nearly close into a ring, like the sun's own outline
-  const horn = (sd) => (t) => { const a = lerp(-1.02, 1.30, t), R = lerp(2.72, 2.42, t); return [sd * (Math.cos(a) * R * 1.02 + .02), 10.42 + Math.sin(a) * R * 1.03, .55 - .85 * Math.sin(t * 2.6) * .55]; };
   const stub = (sd) => (t) => { const e = horn(sd)(0); return [lerp(sd * .55, e[0], t), lerp(8.35, e[1], t * t * .6 + t * .4), lerp(.45, e[2], t)]; };
   const whole = (sd) => (t) => (t < .10 ? stub(sd)(t / .10) : horn(sd)((t - .10) / .90));
   for (const sd of [-1, 1]) { tube(whole(sd), (t) => .47 * Math.pow(1 - t, .62) + .045, 1, 0, lin('#6b5742'), 84, 14);
     // small trees have taken root where the horns lie flattest
-    for (let i = 0; i < 9; i++) { const t = .10 + .30 * r(), p = whole(sd)(t), R = .47 * Math.pow(1 - t, .62), h = .10 + .17 * r(), x = p[0] + (r() - .5) * .3 - sd * R * .55, y = p[1] + R * .72, z = p[2] + (r() - .3) * .3; tube((q) => [x + q * .03, y + q * h, z], () => .012, 1, 2, [.05, .035, .02], 2, 4); blob([x + .03, y + h + .05, z], .085 + .07 * r(), 5, r() < .2 ? [.33, .20, .03] : [.075 + .05 * r(), .125, .028], 1, .72); }
+    for (let i = 0; i < 9; i++) { const t = .10 + .30 * r(), p = whole(sd)(t), R = .47 * Math.pow(1 - t, .62), h = .05 + .09 * r(), x = p[0] + (r() - .5) * .3 - sd * R * .55, y = p[1] + R * .72, z = p[2] + (r() - .3) * .3; tube((q) => [x + q * .03, y + q * h, z], () => .012, 1, 2, [.05, .035, .02], 2, 4); blob([x + .03, y + h + .05, z], .045 + .035 * r(), 5, r() < .1 ? [.20, .12, .03] : [.075 + .05 * r(), .125, .028], 1, .72); }
     // vines
     for (let i = 0; i < 7; i++) { const t = .16 + .42 * r(), p = whole(sd)(t), R = .47 * Math.pow(1 - t, .62), l = .5 + r() * 1.3; tube((q) => [p[0] - sd * .1 + Math.sin(q * 5 + i) * .03, p[1] - R * .8 - q * l, p[2] + .1], (q) => .035 * (1 - q * .7), 1, 5, [.07, .11, .025], 8, 5, (q) => q); } }
   // red plaits from under the mask, as the Chief has always worn them
   for (let i = -1; i <= 1; i++) { const l = 4.7 - Math.abs(i) * .9, x = i * .52, y0 = 4.75 + Math.abs(i) * .75; const path = (t) => { const y = y0 - t * l; return [x * (1 + t * .75) + Math.sin(t * 4 + i) * .06, y, Math.max(radius(y) * DEEP * Math.sqrt(Math.max(0, 1 - (x * (1 + t * .75) / radius(y)) ** 2)) + .74, y > 4.0 ? 1.62 : 0)]; }; tube(path, (t) => (t > .9 ? .13 + .10 * Math.sin((t - .9) * 31) : (.150 - .03 * t) * (1 + .20 * Math.abs(Math.sin(t * l * 2.6)))), (t) => Math.max(0, .75 - t * 1.6), 1, MADDER, 96, 10, (t) => t * .35); for (const q of [.895]) { const p = path(q); blob([p[0], p[1], p[2]], .185, 4, [.40, .24, .07], 0, .5); } }
   // groves on its shoulders
-  for (let i = 0; i < 46; i++) { const sd = i % 2 ? 1 : -1, g = (i >> 1) % 4, th = sd * ([.95, 1.25, 1.5, .72][g] + (r() - .5) * .22), y = [4.55, 4.0, 4.75, 3.7][g] + (r() - .5) * .5, R = radius(y) + .34, x = Math.sin(th) * R, z = Math.cos(th) * R * DEEP, h = .16 + .26 * r(); tube((q) => [x + sd * q * .02, y + q * h, z], () => .016, 0, 2, [.05, .035, .02], 2, 4); const col = r() < .14 ? [.30, .17, .03] : [.05 + .05 * r(), .095 + .03 * r(), .022]; for (let k = 0; k < 3; k++) blob([x + (r() - .5) * .16, y + h + (r() - .4) * .11, z + (r() - .5) * .14], .075 + .06 * r(), 5, col, 0, .7); }
+  for (let i = 0; i < 120; i++) { const sd = i % 2 ? 1 : -1, g = (i >> 1) % 4, th = sd * ([.95, 1.25, 1.5, .72][g] + (r() - .5) * .22), y = [4.55, 4.0, 4.75, 3.7][g] + (r() - .5) * .5, R = radius(y) + .34, x = Math.sin(th) * R, z = Math.cos(th) * R * DEEP, h = .07 + .13 * r(); tube((q) => [x + sd * q * .02, y + q * h, z], () => .009, 0, 2, [.05, .035, .02], 2, 4); const col = r() < .07 ? [.20, .12, .03] : [.05 + .05 * r(), .095 + .03 * r(), .022]; for (let k = 0; k < 3; k++) blob([x + (r() - .5) * .09, y + h + (r() - .4) * .06, z + (r() - .5) * .08], .038 + .035 * r(), 5, col, 0, .7); }
   return { P, N, K, Q, I };
 }
 
 const VOID = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 export class God {
   constructor(scene, { box, world, wide, noise, rock, phone }) {
-    this.scene = scene; this.s = clamp(wide / 195, .45, 4) * 6.4; this.x = (box.x0 + box.x1) / 2; this.z = box.z0 - this.s * 3.4; this.up = 0; this.want = 0; this.wv = 0; this.eyes = 0; this.wet = 0; this.pour = 0; this.sun = 0; this.told = 0; this.gather = 0; this.time = 0; this.head = [0, 0, 0]; this.hv = [0, 0, 0]; this.aim = [0, 0, 0]; this.pools = []; this.phone = phone;
-    this.u = { uBody: { value: new THREE.Vector4(this.x, SLEEP * this.s, this.z, this.s) }, uHead: { value: new THREE.Vector4() }, uLive: { value: new THREE.Vector4() }, uNeck: { value: new V3(...NECK) }, uFace: { value: new V3(FACE.w, FACE.y, FACE.z) }, tNoise: { value: noise }, tRock: { value: rock }, uPix: U.uPix };
+    this.scene = scene; this.s = clamp(wide / 195, .45, 4) * 6.4; this.x = (box.x0 + box.x1) / 2; this.z = box.z0 - this.s * 2.5; this.up = 0; this.want = 0; this.wv = 0; this.eyes = 0; this.wet = 0; this.pour = 0; this.sun = 0; this.told = 0; this.gather = 0; this.time = 0; this.head = [0, 0, 0]; this.hv = [0, 0, 0]; this.aim = [0, 0, 0]; this.pools = []; this.phone = phone;
+    this.u = { uBody: { value: new THREE.Vector4(this.x, SLEEP * this.s, this.z, this.s) }, uHead: { value: new THREE.Vector4() }, uLive: { value: new THREE.Vector4() }, uNeck: { value: new V3(...NECK) }, uFace: { value: new V3(FACE.w, FACE.y, FACE.z) }, tNoise: { value: noise }, tRock: { value: rock }, uFog: { value: .78 }, uWin: { value: new THREE.Vector4(0, 10, 3, 1) }, uPix: U.uPix };
     this.ready = this.load();
   }
   mesh(g, vs, fs, u = {}, x = {}, ord = 0) { const m = raw(vs, fs, { ...this.u, ...u }, x), o = new THREE.Mesh(g, m); o.frustumCulled = false; o.userData = { lit: m, noShadow: 1, ...(ord && { ord }) }; this.scene.add(o); return o; }
@@ -148,9 +156,8 @@ export class God {
       const g = new THREE.InstancedBufferGeometry(), [sp, ix] = strip(8); g.setAttribute('position', new THREE.BufferAttribute(sp, 2)); g.setIndex(ix); const ia = new THREE.InstancedInterleavedBuffer(A, 16), ib = new THREE.InstancedInterleavedBuffer(B, 8); [0, 1, 2, 3].forEach((k) => g.setAttribute('a' + k, new THREE.InterleavedBufferAttribute(ia, 4, k * 4))); g.setAttribute('aN', new THREE.InterleavedBufferAttribute(ib, 4, 0, true)); g.setAttribute('aC', new THREE.InterleavedBufferAttribute(ib, 4, 4, true)); g.instanceCount = L.length; parts.push(this.mesh(g, LOCKV, LOCKF, {}, { side: THREE.DoubleSide })); }
     { const { P, N, K, Q, I } = limbs(r), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 4)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3)); g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(K), 4)); g.setAttribute('aQ', new THREE.BufferAttribute(new Float32Array(Q), 4)); g.setIndex(I); parts.push(this.mesh(g, LIMBV, LIMBF, {}, { side: THREE.DoubleSide })); }
     const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
-    { const n0 = 26, T = [], K = []; for (let i = 0; i < n0; i++) { const a = (i / n0 - .5) * 3.6, R = 5.4 + r() * 1.6; T.push(Math.sin(a) * R, .10 + r() * .5, Math.cos(a) * R * .8, 2.0 + r() * 1.7); K.push(r(), .010 + r() * .012, .34 + r() * .25, r()); } const g = quad(); g.setAttribute('iT', new THREE.InstancedBufferAttribute(new Float32Array(T), 4)); g.setAttribute('iK', new THREE.InstancedBufferAttribute(new Float32Array(K), 4)); g.instanceCount = n0; parts.push(this.mesh(g, MISTV, MISTF, {}, { ...VOID, blendDst: THREE.OneMinusSrcAlphaFactor }, 7)); }
     { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, .32, 1, 0, .02, .45, 0, -.12, 0, 0, .32, -1, 0, .02, -.45, 0, -.12, 0, 0, .4, .12, 0, -.35, -.12, 0, -.35]), 3)); g.setIndex([0, 1, 2, 0, 2, 5, 3, 4, 5, 6, 7, 8]); const n0 = 34; g.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(n0 * 4).map(() => r()), 4)); g.instanceCount = n0; parts.push(this.mesh(g, BIRDV, BIRDF, {}, { side: THREE.DoubleSide })); }
-    { const g = quad(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 1]), 2)); g.setAttribute('iI', new THREE.InstancedBufferAttribute(new Float32Array([0, 1, 2, 3, 4, 5, 6, 7]), 1)); g.instanceCount = 8; this.rays = this.mesh(g, RAYV, RAYF, {}, { ...VOID, blendDst: THREE.OneFactor }, 9); this.rays.visible = false; }
+    { const g = quad(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 1]), 2)); g.setAttribute('iI', new THREE.InstancedBufferAttribute(new Float32Array(12).map((_, i) => i), 1)); g.instanceCount = 12; const vg = quad(); vg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 1]), 2)); vg.instanceCount = 1; parts.push(this.mesh(vg, VEILV, VEILF, {}, { ...VOID, blendDst: THREE.OneMinusSrcAlphaFactor }, 6.4)); this.rays = this.mesh(g, RAYV, RAYF, {}, { ...VOID, blendDst: THREE.OneFactor }, 9); this.rays.visible = false; }
     this.show(); this.loaded = true;
   }
   show() { const on = this.up > .002; this.parts.forEach((o, i) => (o.visible = i < 3 || on)); }
@@ -158,7 +165,7 @@ export class God {
   /** somebody calls: it comes up out of the sea. false: it goes back to sleep */
   rise(on = true) { this.want = on ? 1 : 0; if (!on) this.light(null); }
   /** the sun falls on these places, [{ x, z, r }], and nowhere else. null: the clouds go as they came */
-  light(L) { const old = this.pools; this.pools = (L || []).slice(0, 8).map((p) => { const o = old.find((q) => q.x === p.x && q.z === p.z); return { ...p, k: o?.k || 0 }; }); this.close = L ? 1 : 0; this.t = 0; if (L?.length) { const x = L.reduce((s, p) => s + p.x, 0) / L.length, z = L.reduce((s, p) => s + p.z, 0) / L.length; this.look(x, z); this.told = 1; } }
+  light(L) { const old = this.pools; this.pools = (L || []).slice(0, 12).map((p) => { const o = old.find((q) => q.x === p.x && q.z === p.z); return { ...p, k: o?.k || 0 }; }); this.close = L ? 1 : 0; this.t = 0; if (L?.length) { const x = L.reduce((s, p) => s + p.x, 0) / L.length, z = L.reduce((s, p) => s + p.z, 0) / L.length; this.look(x, z); this.told = 1; } }
   /** it turns its face to a place */
   look(x, z) { if (x == null) this.aim = [0, 0, 0]; else { const d = Math.max(20, z - this.z); this.aim = [clamp(Math.atan2(x - this.x, d) * .55, -.42, .42), clamp(.10 + .10 * (1 - d / 200), .05, .20), clamp((x - this.x) / 900, -.05, .05)]; } }
   /** heard: one slow nod */
@@ -172,11 +179,13 @@ export class God {
   step(dt, still) {
     if (!this.loaded) return; this.time += dt; const go = (v, g, w) => v + (g - v) * (1 - Math.exp(-dt * w));
     // it is heavy: slow to start, slow to stop, and quicker down than up
-    const w = this.want ? 1.15 : 1.0, a = (this.want - this.up) * w * w - 2 * w * this.wv; this.wv += a * dt; this.up = clamp(this.up + this.wv * dt, 0, 1.02); if (!this.want && this.up < .001) this.up = this.wv = 0;
-    this.eyes = go(this.eyes, this.want && this.up > .62 ? 1 : 0, this.want ? 1.5 : 3); this.pour = clamp(this.wv * 2.4) * (this.want ? 1 : .4) + (this.want && this.up > .5 ? Math.max(0, .55 - (this.dry = (this.dry || 0) + dt) * .10) : 0); if (!this.want) this.dry = 0; this.wet = this.want ? go(this.wet, .10, .16) : go(this.wet, 1, 2);
+    const w = this.want ? .74 : .80, a = (this.want - this.up) * w * w - 2 * w * this.wv; this.wv += a * dt; this.up = clamp(this.up + this.wv * dt, 0, 1.02); if (!this.want && this.up < .001) this.up = this.wv = 0;
+    this.eyes = go(this.eyes, this.want && this.up > .80 ? 1 : 0, this.want ? 1.5 : 3); this.pour = clamp(this.wv * 4.2) * (this.want ? 1 : .4) + (this.want && this.up > .5 ? Math.max(0, .55 - (this.dry = (this.dry || 0) + dt) * .10) : 0); if (!this.want) this.dry = 0; this.wet = this.want ? go(this.wet, .10, .16) : go(this.wet, 1, 2);
     const nod = this.nodAt != null ? Math.sin(clamp((this.time - this.nodAt) / 2.0) * Math.PI) ** 2 * .10 : 0, idle = [Math.sin(this.time * .13) * .025, Math.sin(this.time * .17 + 1) * .012, 0], rest = [0, .16, 0]; for (let i = 0; i < 3; i++) { const g = this.want ? this.aim[i] + idle[i] + (i === 1 ? nod : 0) : rest[i], k = i === 1 && nod > .001 ? 2.6 : 1.25; this.hv[i] += ((g - this.head[i]) * k * k - 2 * k * this.hv[i]) * dt; this.head[i] += this.hv[i] * dt; }
     this.t = (this.t || 0) + dt; this.sun = go(this.sun, this.close ? 1 : 0, this.close ? 1.5 : .9); if (!this.close && this.sun < .004) this.sun = 0; this.told = go(this.told, this.close && this.pools.length ? 1 : 0, .8);
-    this.pools.forEach((p, i) => (p.k = go(p.k, this.t > .55 + i * .16 ? 1 : 0, 2.2))); const V = U.uPool.value; for (let i = 0; i < 8; i++) { const p = this.pools[i]; if (p) V[i].set(p.x, p.z, p.r, p.k); else V[i].w = go(V[i].w, 0, 1.6); if (V[i].w < .003) V[i].w = 0; } U.uGod.value = ease(0, 1, this.sun) * .94; if (this.rays) this.rays.visible = this.sun > 0;
-    const S = this.u; S.uBody.value.y = lerp(SLEEP, 0, this.up) * this.s; S.uHead.value.set(this.head[0], this.head[1], this.head[2], 0); S.uLive.value.set(ease(0, 1, this.eyes), this.pour, this.wet, ease(0, 1, this.told)); this.show();
+    this.pools.forEach((p, i) => (p.k = go(p.k, this.t > .55 + i * .16 ? 1 : 0, 2.2))); const V = U.uPool.value; for (let i = 0; i < 12; i++) { const p = this.pools[i]; if (p) V[i].set(p.x, p.z, p.r, p.k); else V[i].w = go(V[i].w, 0, 1.6); if (V[i].w < .003) V[i].w = 0; } U.uGod.value.set(ease(.02, .7, this.up), Math.max(ease(.1, .9, this.up) * .30, ease(0, 1, this.sun) * .94)); if (this.rays) this.rays.visible = this.sun > 0;
+    const S = this.u; S.uBody.value.y = lerp(SLEEP, 0, this.up) * this.s; this.lost = go(this.lost ?? 0, this.want && this.up > .93 ? 1 : 0, .35); S.uFog.value = lerp(.64, this.fog ?? .80, this.lost); const horns = 10.2 + S.uBody.value.y / this.s, T = this.time, m = ease(.72, .98, this.up);
+    // the fog lets go of the horns first, then of the eyes, and after that of one part at a time
+    S.uWin.value.set(lerp(0, 1.5 * Math.sin(T * .13), m), lerp(horns, 7.5 + 2.3 * Math.sin(T * .19 + 2), m), lerp(3.4, 2.5, m), .92); S.uHead.value.set(this.head[0], this.head[1], this.head[2], 0); S.uLive.value.set(ease(0, 1, this.eyes), this.pour, this.wet, ease(0, 1, this.told)); this.show();
   }
 }

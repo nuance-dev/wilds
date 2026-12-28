@@ -230,7 +230,7 @@ export function mountTag({ S, w, work, root }) {
         tag.classList.remove('in');
         if (id) (fill(), void tag.offsetWidth, tag.classList.add('in'));
       }
-      const deep = !!id || S.at() != null;
+      const deep = !!id || S.at() != null || S.court;
       if (back.hidden === deep) back.hidden = !deep;
       if (!old) return;
       old = false;

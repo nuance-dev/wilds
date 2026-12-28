@@ -91,6 +91,17 @@ export function opening(S, { full, still, land, lit = 0 }) {
       s.t0 = (full ? -0.25 : -0.1) + (n > 1 ? span * (i / (n - 1)) ** 0.8 : 0);
       s.len = long * (i ? 0.92 + 0.12 * ((i * 0.618) % 1) : 1.12);
     });
+  // whoever was here before finds everything where it was, and sees only what is new come up, one after another, nearest first
+  const news = full ? [] : isles.filter((s) => s.I.fresh);
+  if (news.length && news.length < n) {
+    for (const s of isles) [s.t0, s.len] = [-9, 1];
+    const x = S.view.x,
+      z = S.view.z;
+    news
+      .sort((a, b) => Math.hypot(a.I.x - x, a.I.z - z) - Math.hypot(b.I.x - x, b.I.z - z))
+      .forEach((s, i) => ([s.t0, s.len] = [0.5 + i * Math.min(0.55, 2.4 / news.length), 2.6]));
+  } else news.length = 0;
+  const comes = (a) => full || (news.length > 0 && !!a.spot.cell.isle.fresh);
   // a spirit stands once its ground is out of the water, from the middle of the island to its shores
   const stand = (a) => {
     const s = tide.of(a.spot.cell.isle);
@@ -101,7 +112,7 @@ export function opening(S, { full, still, land, lit = 0 }) {
   const when = new WeakMap(),
     rises = 1.15,
     settled = Math.max(0, ...isles.map((s) => s.t0 + s.len)),
-    end = full && actors.length ? Math.max(settled, ...actors.map((a) => stand(a) + rises)) : settled,
+    end = Math.max(settled, ...actors.filter(comes).map((a) => stand(a) + rises)),
     last = end + (full ? 1.6 : 0.2);
   let t = 0,
     rush = 1,
@@ -125,19 +136,19 @@ export function opening(S, { full, still, land, lit = 0 }) {
   tools.set = (L) => set.call(tools, L.filter((a) => state[(a.i * COLS + 5) * 4 + 1] > 0.97));
 
   const pose = (dt) => {
-    for (const s of isles) tide.set(s, heave((t - s.t0) / s.len), dt, 1 - smooth(0, full ? 2.2 : 0.5, t - s.t0 - s.len * 0.62));
+    for (const s of isles) tide.set(s, heave((t - s.t0) / s.len), dt, 1 - smooth(0, full || news.length ? 2.2 : 0.5, t - s.t0 - s.len * 0.62));
     tide.show();
     U.uLight.value = lit * smooth(full ? 2.4 : 0.7, full ? 0.7 : 0.1, t);
-    if (full)
+    if (full || news.length)
       for (const a of actors) {
-        if (a.act === 'hire' || a.gone) continue;
+        if (a.act === 'hire' || a.gone || !comes(a)) continue;
         if (!when.has(a)) when.set(a, stand(a));
         const u = clamp((t - when.get(a)) / rises),
           o = (a.i * COLS + 5) * 4 + 1;
         state[o] = u < 1 ? u : Math.max(state[o], 1); // it is only asked now and then how it stands
       }
     if (t > settled * 0.75) document.documentElement.classList.remove('opening');
-    terra.u.uNameOn.value *= smooth(end - 0.55, end + 0.15, t);
+    if (!news.length) terra.u.uNameOn.value *= smooth(end - 0.55, end + 0.15, t);
     // the eye lifts once there is something to look at
     if (full && rush === 1) S.pace = 0.45 + 1.05 * smooth(0.1, 2.1, t);
   };

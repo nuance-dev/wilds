@@ -182,7 +182,7 @@ export class Stones {
       shot,
       tint,
       great,
-      cell: this.free.pop() ?? 0,
+      cell: this.free.pop() ?? -1, // more than the sheet can hold: those have a picture only from near
       tier: 0,
       slot: -1,
       fade: 0,
@@ -206,7 +206,7 @@ export class Stones {
     const i = this.L.indexOf(s);
     if (i >= 0) this.L.splice(i, 1);
     this.leave(s);
-    this.free.push(s.cell);
+    if (s.cell >= 0) this.free.push(s.cell);
   }
   leave(s) {
     if (s.slot >= 0 && this.shelves[s.tier].who[s.slot] === s) this.shelves[s.tier].who[s.slot] = null;
@@ -215,6 +215,7 @@ export class Stones {
     s.fade = 0;
   }
   paint(s, tier) {
+    if (!tier && s.cell < 0) return true;
     const S = this.shelves[tier],
       c = S.g.canvas,
       h = tier > 1 ? Math.round(c.height * this.cut) : c.height;
@@ -300,7 +301,7 @@ export class Stones {
       d[o + 6] = s.tilt;
       d[o + 7] = 0;
       d[o + 8] = s.tier;
-      d[o + 9] = s.cell;
+      d[o + 9] = Math.max(0, s.cell);
       d[o + 10] = Math.max(0, s.slot);
       d[o + 11] = s.fade;
       d[o + 12] = s.tint[0];
