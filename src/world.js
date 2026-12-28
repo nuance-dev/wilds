@@ -64,8 +64,12 @@ const code = (name) => (name.match(/[\p{L}]/gu)?.length ?? 0) < 4 && !/[^\x00-\x
   || (spaced(name).split(' ').some((word) => number.test(word)) && spaced(name).split(' ').every((word) => number.test(word) || plainName.test(word) || /^(option|version|part|take|round|try|idea|variant|step|phase|day|week)s?$/i.test(word)))
 const tells = (name) => !!name && !code(name) && !plainName.test(name) && !shelfName.test(name)
 const starter = /\b(vite|react|next\.?js|vue|svelte|astro|expo|electron|create|template|starter|boilerplate|getting started|untitled|readme|welcome|installation|overview|usage)\b/i
-// A date at the end says when, not what.
-const undated = (name) => name.replace(/(?<=\p{L}.*)[-_ .]*(19|20)\d\d[-_ .]?[01]\d[-_ .]?[0-3]\d$/u, '') || name
+// Some apps name a new folder after the request that began it: "make me a site for my boat".
+const asking = /^((hi|hey|hello|ok|okay|please|can|could|would|will|you|i|we|want|wanna|need|would like|like|to|lets|let s|let|help|me|us|just|now|quickly|make|create|build|write|design|generate|add|fix|do|give|find|show|a|an|the|my|our|some|new)\s+)+/i
+const verb = /^(hi|hey|hello|ok|okay|please|can|could|would|i|we|lets|let|help|make|create|build|write|design|generate|add|fix|do|give|find|show)\b/i
+export const subject = (words) => (words.split(' ').length > 3 && verb.test(words) && words.replace(asking, '')) || words
+// A date at either end says when, not what.
+const undated = (name) => name.replace(/^(19|20)\d\d[-_ .]?[01]\d[-_ .]?[0-3]\d[-_ .]+(?=.*\p{L})/u, '').replace(/(?<=\p{L}.*)[-_ .]*(19|20)\d\d[-_ .]?[01]\d[-_ .]?[0-3]\d$/u, '') || name
 
 // What the project calls itself: its repository, its package, or the title of its readme.
 function ownName(root) {
@@ -77,28 +81,31 @@ function ownName(root) {
   return [remote, packaged].find((name) => tells(name) && !starter.test(name)) ?? (tells(title) && title.length <= 40 && !starter.test(title) ? title : null)
 }
 
+const ownerOf = (root) => { try { return readFileSync(join(root, '.git', 'config'), 'utf8').match(/^\s*url\s*=\s*\S*?([^/:\s]+)\/[^/\s]+\s*$/m)?.[1] ?? '' } catch { return '' } }
+const same = (a, b) => { const [one, two] = [a, b].map((words) => String(words ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()); return !!two && (one.startsWith(two.slice(0, 40)) || two.startsWith(one)) }
+
 const told = new Map()
 // Whether its name still says too little, after trying everything the folder knows.
 export const vague = (root) => { projectName(root); return told.get(root).vague }
-export function projectName(root, twin = false) {
+export function projectName(root) {
   if (!told.has(root)) {
     const name = undated(basename(root)), nowhere = root === user || dirname(root) === root
     // The nearest folder around it that says something.
     let shared = null
     for (let dir = dirname(root); !nowhere && dir !== user && dirname(dir) !== dir && dirname(dir) !== dirname(user); dir = dirname(dir)) { if (shelfName.test(basename(dir))) break; if (tells(undated(basename(dir)))) { shared = spaced(undated(basename(dir))); break } }
-    let words = spaced(name) || 'Project', joined = shared
+    let words = spaced(name) || 'Project'
     const small = !isRepository(root) && !/\s/.test(words) && words.length < 5
     if (nowhere) words = 'Odds and ends'
     else if (plainName.test(name) || code(name) || small) {
       const own = code(name) || !shared ? ownName(root) : null
       if (own) words = spaced(own)
-      else if (shared) { words = `${shared} ${words}`; joined = null }
+      else if (shared) words = `${shared} ${words}`
     }
-    told.set(root, { words, joined, vague: code(words) })
+    words = subject(words)
+    told.set(root, { words, vague: code(words) })
   }
-  const { words, joined } = told.get(root)
-  const all = twin && joined ? `${joined} ${words}` : words
-  return short(all[0].toUpperCase() + all.slice(1), 28)
+  const { words } = told.get(root)
+  return short(words[0].toUpperCase() + words.slice(1), 28)
 }
 
 // Folders that computers and agents throw things in for a moment.
@@ -359,8 +366,14 @@ export class World {
   // A helper in a folder of results works for its boss's project.
   // The newest few of every project are worked out here too, before anyone is hidden.
   gather() {
-    const teams = new Map()
+    const teams = new Map(), homes = new Map()
+    for (const root of new Set([...this.raw.values()].map((raw) => raw.root))) if (root && !this.missing(root) && !this.passing(root)) homes.set(basename(root), homes.has(basename(root)) ? null : root)
     for (const raw of this.raw.values()) {
+      // Work done in a copy that is gone, or before the folder moved, belongs to the project that is still here.
+      if (raw.root && this.missing(raw.root)) {
+        const home = [basename(raw.root), ...(raw.root.split(/[\\/]worktrees[\\/]/)[1]?.split(/[\\/]/) ?? [])].map((name) => !plainName.test(name) && homes.get(name)).find(Boolean)
+        if (home) { Object.assign(raw, { cameFrom: raw.root, root: home, adrift: true }); this.dirty.add(raw.id) }
+      }
       const boss = raw.boss && this.raw.get(raw.boss)
       if (boss?.root && !raw.homed) { raw.homed = true; if (raw.root && raw.root !== boss.root && !isProject(raw.root) && (outcome.test(basename(raw.root)) || inside(raw.root, boss.root))) { raw.cameFrom = raw.root; raw.root = boss.root; this.dirty.add(raw.id) } }
       if (!raw.root || raw.id === this.kept.chief || this.kept.agents[raw.id]?.fired) continue
@@ -399,7 +412,7 @@ export class World {
       state, why: this.why(raw, state), task, line: raw.log.findLast(({ kind }) => kind === 'say' || kind === 'done')?.say ?? task, ask: state === 'ask' ? raw.ask : null,
       log: raw.log.filter((line) => !isNote(line)).map(({ t, say, kind }) => ({ t, say, kind })), shots: raw.shots,
       praise, scold,
-      can: raw.can ?? [], since: raw.started, updated: raw.moved, ...(raw.model && { model: raw.model }),
+      can: raw.adrift ? [] : raw.can ?? [], since: raw.started, updated: raw.moved, ...(raw.model && { model: raw.model }),
     }
   }
 
@@ -477,13 +490,11 @@ export class World {
     }
     const changed = new Set()
     const before = new Map([...this.projects].map(([id, project]) => [id, JSON.stringify(project)]))
-    const once = new Set(), twins = new Set()
-    for (const id of people.keys()) { const root = this.roots.get(id), name = root && projectName(root); if (name) once.has(name) ? twins.add(name) : once.add(name) }
     for (const [id, project] of this.projects) {
       const root = this.roots.get(id)
       const better = this.kept.projects[id] ?? {}
       const above = root && [...this.roots].filter(([other, path]) => other !== id && path !== user && inside(root, path) && people.has(other) && !this.shelf(path)).sort((a, b) => b[1].length - a[1].length)[0]
-      Object.assign(project, { parent: above?.[0] ?? null, kind: this.kept.kinds?.[id] ?? 'code', ...(root && { name: projectName(root, twins.has(projectName(root))) }) }, better, better.named && { name: better.named })
+      Object.assign(project, { parent: above?.[0] ?? null, kind: this.kept.kinds?.[id] ?? 'code', ...(root && { name: projectName(root) }) }, better, better.named && { name: better.named })
       delete project.named
       const mine = people.get(id) ?? []
       const earlier = [...this.earlier.values()].filter((other) => other === id).length
@@ -498,6 +509,7 @@ export class World {
       project.preview = best('page', (s) => /^http/.test(s.src)) ?? best('video') ?? best('page') ?? best('image') ?? project.works.find((s) => s.kind === 'image') ?? null
       project.size = mine.length
     }
+    this.tellApart()
     for (const project of [...this.projects.values()]) {
       const seen = new Set([project.id])
       for (let up = this.projects.get(project.parent); up && !seen.has(up.id); up = this.projects.get(up.parent)) {
@@ -513,14 +525,36 @@ export class World {
     return changed
   }
 
+  // Two islands never share a name, unless the person gave it. The folder above tells them apart,
+  // then who the repository belongs to, then a number.
+  tellApart() {
+    const names = new Map()
+    for (const project of this.projects.values()) {
+      if (!this.roots.has(project.id) || this.kept.projects[project.id]?.named) continue
+      names.get(project.name)?.push(project) ?? names.set(project.name, [project])
+    }
+    for (const [name, twins] of names) {
+      if (twins.length < 2) continue
+      const root = (one) => this.roots.get(one.id)
+      // One of them may keep the bare name. A word that is already in it tells nothing.
+      const useful = (word) => (!word || shelfName.test(word) || !/\p{L}{2}/u.test(word) || name.toLowerCase().includes(spaced(word).toLowerCase()) ? '' : spaced(word))
+      const ways = [(one) => (dirname(root(one)) === user ? '' : useful(undated(basename(dirname(root(one)))))), (one) => useful(ownerOf(root(one)))]
+      const way = ways.find((tell) => new Set(twins.map(tell)).size === twins.length)
+      twins.sort((a, b) => (root(a) < root(b) ? -1 : 1)).forEach((one, i) => {
+        if (way?.(one) === '') return
+        if (way) { const whole = short(`${way(one)} ${name}`, 28); one.name = whole[0].toUpperCase() + whole.slice(1) } else if (i) one.name = `${short(name, 25)} ${i + 1}`
+      })
+    }
+  }
+
   // A folder that says nothing about itself takes the title its app gave the biggest job there, for good.
   // What a person typed is never used: it is a request, not a name.
   called(id, team) {
     const known = (this.kept.titles ??= {})
     if (!known[id]) {
-      const job = [...team].sort((a, b) => !!(a.boss && a.boss !== chiefId) - !!(b.boss && b.boss !== chiefId) || (this.raw.get(b.id)?.turns ?? 0) - (this.raw.get(a.id)?.turns ?? 0)).find((one) => this.raw.get(one.id)?.title)
-      if (!job || this.reading) return job && short(this.raw.get(job.id).title, 28)
-      known[id] = short(this.raw.get(job.id).title, 28)
+      const job = [...team].sort((a, b) => !!(a.boss && a.boss !== chiefId) - !!(b.boss && b.boss !== chiefId) || (this.raw.get(b.id)?.turns ?? 0) - (this.raw.get(a.id)?.turns ?? 0)).map((one) => this.raw.get(one.id)).find((raw) => raw?.title && !same(raw.title, raw.first))
+      if (!job || this.reading) return job && short(subject(job.title), 28)
+      known[id] = short(subject(job.title), 28)
       this.save()
     }
     return known[id]

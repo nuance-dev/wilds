@@ -27,6 +27,7 @@ export class Work {
     const raw = this.world.get(id)
     if (!raw) return
     const say = firstLine(justWords(text), 72)
+    raw.first ??= say
     // "Yes, go on" is not a task. Only a real request replaces the last one.
     if (!raw.task || (raw.taskFromPrompt && say.split(' ').length > 3)) Object.assign(raw, { task: say, taskFromPrompt: true })
     Object.assign(raw, { phase: 'work', ask: null, changed: false, checked: false, turns: raw.turns + 1, moved: t ?? this.world.now() })
