@@ -63,7 +63,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
   const ahead = (a) => Math.max(a.R(.06) + .42 * a.big, a.stone ? clamp((1.95 * a.stone.size - (a.b.neck[0] + .1 * a.big)) / .36, 0, 1.5 * a.big) : 0); // on a phone the stone stands in front, large, and its owner looks over it
   // how far away both are seen whole and fill the picture
   const reach = (a) => {
-    const [l, r] = pair(a), x = TAN * W / HH, port = W < HH, tall = a.H * 1.22 / (2 * TAN * (port ? .74 : .80));
+    const [l, r] = pair(a), x = TAN * W / HH, port = W < HH, tall = a.H * 1.22 / (2 * TAN * (port ? .67 : .80));
     return port ? Math.max(4.2 * a.big, tall, (r - l) / 2 / x, a.stone ? ahead(a) + STONE.w * a.stone.size / 2 / (x * .90) : 0) : Math.max(3.6 * a.big, tall, (r - l) / 2 / (x * .68));
   };
   const lens = (a) => {
@@ -105,11 +105,17 @@ export async function start({ canvas, hud, team, still, from, ready }) {
         for (const [w, v] of [[-hw, 0], [hw, 0], [-hw, .3], [hw, .3], [0, .5]]) q += Math.max(0, Math.abs(height(x + w * cx + v * sx, z - w * sx + v * cx) - g) - .06) * 5; // firm ground all round its foot
         for (const o of R) q += 2.2 * clamp(1 - (Math.hypot(x - o.home.x, z - o.home.z) - o.R(.12)) / (hw * .8)) + (o.pp ? .5 * clamp(1 - Math.hypot(x - o.pp.x, z - o.pp.z) / (hw + .3)) : 0);
         for (let s = 1; s < 9; s++) { const v = d * s / 9, h = height(x + sx * v, z + cx * v) - (g + .5 * k2.size + v * .13); if (h > 0) q += 1.2 + h; }
+        // no rise of the ground between you and the foot of either
+        const ey = c.y + d * (W < HH ? .33 : .12), px = c.x + sx * d, pz = c.z + cx * d;
+        for (const [X, Z] of [[a.home.x, a.home.z], [x - hw * cx, z + hw * sx], [x + hw * cx, z - hw * sx]]) for (let s = 1, G = height(X, Z) + .14; s < 9; s++) { const k = s / 9, h = height(lerp(X, px, k), lerp(Z, pz, k)) - lerp(G, ey, k); if (h > 0) q += .35 + Math.min(1, h * 1.5); }
         if (a.pp) q += 1.5 * clamp(1 - (Math.hypot(x - a.pp.x, z - a.pp.z) - .2) / hw);
         if (q < bc) { bc = q; best = [y, { x, y: g - .03, z, yaw: y - side * .10, tilt: side ? -.10 : -.20, side }]; }
       }
     }
     a.beside = best[1];
+    // where a rise of the ground still hides their feet, look down over it
+    a.over = 0;
+    if (a.beside) for (const X of [a.home, a.beside]) for (let s = 1; s < 12; s++) { const v = d * s / 12, h = height(X.x + Math.sin(best[0]) * v, X.z + Math.cos(best[0]) * v) - X.y - .1; a.over = Math.max(a.over, Math.atan2(h, v)); }
     return best[0];
   };
   // those who stand between you and the one you came for step aside, and their work sinks into the ground
@@ -125,6 +131,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     const d = reach(a), ex = Math.sin(a.lens), ez = Math.cos(a.lens), [l0, l1] = pair(a), mid0 = (l0 + l1) / 2, half = (l1 - l0) / 2 + .05, view = TAN * W / HH;
     bridges.o.visible = bridges.posts.length > 0 && !bridges.near(a.home, ex, ez, d);
     trees.skip = trees.hits(a.mid(new V3()), new V3(ex * .99, .14, ez * .99), d);
+    if (a.beside) for (const t of trees.hits(new V3(a.beside.x, a.beside.y + .2, a.beside.z), new V3(ex, a.beside.side ? .12 : .30, ez), d - (a.beside.side ? 0 : ahead(a)), STONE.w * a.stone.size / 2)) if (!trees.skip.includes(t)) trees.skip.push(t);
     if (trees.skip.length) focusAt.set(1e9, 0, 0);
     // its own things too, when they lie in front of the stone
     a.clear = !!a.beside && !a.beside.side;
@@ -135,7 +142,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
       if (o === a || o.gone) continue;
       const x = o.home.x - a.home.x, z = o.home.z - a.home.z;
       if (Math.hypot(x, z) < d + 3) {
-        const t = x * ex + z * ez, l = x * ez - z * ex - mid0, w = span(o), m = t > .15 ? clear(t) + w : t > -.5 && a.beside && Math.sign(l) === a.beside.side ? half + w * .6 : 0;
+        const t = x * ex + z * ez, l = x * ez - z * ex - mid0, w = span(o), m = t > .15 ? clear(t) + w * 1.3 : t > -.5 && a.beside && Math.sign(l) === a.beside.side ? half + w * .6 : 0;
         if (Math.abs(l) < m) { const s = (l === 0 ? 1 : Math.sign(l)) * m - l; o.ax.t = ez * s; o.az.t = -ex * s; if (Math.abs(s) > .25) o.tuck.t = 1; }
         if (t > .5 && t < d + 2.5 && Math.abs(l) < 1.6) o.tuck.t = 1;
       }
@@ -156,8 +163,12 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     goal.z = mid.z - c0 * Math.sin(a.lens);
     goal.y = lerp(a.pos.y + a.H * (port ? .52 : .60), mid.y - .10 * a.big, a.role === 'chief' ? 1 : .25);
     goal.d = reach(a) * (a.role === 'chief' ? .92 : 1) * zoom;
-    goal.pitch = clamp((a.act === 'hire' || a.act === 'fire' ? .28 : port ? .33 : .10) + tilt, -.02, 1.2);
+    goal.pitch = clamp((a.act === 'hire' || a.act === 'fire' ? .28 : port ? Math.max(.33, Math.min(.6, a.over || 0)) : Math.max(.10, Math.min(.6, a.over || 0))) + tilt, -.02, 1.2);
     goal.yaw = a.lens + orbit;
+    if (port && a.beside && !a.beside.side) { // the foot of the stone stays well above the lower edge, with the name under it
+      const p = goal.pitch, f = ahead(a), k = .74 * TAN, u = (f * Math.sin(p) - k * (goal.d - f * Math.cos(p))) / (Math.cos(p) - k * Math.sin(p));
+      goal.y = Math.min(goal.y, a.beside.y - u);
+    }
     goal.sy = port ? -.02 : 0;
     goal.sx = 0;
   };

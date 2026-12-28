@@ -59,7 +59,7 @@ void main(){
   c+=vec3(1.,.72,.34)*vHot*(.10*r.z+.55*smoothstep(.16,.0,max(abs(l.x)-.785,abs(l.y-.93)-.49))*(1.-ins)*front); // the frame takes the light when you point at it
   // the last line of the log is cut into the foot, and lit from behind
   vec2 q=vec2(l.x/${FACE.w}+.5,(l.y-${FOOT.y})/${FOOT.h}+.5); if(tier>1&&front>.2&&min(min(q.x,1.-q.x),min(q.y,1.-q.y))>0.){ vec3 at=vec3(q.x,uCut.x+(1.-q.y)*(1.-uCut.x),vP.z);
-    vec2 ln=tier==2?texture(tNear,at).rg:texture(tHeld,at).rg; float t=ln.r; float b=(1.-clamp((ln.g-ln.r)*3.,0.,1.))*smoothstep(0.,.03,min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y)))*vP.w*(tier==3?1.-uOut.x:1.); c=mix(c,c*.22,b*.9); c+=vec3(1.0,.90,.70)*t*.95*vP.w*(tier==3?1.-uOut.x:1.); }
+    vec2 ln=tier==2?texture(tNear,at).rg:texture(tHeld,at).rg; float t=ln.r; float b=(1.-clamp((ln.g-ln.r)*3.,0.,1.))*smoothstep(0.,.03,min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y)))*vP.w*(tier==3?1.-uOut.x:1.); c=mix(c,min(c*.22,vec3(.050,.038,.028)),b*.95); c+=vec3(1.0,.90,.70)*t*.95*vP.w*(tier==3?1.-uOut.x:1.); }
   if(up1>0.&&vW.y>0.){ float fr=smoothstep(.16,.02,max(abs(l.x)-.785,abs(l.y-.93)-.49))*step(.42,l.y); c=mix(c,vec3(3.6,1.75,.42)*(.7+.5*r.z),fr*(1.-ins)*(.35+.6*front)); c*=mix(vec3(1.),vec3(1.12,1.,.80),ins); } // raised: the frame burns like brass in the sun
   float rim=smoothstep(.13,.0,min(min(l.x+.885,.885-l.x),1.52-l.y)+(n1.g-.5)*.10); float edge=1.-ins; float pulse=.75+.25*sin(uTime*2.1+vSeed*9.);
   if(heat>.0){ float k=clamp(rim*1.25+vK.g*.6,0.,1.)*edge*heat*(1.-key)*(1.-joint); k*=.45+.9*r.z; c=mix(c,c*.35,heat*edge*.6*(1.-key)); c+=mix(vec3(1.9,.10,.012),vec3(4.4,1.05,.12),k*k)*k*pulse*1.35; }
