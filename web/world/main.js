@@ -58,32 +58,54 @@ export async function start({ canvas, hud, team, still, from }) {
   const span = (o) => (o.role === 'painter' ? .62 * o.b.s : (o.role === 'judge' ? .5 * o.b.s : .06 * o.b.s) + o.R(.12) * 1.1); // with its hat on, and what it swings
   // The one you come for sets its stone down beside itself, turned to you: a and its stone always stand side by side in the picture.
   const apart = (a) => Math.max(a.R(.1), a.role === 'painter' ? .40 * a.b.s : 0) + STONE.w * a.stone.size / 2 + .05;
-  const pair = (a) => { const S = a.beside, w = span(a); if (!S) return [-w, w]; const l = S.side * apart(a), h = STONE.w * a.stone.size / 2 + .04; return [Math.min(-w, l - h), Math.max(w, l + h)]; };
-  const reach = (a) => { const [l, r] = pair(a); return Math.max((W < HH ? 5.0 : 4.8) * a.big, (r - l) / 2 / (TAN * W / HH * (W < HH ? .93 : .62))); };
+  const pair = (a) => { const S = a.beside, w = span(a); if (!S || !S.side) return [-w, w]; const l = S.side * apart(a), h = STONE.w * a.stone.size / 2 + .04; return [Math.min(-w, l - h), Math.max(w, l + h)]; };
+  const ahead = (a) => Math.max(a.R(.06) + .42 * a.big, a.stone ? clamp((1.95 * a.stone.size - (a.b.neck[0] + .1 * a.big)) / .36, 0, 1.5 * a.big) : 0); // on a phone the stone stands in front, large, and its owner looks over it
+  // how far away both are seen whole and fill the picture
+  const reach = (a) => {
+    const [l, r] = pair(a), x = TAN * W / HH, port = W < HH, tall = a.H * 1.22 / (2 * TAN * (port ? .74 : .80));
+    return port ? Math.max(4.2 * a.big, tall, (r - l) / 2 / x, a.stone ? ahead(a) + STONE.w * a.stone.size / 2 / (x * .90) : 0) : Math.max(3.6 * a.big, tall, (r - l) / 2 / (x * .68));
+  };
   const lens = (a) => {
     const c = a.mid(new V3()), e = new V3(), m = new V3(), k2 = a.stone, hw = k2 ? STONE.w * k2.size / 2 : 0;
     a.beside = null;
-    const d = Math.max(reach(a), k2 ? (span(a) + apart(a) + hw) / 2 / (TAN * W / HH * (W < HH ? .93 : .62)) : 0);
+    const d = Math.max(reach(a), k2 ? (span(a) + apart(a) + hw) / 2 / (TAN * W / HH * (W < HH ? 1.6 : .68)) : 0);
     const R = actors.filter((o) => o !== a && !o.gone && Math.abs(o.home.x - c.x) + Math.abs(o.home.z - c.z) < d + 3);
     let best = null, bc = 1e9;
-    for (let k = 0; k < 23; k++) {
-      const y = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .12, sx = Math.sin(y), cx = Math.cos(y);
+    const sun = U.uSunDir.value, sl = Math.hypot(sun.x, sun.z);
+    for (let k = 0; k < 21; k++) {
+      const y = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .16, sx = Math.sin(y), cx = Math.cos(y);
       e.set(sx * Math.cos(.14), Math.sin(.14), cx * Math.cos(.14));
-      let cost = Math.abs(y - a.face * .5);
+      let cost = Math.abs(y) * .16 + Math.abs(y - a.face * .5) * .22;
+      // the sun from the side or a little from behind: bright edges, deep colour
+      const glow = (sx * sun.x + cx * sun.z) / sl;
+      cost += 1.6 * Math.max(0, glow + .10) + 1.3 * Math.max(0, -glow - .66);
+      // and behind them the sea, with land far away, not a wall
+      let wall = 0, open = 0, mark = 0;
+      for (const f of [-.24, -.12, 0, .12, .24]) {
+        let near = 0, sea = 0, far = 0;
+        for (const s of [1.6, 2.6, 4, 6, 9, 14, 21, 31, 45]) {
+          const h = height(c.x - Math.sin(y + f) * s, c.z - Math.cos(y + f) * s), up = (h - c.y) / s;
+          if (s < 10) near = Math.max(near, clamp((up - .02) * 3.5) * (1.15 - s / 14));
+          else if (h < -.2) sea++;
+          else if (up > .01 && up < .25) far = 1;
+        }
+        wall += near / 5; open += sea / 20; mark += far / 5;
+      }
+      cost += 2.6 * wall - .8 * open - .5 * Math.min(1, mark * 1.6) * (1 - wall);
       for (let s = 1; s < 13; s++) { m.copy(c).addScaledVector(e, d * s / 12); const g = height(m.x, m.z) - m.y; if (g > -.12) cost += 1.4 + g; }
-      cost += trees.hits(c, e, d).length * 1.3;
+      cost += trees.hits(c, e, d).length * 1.3 + (bridges.hits(c, e, d) ? 2.2 : 0);
       // neighbours step aside, but the fewer have to, the better
       for (const o of R) { const x = o.home.x - c.x, z = o.home.z - c.z, t = x * sx + z * cx, l = Math.abs(x * cx - z * sx), w = span(o); if (t > .1 && t < d) cost += .9 * clamp(1 - (l - w) / (.4 + .5 * a.big)); if (o.b.s > 1.3 * a.b.s && t > .1 && t < d + 1) cost += 1.2 * clamp(1 - (l - w) / .8); }
       if (a.pp) { m.copy(a.pp).setY(a.pp.y + .9).sub(c); const t = m.dot(e), w = { maker: .95, painter: .75, judge: .7, lead: .4, keeper: .5 }[a.role]; if (t > .05 && w) { const l = Math.hypot(m.x - e.x * t, m.z - e.z * t); if (l < w) cost += 4 * (1 - l / w); } }
       if (!k2) { if (cost < bc) { bc = cost; best = [y, null]; } continue; }
-      for (const side of [-1, 1]) {
-        const l = side * apart(a), f = .16 * a.big, x = a.home.x + l * cx + f * sx, z = a.home.z - l * sx + f * cx, g = height(x, z);
+      for (const side of W < HH ? [0] : [-1, 1]) {
+        const l = side * apart(a), f = side ? .26 * a.big : ahead(a), x = a.home.x + l * cx + f * sx, z = a.home.z - l * sx + f * cx, g = height(x, z);
         let q = cost + Math.min(3, Math.hypot(x - k2.home.x, z - k2.home.z) * .35) + Math.max(0, Math.abs(g - a.home.y) - .06) * 7;
-        for (const w of [-hw, hw]) q += Math.max(0, Math.abs(height(x + w * cx, z - w * sx) - g) - .08) * 4;
+        for (const [w, v] of [[-hw, 0], [hw, 0], [-hw, .3], [hw, .3], [0, .5]]) q += Math.max(0, Math.abs(height(x + w * cx + v * sx, z - w * sx + v * cx) - g) - .06) * 5; // firm ground all round its foot
         for (const o of R) q += 2.2 * clamp(1 - (Math.hypot(x - o.home.x, z - o.home.z) - o.R(.12)) / (hw * .8)) + (o.pp ? .5 * clamp(1 - Math.hypot(x - o.pp.x, z - o.pp.z) / (hw + .3)) : 0);
         for (let s = 1; s < 9; s++) { const v = d * s / 9, h = height(x + sx * v, z + cx * v) - (g + .5 * k2.size + v * .13); if (h > 0) q += 1.2 + h; }
         if (a.pp) q += 1.5 * clamp(1 - (Math.hypot(x - a.pp.x, z - a.pp.z) - .2) / hw);
-        if (q < bc) { bc = q; best = [y, { x, y: g - .03, z, yaw: y - side * .10, tilt: -.10, side }]; }
+        if (q < bc) { bc = q; best = [y, { x, y: g - .03, z, yaw: y - side * .10, tilt: side ? -.10 : -.20, side }]; }
       }
     }
     a.beside = best[1];
@@ -119,9 +141,28 @@ export async function start({ canvas, hud, team, still, from }) {
       }
     }
   };
-  const mid = new V3(); const aim = () => { const port = W < HH; if (open) { const a = open, [l0, l1] = pair(a), c0 = (l0 + l1) / 2; a.mid(mid); goal.x = mid.x + c0 * Math.cos(a.lens); goal.z = mid.z - c0 * Math.sin(a.lens); goal.y = mid.y - (port ? .02 : .08) * a.big; goal.d = reach(a) * (a.act === 'ask' ? 1.06 : 1) * (a.role === 'chief' ? .92 : 1) * zoom; goal.pitch = clamp((a.act === 'hire' || a.act === 'fire' ? .28 : .13) + tilt, -.02, 1.2); goal.yaw = a.lens + orbit; goal.sy = port ? .05 : .03; goal.sx = 0; } else { goal.sx = goal.sy = 0; } };
+  const mid = new V3();
+  const aim = () => {
+    if (!open) { goal.sx = goal.sy = 0; return; }
+    const port = W < HH, a = open, [l0, l1] = pair(a), c0 = (l0 + l1) / 2;
+    a.mid(mid);
+    goal.x = mid.x + c0 * Math.cos(a.lens);
+    goal.z = mid.z - c0 * Math.sin(a.lens);
+    goal.y = lerp(a.pos.y + a.H * (port ? .52 : .60), mid.y - .10 * a.big, a.role === 'chief' ? 1 : .25);
+    goal.d = reach(a) * (a.role === 'chief' ? .92 : 1) * zoom;
+    goal.pitch = clamp((a.act === 'hire' || a.act === 'fire' ? .28 : port ? .33 : .10) + tilt, -.02, 1.2);
+    goal.yaw = a.lens + orbit;
+    goal.sy = port ? -.02 : 0;
+    goal.sx = 0;
+  };
+  let staged = 0;
+  const light = (dt) => { // the sun finds whoever you visit
+    staged += ((open ? 1 : 0) - staged) * (dt ? 1 - Math.exp(-dt * 2.2) : 1);
+    if (open) U.uStage.value.set(open.home.x, open.home.z, 3.2 * Math.max(1, open.big), staged);
+    else U.uStage.value.w = staged < .01 ? 0 : staged;
+  };
   const rate = () => S.pace || (fly > 0 ? 2.0 : open ? 2.6 : 5.5); const spring = (k, g, w, dt) => { const n = Math.max(1, Math.ceil(dt * w)), s = dt / n; for (let i = 0; i < n; i++) { vel[k] += ((g - view[k]) * w * w - 2 * w * vel[k]) * s; view[k] += vel[k] * s; } };
-  const place = (dt) => { aim(); if (dt === 0) { for (const k of KEYS) { view[k] = goal[k]; vel[k] = 0; } fly = 0; } else { const w = rate(), gap = Math.hypot(goal.x - view.x, goal.z - view.z); for (const k of KEYS) if (k !== 'd') spring(k, goal[k], w, dt); const g = Math.log(Math.max(goal.d, Math.min(worldD, gap * 1.15))); { let v = Math.log(view.d); const n = Math.max(1, Math.ceil(dt * w)), s = dt / n; for (let i = 0; i < n; i++) { vel.d += ((g - v) * w * w - 2 * w * vel.d) * s; v += vel.d * s; } view.d = Math.exp(v); } fly = Math.max(0, fly - dt); if (gap < .02 * view.d && Math.abs(Math.log(goal.d / view.d)) < .02) fly = 0; }
+  const place = (dt) => { aim(); light(dt); if (dt === 0) { for (const k of KEYS) { view[k] = goal[k]; vel[k] = 0; } fly = 0; } else { const w = rate(), gap = Math.hypot(goal.x - view.x, goal.z - view.z); for (const k of KEYS) if (k !== 'd') spring(k, goal[k], w, dt); const g = Math.log(Math.max(goal.d, Math.min(worldD, gap * 1.15))); { let v = Math.log(view.d); const n = Math.max(1, Math.ceil(dt * w)), s = dt / n; for (let i = 0; i < n; i++) { vel.d += ((g - v) * w * w - 2 * w * vel.d) * s; v += vel.d * s; } view.d = Math.exp(v); } fly = Math.max(0, fly - dt); if (gap < .02 * view.d && Math.abs(Math.log(goal.d / view.d)) < .02) fly = 0; }
     const cp = Math.cos(view.pitch); eye.set(Math.sin(view.yaw) * cp, Math.sin(view.pitch), Math.cos(view.yaw) * cp).multiplyScalar(view.d).add(mid.set(view.x, view.y, view.z)); const clear = open ? .30 : .9; let g = height(eye.x, eye.z) + clear; if (eye.y < g) eye.y = g; cam.position.copy(eye); cam.lookAt(view.x, view.y, view.z); cam.near = open ? clamp(view.d * .26, .5, 3) : clamp(view.d * .06, .12, 6); cam.far = 4000; lift += ((S.lift || 0) - lift) * (1 - Math.exp(-dt * 10)); cam.setViewOffset(W, HH, view.sx * W, view.sy * HH + lift, W, HH); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); U.uCam.value.copy(eye); };
   const settle = () => { manual = true; show = null; const f = goal; goal.d = clamp(goal.d, 7, worldD * 1.12); goal.x = clamp(goal.x, map.box.x0 + 8, map.box.x1 - 8); goal.z = clamp(goal.z, map.box.z0 + 10, map.box.z1 - 4); goal.pitch = clamp(pitchFor(goal.d) + tilt, .16, 1.35); goal.y = lerp(Math.max(0, level(goal.x, goal.z)), 2, clamp((goal.d - 40) / 50)); let id = -1; if (goal.d < worldD * .74) { let c = null, b = 1e9; for (const q of map.cells) { if (q.g < 0) continue; const e = Math.hypot(q.x - goal.x, q.z - goal.z) - q.r; if (e < b) { b = e; c = q; } } if (c && b < 6) { let g = c.g; while (G[g].parent >= 0 && frames[G[g].parent].d * .80 < goal.d * 1.6 && frames[g].d * 1.25 < goal.d) g = G[g].parent; id = g; } } here = id; };
   const level = (x, z) => { let W0 = .4, L = 0; for (const c of map.cells) { const d = Math.max(0, Math.hypot(x - c.x, z - c.z) - c.r), w = Math.exp(-d * .8); W0 += w; L += w * c.y; } return L / W0 + .5; }; let frames = [];
@@ -143,11 +184,12 @@ export async function start({ canvas, hud, team, still, from }) {
   const COLD = /fire|quiet|rest/;
   // where one works a fire burns: the keeper's own, or a small one beside whoever is at it
   const hearth = (dt) => {
-    for (const h of hearths.values()) h.on = false;
+    for (const h of hearths.values()) { h.on = false; h.n = 0; }
     for (const a of actors) {
       if (a.gone || COLD.test(a.act) || a.act === 'ask' || a.act === 'claims' || a.role === 'chief') continue;
       const c = a.spot.cell, h = hearths.get(c);
-      if (!h) hearths.set(c, { a, v: 0, on: true });
+      if (h) h.n++;
+      if (!h) hearths.set(c, { a, v: 0, on: true, n: 1 });
       else if (h.a === a) h.on = true;
       else if (!h.next || (a.spot.prop === 'fire' && h.next.spot.prop !== 'fire')) h.next = a;
     }
@@ -175,20 +217,21 @@ export async function start({ canvas, hud, team, still, from }) {
     }
     return (h.spot = best);
   };
+  let lights = [];
   const crowd = (dt = 0) => {
     far.begin(); props.begin(); plumes.begin(); kites.begin();
     const T = [], smoking = new Set(), low = Math.max(.4, Math.min(1, (14 / Math.max(calls, 1)) ** .4)), tall = hearth(dt);
     // whoever says it is done lifts the stone into the light: one for each island from afar, all of them from near
     const raised = new Set();
-    for (const a of actors) if (a.stone) { a.stone.flag = !a.gone && !a.near && a.act === 'claims' && (a.dist < 60 || !raised.has(a.spot.cell.isle)) ? a.H + .3 : 0; if (a.stone.flag) raised.add(a.spot.cell.isle); }
+    for (const a of actors) if (a.stone) { a.stone.flag = !a.gone && !a.near && a.act === 'claims' && !raised.has(a.dist > 150 ? a.spot.cell.isle : a.spot.cell) ? a.H + .2 : 0; if (a.stone.flag) raised.add(a.dist > 150 ? a.spot.cell.isle : a.spot.cell); }
     if (sheetNames) sheetNames.block = stones.raised(cam, W, HH);
     for (const a of actors) {
-      const S = a.spot, cold = a.gone || COLD.test(a.act) ? 1 : 0, vis = a.seen || (a.gone && sees(a)), up = 1 - a.tuck.v;
+      const S = a.spot, aside = a === open && a.beside && !a.beside.side, cold = a.gone || COLD.test(a.act) ? 1 : 0, vis = a.seen || (a.gone && sees(a)), up = 1 - a.tuck.v;
       const L = a.px < (map.isles.length > 120 ? 9 : 6) ? 3 : a.px < 10 ? 2 : a.px > 60 && !a.gone ? 0 : 1;
       if (a.seen && !a.near && !a.gone) far.put(a, a.role === 'chief' ? 0 : L);
       // whoever rests has put the tools away: seen from afar only those who work have something in hand
       const out = cold && !a.gone ? clamp((a.px - 34) / 30) : 1;
-      if (vis && S.prop && a.tuck.v < .97 && out > .02) {
+      if (vis && S.prop && !aside && a.tuck.v < .97 && out > .02) {
         const near = a.px < 6 ? 3 : a.px < 10 ? 2 : a.dist < 13 ? 0 : 1, c = tints(a);
         props.put(S.prop, near, S.pp[0], S.pp[1], S.pp[2], S.pyaw, S.psc * up * out, S.pseed, a.i, cold, c, shown.cell(a.agent.key));
         if (a.act === 'proven') {
@@ -205,14 +248,15 @@ export async function start({ canvas, hud, team, still, from }) {
       }
       if (a.seen) T.push(a);
     }
+    lights = [];
     for (const h of hearths.values()) {
-      const p = beside(h), a = h.a, v = h.v * (a === open ? 1 : 1 - clamp(a.tuck.v));
-      if (!p || v < .03) continue;
+      const p = beside(h), a = h.a, v = h.v * (a === open ? 1 : 1 - clamp(a.tuck.v)), more = 1 + .09 * Math.min(h.n - 1, 6); // more hands, a bigger fire
+      if (!p || v < .03 || (a === open && a.beside && !a.beside.side)) continue;
       if (a.spot.prop !== 'fire' && a.dist < 90) props.put('fire', a.dist < 13 ? 0 : 1, p[0], p[1], p[2], a.face, .62 * Math.min(1, v * 1.5), a.spot.pseed || .4, -1, 0, tints(a), 0);
-      plumes.put(3, p[0], p[1] + .08, p[2], (a.spot.prop === 'fire' ? .62 : .46) * (.6 + .4 * v) + .14 * a.beat, a.spot.pseed || .4, 1, a === open ? 0 : tall * v);
-      if (a.dist > 40) plumes.put(4, p[0], p[1] + .08, p[2], .5, a.spot.pseed || .4, v * clamp((a.dist - 40) / 40), tall * v);
+      plumes.put(3, p[0], p[1] + .08, p[2], (a.spot.prop === 'fire' ? .62 : .46) * (.6 + .4 * v) + .14 * a.beat, a.spot.pseed || .4, 1, a === open ? 0 : tall * more * v);
+      if (a.dist > 40) plumes.put(4, p[0], p[1] + .08, p[2], .5, a.spot.pseed || .4, v * clamp((a.dist - 40) / 40), tall * more * v);
+      lights.push([p[0], p[2], lerp(3, 9, clamp((a.dist - 20) / 120)) * (.5 + .5 * tall) * more, Math.round(v * 10) / 10]);
     }
-    for (const s of stones.L) if (s.flag && s.fly > .05) plumes.put(5, s.x, s.y + s.flag + s.wide * 1.0, s.z, s.wide * 1.15, s.seed, s.fly, 0);
     far.end(); props.end(); stages.fires((x, y, z, h, k) => plumes.put(3, x, y, z, h, k, 1, 0)); plumes.end(eye); kites.end(); tools.set(T); calls = smoking.size;
   };
   const TN = new Map(); const DY = [[.42, .05, .028], [.030, .085, .21], [.62, .36, .03], [.10, .16, .045], [.55, .12, .09], [.045, .17, .19]]; const tints = (a) => { let t = TN.get(a); if (!t) { const r = a.cellAt?.isle.cl.rock; t = a.spot.prop === 'mast' ? DY[(a.agent.group * 5 + 1) % DY.length] : [0, 1, 2].map((i) => lerp(r[0][i], r[1][i], .55) * 1.05 + .02); TN.set(a, t); } return t; };
@@ -228,7 +272,7 @@ export async function start({ canvas, hud, team, still, from }) {
       over(i) { stones.keys.over = i; }, down(i) { stones.keys.down = i; },
     },
     // where someone stands, on the glass
-    feet() { if (!open) return null; const a = open; mid.set(a.pos.x, a.pos.y, a.pos.z).addScaledVector(new V3(Math.sin(view.yaw), 0, Math.cos(view.yaw)), a.R(.05)).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]; },
+    feet() { if (!open) return null; const a = open; if (a.beside && !a.beside.side) { mid.set(a.beside.x, a.beside.y, a.beside.z).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH + 6]; } mid.set(a.pos.x, a.pos.y, a.pos.z).addScaledVector(new V3(Math.sin(view.yaw), 0, Math.cos(view.yaw)), a.R(.05)).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]; },
     // the four corners of the face that shows a project's work, on screen, clockwise from top left
     face({ project, agent }) { const hung = wall?.face({ project, agent }), st = hung || agent != null && actors.find((q) => q.agent.key === agent && !q.gone)?.stone; if (st && st.rise > .5) { const q = stones.corners(st).map((p) => { mid.set(...p).project(cam); return mid.z > 1 ? null : [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]; }); if (q.every((p) => p && p[0] > -W * .2 && p[0] < W * 1.2 && p[1] > -HH * .2 && p[1] < HH * 1.2)) return q; }
       const g = project != null ? G.find((q) => q.key === project) : G[team.agents.find((q) => q.key === agent)?.group]; let r = g, s = null; for (const e of stages.L) for (const q of e.young) if (g && q.g === g.id) s = q; while (r && r.parent >= 0) r = G[r.parent]; s ||= r && stages.L.find((q) => q.I.root === r.id); if (!s) return null; const c = Math.cos(s.a), n = Math.sin(s.a), q = []; for (const [u, v] of [[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]]) { mid.set(s.x + u * s.w * c, s.k === 2 ? s.y : s.y + v * s.h, s.k === 2 ? s.z - v * s.h : s.z - u * s.w * n).project(cam); if (mid.z > 1) return null; q.push([(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]); } return q.every(([x, y]) => x < -W * .2 || x > W * 1.2 || y < -HH * .2 || y > HH * 1.2) ? null : q; },
@@ -237,7 +281,7 @@ export async function start({ canvas, hud, team, still, from }) {
     hire(role, more) { const at = more?.group ?? here, r = rng(1 + time * 1000 | 0), c = !more && open?.cellAt.g >= 0 ? open.cellAt : roomiest(at >= 0 ? map.groups[at].cells : map.cells); if (!c) return null; let best = null; const L = actors.filter((a) => a.cellAt === c && !a.gone); for (let i = 0; i < 400; i++) { const a = r() * 6.283, q = Math.sqrt(r()) * (c.r - .5), x = Math.sin(a) * q, z = Math.cos(a) * q; let d = 9; for (const o of L) { d = Math.min(d, Math.hypot(o.home.x - c.x - x, o.home.z - c.z - z)); if (o.pp) d = Math.min(d, Math.hypot(o.pp.x - c.x - x, o.pp.z - c.z - z) + .25); } d += z / c.r * .25; if (!best || d > best[0]) best = [d, x, z]; } const like = team.agents.find((a) => a.role === role && a.project === c.isle.project) || team.agents.find((a) => a.role === role) || team.agents[0], n = S._n = (S._n || 0) + 1; const ag = { ...like, id: team.agents.length, name: FRESH[(n - 1) % FRESH.length], seed: r(), rank: role === 'lead' ? 3 : 0, state: 'work', ask: undefined, praise: 0, scold: 0, log: ['just arrived'], lesson: [], project: c.isle.project, group: c.g, boss: G[c.g].lead, role, ...more?.agent }; team.agents.push(ag); G[c.g].members.push(ag.id); c.members.push(ag.id); const a = enter(ag, spot(c, best[1], best[2], role, r)); a.rise = 0; stoneFor(a); a.set('hire'); mates(); return ag.id; },
     cut() { place(0); for (let k = 0; k < 3; k++) { sort(true); } mow(true); focusAt.set(1e9, 0, 0); litF = -99; },
     resize(w, h, dpr) { const turn = (W < HH) !== (w < h) || !home; W = w; HH = h; dp = dpr; renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); post.size(Math.round(w * dpr), Math.round(h * dpr)); cam.aspect = w / h; cam.updateProjectionMatrix(); U.uPix.value = 2 * TAN / (h * dpr); home = frameOf(-1); worldD = home.d; sheetNames.from(new V3(home.x + Math.sin(home.yaw) * Math.cos(home.pitch) * home.d, home.y + Math.sin(home.pitch) * home.d, home.z + Math.cos(home.yaw) * Math.cos(home.pitch) * home.d), h / 2 / TAN); frames = G.map((g) => frameOf(g.id)); if (turn || (!open && !manual)) { Object.assign(goal, here < 0 ? home : frames[here]); if (!S._in) { S._in = 1; place(0); if (from) { Object.assign(view, from(home, worldD)); fly = 3; } } } },
-    step(dt) { time += dt; frame++; stages.step(dt, eye); U.uTime.value = time; U.uWind.value.w = .55 + .25 * Math.sin(time * .23) + .12 * Math.sin(time * .61); if (coast.on && !open) { const e = Math.exp(-dt * 3.6); goal.x += coast.x * dt; goal.z += coast.z * dt; coast.x *= e; coast.z *= e; if (Math.hypot(coast.x, coast.z) < .01 * view.d) coast.on = false; settle(); } place(dt); world.wide = !open; sort(still); mow(still); trees.thin(view.d); terra.thin(view.d, U.uPix.value); air.o.visible = air.n > 0 && eye.y < 75; gulls.o.visible = view.d < 260; for (let i = 0; i < actors.length; i++) { const a = actors[i]; if (a.gone && a.t > 14) continue; a.acc += dt; if (a.near || (a.seen && a.px > 120) || (i + frame) % (a.seen ? 3 : 9) === 0) { a.step(Math.min(a.acc, .16)); a.acc = 0; } } crowd(dt); awake.step(dt, map, actors, still); tState.needsUpdate = true; parts?.update(); shown.step(time, frame, wants()); wall?.step(dt); stones.step(dt, fr, eye, U.uPix.value, { held: open?.stone, all: still, dpr: dp }); cam.updateMatrixWorld(); sheetNames.step(dt, cam, W, HH, !!open || !!show || ink.on || !!wall?.on, still); terra.u.uNameOn.value = 1; ink.step(dt, { eye, yaw: view.yaw, pitch: view.pitch, px: 2 * TAN / HH, W, H: HH, cam, bottom: S.floor }); S.bodies(); },
+    step(dt) { time += dt; frame++; stages.step(dt, eye); U.uTime.value = time; U.uWind.value.w = .55 + .25 * Math.sin(time * .23) + .12 * Math.sin(time * .61); if (coast.on && !open) { const e = Math.exp(-dt * 3.6); goal.x += coast.x * dt; goal.z += coast.z * dt; coast.x *= e; coast.z *= e; if (Math.hypot(coast.x, coast.z) < .01 * view.d) coast.on = false; settle(); } place(dt); world.wide = !open; sort(still); mow(still); trees.thin(view.d); terra.thin(view.d, U.uPix.value); air.o.visible = air.n > 0 && eye.y < 75; gulls.o.visible = view.d < 260; for (let i = 0; i < actors.length; i++) { const a = actors[i]; if (a.gone && a.t > 14) continue; a.acc += dt; if (a.near || (a.seen && a.px > 120) || (i + frame) % (a.seen ? 3 : 9) === 0) { a.step(Math.min(a.acc, .16)); a.acc = 0; } } crowd(dt); awake.step(dt, map, actors, still, lights); tState.needsUpdate = true; parts?.update(); shown.step(time, frame, wants()); wall?.step(dt); stones.step(dt, fr, eye, U.uPix.value, { held: open?.stone, all: still, dpr: dp }); cam.updateMatrixWorld(); sheetNames.step(dt, cam, W, HH, !!open || !!show || ink.on || !!wall?.on, still); terra.u.uNameOn.value = 1; ink.step(dt, { eye, yaw: view.yaw, pitch: view.pitch, px: 2 * TAN / HH, W, H: HH, cam, bottom: S.floor }); S.bodies(); },
     bodies() { let n = 0; const B = terra.u.uBod.value; for (const a of actors) { if (n >= 16) break; if (!a.near || a.gone) continue; B[n++].set(a.pos.x, a.pos.z, a.R(.05) * 1.25 * (a.role === 'scout' ? .7 : 1) * a.sp.v * (1 - clamp(a.dis * .5)), a.pos.y); } terra.u.uNB.value = n; },
     draw() { renderer.info.reset(); shown.look(time); if (dirty) { order(); dirty = false; } const K = scene.children, D = (k) => { for (const o of K) if (o.userData[k]) o.material = o.userData[k]; }, keep = K.map((o) => o.visible), only = (f) => { for (const o of K) o.visible = !!(o.visible && f(o.userData, o)); }, all = () => K.forEach((o, i) => (o.visible = keep[i]));
       const haze = clamp((view.d - 20) / 60); U.uHaze.value.set(lerp(30, view.d * .84, haze), lerp(.0068, Math.min(.0040, .56 / view.d), haze), 0, 0);

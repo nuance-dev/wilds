@@ -67,6 +67,7 @@ ${flat ? /* glsl */`  float d=max(nl,0.); c=alb*(S*(d+.0)+am)+alb*sqrt(alb+.002)
 : /* glsl */`  float sTL=sqrt(max(0.,1.-pow(dot(Tn,L),2.))),sTV=sqrt(max(0.,1.-pow(dot(Tn,V),2.))); float d=mix(clamp((nc+.30)/1.3,0.,1.),clamp((nl+.45)/1.45,0.,1.),.45)*sTL;
   c=alb*(S*d*1.12+am); float ct=dot(Tn,L)*dot(Tn,V); float r1=pow(max(0.,sTL*sTV-dot(Tn,L-0.)*dot(Tn,V)),1.); vec3 Ts=normalize(Tn+Nc*(.10+.1*seed)); float s1=pow(sqrt(max(0.,1.-pow(dot(Ts,H),2.))),90.),s2=pow(sqrt(max(0.,1.-pow(dot(normalize(Tn-Nc*.16),H),2.))),16.);
   float f=smoothstep(-.25,.5,nc+.15); c+=S*(s1*.085*gl+s2*alb*.55*gl)*f; c+=S*sqrt(alb)*alb*tr*(pow(back,3.)*1.9+.10)*(1.-abs(x)*.4)*(ty==1.?.7:1.);`}
+  float on=stage(vW.xz); if(on>0.) c+=uSunCol*sqrt(alb+.004)*pow(1.-clamp(dot(Nc,V),0.,1.),3.)*max(dot(Nc,L)+.25,0.)*.16*on*min(1.,sh+.3);
   c=haze(c,vW); o=vec4(c,length(vW-uCam));
 }`;
 const DFRAG = `precision highp float; out vec4 o; void main(){ o=vec4(1.); }`;

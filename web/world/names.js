@@ -195,7 +195,7 @@ export class Names {
     // other places near the same shore, for when a mountain or another name is in front of the first
     e.spots = [[e.x, e.z]];
     if (e.sea)
-      for (const [, x, z] of all.filter((q) => q[0] < best[0] + 4).sort((a, b) => a[0] - b[0])) if (e.spots.length < 5 && e.spots.every((q) => Math.abs(q[0] - x) > w * 0.2 || Math.abs(q[1] - z) > d * 0.8)) e.spots.push([x, z]);
+      for (const [, x, z] of all.filter((q) => q[0] < best[0] + 4).sort((a, b) => a[0] - b[0])) if (e.spots.length < 7 && e.spots.every((q) => Math.abs(q[0] - x) > w * 0.2 || Math.abs(q[1] - z) > d * 0.8)) e.spots.push([x, z]);
     if (!c) I.name = { x: e.x, z: e.z + e.d / 2, w: e.w, h: e.d };
   }
   /** where the world is first seen from. Every name finds its place again, so that as many as can be are in view */
@@ -266,7 +266,7 @@ export class Names {
           break;
         }
     }
-    return n > (this.map ? 4 : 1);
+    return n > (this.map ? 2 : 1);
   }
   /** quiet: nobody should be named now, because you are looking at someone or at a work */
   step(dt, cam, W, H, quiet, all) {
@@ -278,13 +278,14 @@ export class Names {
     if (this.wait <= 0 || all) {
       this.wait = 0.12;
       const taken = this.block ? [...this.block] : []; // what floats above the land comes first
+      if (this.map) this.people = this.crowds();
       this.order ||= [...this.L].sort((a, b) => b.rank - a.rank);
       for (const e of this.order) {
         e.want = 0;
         if (quiet) continue;
         // it only moves while nobody can see it
         const spots = e.a < 0.05 && e.spots?.length > 1 ? e.spots : [null];
-        for (const at of spots) if (this.fits(e, at, taken, W, H)) break;
+        if (![1, 0.76].some((less) => spots.some((at) => this.fits(e, at, taken, W, H, less)))) continue;
       }
     }
     if (this.moved) this.fill((this.moved = false));
@@ -302,8 +303,33 @@ export class Names {
     });
     if (any) D.needsUpdate = true;
   }
+  // from high above a name keeps off the places where people live, as they stand on the glass
+  over(R, e) {
+    if (e.c) return false;
+    const c = this.cam.position,
+      far = Math.hypot(c.x - e.x, c.z - e.z);
+    return this.people.some((p) => p[2] < far && p[0] > R[0] - 2 && p[0] < R[2] + 2 && p[1] > R[1] && p[1] < R[3]);
+  }
+  crowds() {
+    const L = [],
+      c = this.cam.position,
+      p = this.p;
+    for (const q of this.terra.map.cells)
+      for (const [x, z] of [[0, 0], [-0.6, 0], [0.6, 0], [0, 0.6], [0, -0.6]]) {
+        p.set(q.x + x * q.r, q.y + 0.6, q.z + z * q.r).project(this.cam);
+        L.push([((p.x + 1) / 2) * this.W, ((1 - p.y) / 2) * this.H, Math.hypot(c.x - q.x, c.z - q.z)]);
+      }
+    for (const I of this.terra.map.isles)
+      for (const M of I.lands || [])
+        if (M.top)
+          for (const k of [1, 0.6]) {
+            p.set(M.x + M.top.x, M.top.y * k, M.z + M.top.z).project(this.cam);
+            L.push([((p.x + 1) / 2) * this.W, ((1 - p.y) / 2) * this.H, Math.hypot(c.x - M.x, c.z - M.z)]);
+          }
+    return L;
+  }
   // is there room for it here, and is it in view?
-  fits(e, at, taken, W, H) {
+  fits(e, at, taken, W, H, less = 1) {
     const was = [e.x, e.z];
     if (at) [e.x, e.z] = at;
     const no = () => {
@@ -317,10 +343,10 @@ export class Names {
       least = e.c ? 9 : 11,
       most = e.c ? 24 : 40;
     if (e.c && px < 7.5) return no();
-    const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1);
+    const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1) * less;
     if ((px * k) / e.k < (e.c ? 7 : 5)) return no();
     R = this.box(e, k);
-    if (!R || this.hidden(e, k) || taken.some((q) => R[0] < q[2] + 6 && R[2] > q[0] - 6 && R[1] < q[3] + 3 && R[3] > q[1] - 3)) return no();
+    if (!R || this.hidden(e, k) || (this.map && this.over(R, e)) || taken.some((q) => R[0] < q[2] + 6 && R[2] > q[0] - 6 && R[1] < q[3] + 3 && R[3] > q[1] - 3)) return no();
     taken.push(R);
     e.want = 1;
     e.aim = k;
