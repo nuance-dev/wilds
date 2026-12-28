@@ -398,6 +398,7 @@ export function mountTag({ S, w, work, root }) {
         if (id) (fill(), live(), void tag.offsetWidth, tag.classList.add('in'));
       }
       if (id) put();
+      else picks.hidden = true;
       if (id && !known && !shown && !picks.children.length && hinted()) shown = 1; // never over an answer they are waiting for
       if (shown && ring.faint && (shown += dt) > 7 && !ring.near) ring.close();
       tag.classList.toggle('dim', ring.filling);
@@ -408,7 +409,6 @@ export function mountTag({ S, w, work, root }) {
           ring.place(m.x, m.y);
         }
       }
-      else picks.hidden = true;
       if (id && performance.now() - ticked > 1000) live();
       const deep = !!id || S.at() != null || S.court;
       if (back.hidden === deep) back.hidden = !deep;
