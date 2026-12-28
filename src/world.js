@@ -206,8 +206,10 @@ export class World {
   // ---- facts from the apps
 
   // phase: 'work' while a turn runs, 'done' after it, 'lost' if it ended without a word.
+  // turn: when the turn that runs now began, only where the app says so. It ends with the turn.
   put(id, facts) {
     const raw = this.raw.get(id) ?? { id, log: [], shots: [], turns: 0, started: facts.started ?? this.now(), moved: 0 }
+    if (raw.phase === 'work' && facts.phase && facts.phase !== 'work') raw.turn = null
     Object.assign(raw, facts)
     if (!raw.root && raw.cwd) raw.root = projectRoot(raw.cwd)
     this.raw.set(id, raw)
@@ -485,7 +487,7 @@ export class World {
       state, why: this.why(raw, state), task, line: raw.log.findLast(({ kind }) => kind === 'say' || kind === 'done')?.say ?? task, ask: state === 'ask' ? raw.ask : null,
       log: raw.log.filter((line) => !isNote(line)).map(({ t, say, kind }) => ({ t, say, kind })), shots: raw.shots,
       praise, scold,
-      can: raw.adrift ? [] : raw.can ?? [], since: raw.started, updated: raw.moved, ...(raw.model && { model: raw.model }),
+      can: raw.adrift ? [] : raw.can ?? [], since: raw.started, updated: raw.moved, ...(state === 'work' && raw.turn && { busy: raw.turn }), ...(raw.model && { model: raw.model }),
     }
   }
 

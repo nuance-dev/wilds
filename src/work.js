@@ -113,7 +113,7 @@ export class Work {
   finished(id, text, t) {
     const raw = this.world.get(id)
     if (!raw) return
-    raw.phase = 'done'
+    Object.assign(raw, { phase: 'done', turn: null })
     raw.turns ||= 1 // only the end of a long conversation was read
     raw.running = null
     raw.moved = Math.max(raw.moved, t ?? this.world.now())
