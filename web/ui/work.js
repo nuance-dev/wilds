@@ -6,7 +6,8 @@
 //
 // It reads S.face(ref) (four corners of the stone's face, CSS pixels, clockwise from top left) while
 // opening and closing, and sets S.hold while the world may rest so the work gets the graphics chip.
-import { fill, sizeOf, stoneTile } from './work-kinds.js'
+import { ahead, fill, sizeOf, stoneTile } from './work-kinds.js'
+import { mountReply, TALK } from './reply.js'
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t
 const el = (tag, cls, more) => Object.assign(document.createElement(tag), { className: cls }, more)
@@ -32,7 +33,9 @@ export function mountWork({ S = {}, w, root = document.body }) {
   const marks = el('button', 'wk-marks', { type: 'button' }); marks.setAttribute('aria-label', 'All')
   const shut = el('button', 'wk-peb', { type: 'button', innerHTML: CROSS }); shut.setAttribute('aria-label', 'Back')
   const apart = el('button', 'wk-peb', { type: 'button', innerHTML: OUT }); apart.setAttribute('aria-label', 'Open on this computer')
-  box.append(marks, apart, shut); root.append(box)
+  const talk = el('button', 'wk-peb', { type: 'button', innerHTML: TALK }); talk.setAttribute('aria-label', 'Answer')
+  const far = el('canvas', 'wk-far'), fg = far.getContext('2d', { alpha: false }), soft = 'filter' in fg
+  box.append(far, marks, apart, talk, shut); root.append(box)
   box.style.setProperty('--stone', `url(${stoneTile()})`)
 
   const open = spring(0, 11), wall = spring(0, 11), at = spring(0, 13), pullX = spring(0, 16), pullY = spring(0, 16), zoom = spring(1, 16), scroll = spring(0, 18), film = spring(0, 11)
@@ -71,9 +74,10 @@ export function mountWork({ S = {}, w, root = document.body }) {
       const s = known.get(shot.id); if (s && s.shot.src === shot.src && s.shot.text === shot.text && shot.kind !== 'log') { known.delete(shot.id); s.shot = shot; return s } return build(shot) })
     const here = keep ?? slabs[now]?.shot.id
     for (const s of known.values()) { drop(s); s.box.remove() }
+    if (slabs.length) for (const s of next) if (!slabs.includes(s)) s.fresh = true
     slabs = next; for (const s of slabs) if (!s.box.parentNode) box.insertBefore(s.box, marks)
     const i = Math.max(0, slabs.findIndex((s) => s.shot.id === here)), jump = i - now; now = i; at.v += jump; at.to = i
-    marks.replaceChildren(...slabs.map((s, k) => { const m = el('i', ''); m.style.setProperty('--r', ((k * 47) % 31) - 15 + 'deg'); return m })); marks.hidden = slabs.length < 2
+    marks.replaceChildren(...slabs.map((s, k) => { const m = el('i', ''); m.style.setProperty('--r', ((k * 47) % 31) - 15 + 'deg'); s.mark = m; return m })); marks.hidden = slabs.length < 2
     measure()
   }
 
@@ -116,6 +120,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
     })
     const s = slabs[now]; if (s) { const show = clamp(o * 3 - 2) * (1 - clamp(film.v * 2)) * (1 - clamp((zoom.v - 1) * 3)), q = m > .5, room = Math.max(8, (W - s.w) / 2 - 58), port = W < H
       const px = q || port ? W - 58 : Math.min(W - 58, s.x + s.w + Math.min(14, room)), py = q || port ? 10 : s.y - 4
+      talk.style.transform = port ? `translate(${W - 58}px,${H - 56}px)` : `translate(${px}px,${s.y + s.h - 40}px)`; talk.style.opacity = show * (1 - m); talk.style.visibility = m > .9 ? 'hidden' : ''
       shut.style.transform = `translate(${px}px,${py}px)`; apart.style.transform = port ? `translate(10px,10px)` : `translate(${px}px,${py + 52}px)`; shut.style.opacity = show; apart.style.opacity = show * (1 - m); marks.style.opacity = show * (1 - m); marks.style.visibility = m > .9 ? 'hidden' : '' }
   }
 
@@ -130,37 +135,49 @@ export function mountWork({ S = {}, w, root = document.body }) {
       if (want && !s.live) { s.face.replaceChildren(); s.live = fill(s.face, s.shot, { project: ref.project ? w.project(ref.project) : w.project(w.agent(ref.agent)?.project), size: (a, b) => { if (!a || !b || (s.size.w === a && s.size.h === b)) return; s.size = { ...s.size, w: a, h: b }; measure(); run() } }); s.live.fit?.(s.w, s.h) }
       else if (!want && s.live && (page || !close)) drop(s)
       const film = s.shot.kind === 'video' || s.shot.demo; s.live?.play?.(open.to === 1 && (cur || (m && film && s.shown > .4 && films++ < (Math.min(W, H) < 560 ? 4 : 9))), cur)
-      s.box.classList.toggle('wk-now', cur); s.box.inert = !cur
+      if (s.cur !== cur) { s.cur = cur; s.box.classList.toggle('wk-now', cur); s.box.inert = !cur }
     })
-    ;[...marks.children].forEach((k, i) => k.classList.toggle('on', i === now)); apart.hidden = !canOpen()
+    ;[...marks.children].forEach((k, i) => { if (i === now) slabs[i].fresh = false; k.classList.toggle('on', i === now); k.classList.toggle('new', !!slabs[i].fresh) }); apart.hidden = !canOpen()
   }
   const canOpen = () => !!w.open && w.world.mode === 'live' && slabs[now] && !['log'].includes(slabs[now].shot.kind)
 
   function tick(t) {
     const dt = Math.min(.06, (t - last) / 1000 || .016); last = t; const wait = open.to === 1 && open.v === 0 && t - born < 180 && !slabs[now]?.face.querySelector('.in,.wk-file'); for (const s of springs) if (s !== open || !wait) s.step(dt) // never leave the stone empty-handed
     if (glide) { scroll.v = scroll.to = scroll.v + glide * dt; glide *= Math.exp(-dt * 3.2); if (scroll.v < 0 || scroll.v > tall) { scroll.to = clamp(scroll.v, 0, tall); glide = 0 } if (Math.abs(glide) < 8) glide = 0 }
-    place(); wake(); const page = slabs[now]?.shot.kind === 'page' && wall.v < .5, busy = open.to === 1 && open.v > .97; S.hold = busy && (page || film.v > .98 || ++beat % 3 !== 0)
-    if (loose === null && performance.now() - seen > 2600 && open.to) box.classList.add('wk-idle')
+    place(); wake(); const page = slabs[now]?.shot.kind === 'page' && wall.v < .5, busy = open.to === 1 && open.v > .97; rest(busy, page, dt)
+    if (loose === null && !reply.on && performance.now() - seen > 2600 && open.to) box.classList.add('wk-idle')
     if (open.to === 0 && open.v < .012) return done(); raf = requestAnimationFrame(tick)
   }
+  // Once the work is open the world behind it becomes a small soft picture, painted now and then.
+  // Blurring the real one again for every frame of a video costs more than the videos do.
+  let away = false
+  function rest(busy, page, dt) {
+    if (!soft || !S.draw) { S.hold = busy && (page || film.v > .98 || ++beat % 3 !== 0); return }
+    const go = busy && open.still && performance.now() - born > 620; if (go !== away) { away = go; if (go) paint(0); box.classList.toggle('wk-away', go); world()?.classList.toggle('wk-out', go) }
+    S.hold = away || (busy && page); if (away && !page && wall.to === 0 && film.to === 0 && springs.every((s) => s.still) && ++beat % 3 === 0) paint(dt * 3) }
+  function paint(dt) { const gl = world(); if (!gl) return; if (dt) S.step(Math.min(.05, dt)); S.draw(); const a = Math.round(innerWidth / 4), b = Math.round(innerHeight / 4); if (far.width !== a || far.height !== b) { far.width = a; far.height = b } fg.filter = 'blur(1.75px) saturate(1.06)'; fg.drawImage(gl, 0, 0, a, b) }
+  const near0 = () => { if (ref || document.hidden) return; const id = S.at?.(); if (id != null && w.project(id)) ahead(worksOf({ project: id })[0]) }
   const run = () => { if (!raf && ref) { last = performance.now(); raf = requestAnimationFrame(tick) } }
-  function done() { cancelAnimationFrame(raf); raf = 0; for (const s of slabs) { drop(s); s.box.remove() } slabs = []; ref = null; box.hidden = true; S.hold = false; open.set(0); before?.focus?.(); before = null }
+  const reply = mountReply({ w, host: box, now: () => { const s = !wall.to && open.to && slabs[now]; return s ? { shot: s.shot, ref, face: s.face, live: s.live } : null }, lift: (up) => { if (zoom.to > 1 || !slabs[now]) return; const s = slabs[now]; pullY.to = up ? -Math.max(0, s.y + s.h - (H - up - 78)) : 0; run() } })
+  function done() { cancelAnimationFrame(raf); raf = 0; for (const s of slabs) { drop(s); s.box.remove() } slabs = []; ref = null; box.hidden = true; S.hold = false; away = false; box.classList.remove('wk-away'); world()?.classList.remove('wk-out'); open.set(0); before?.focus?.(); before = null }
 
   // ---------- coming and going
   const world = () => S.renderer?.domElement ?? document.getElementById('gl')
   function show(what, id, point) {
+    reply.close()
     if (ref) { for (const s of slabs) { drop(s); s.box.remove() } slabs = [] } else before = document.activeElement
     ref = { ...what }; from = point ?? null; viaWall = false; for (const [s, v] of [[wall, 0], [pullX, 0], [pullY, 0], [zoom, 1], [scroll, 0], [film, 0], [at, 0]]) s.set(v); now = 0
-    box.hidden = false; box.classList.remove('wk-idle', 'wk-film'); seen = performance.now(); gather(id); at.set(now); open.set(0); open.to = 1; born = performance.now(); place(); wake(); world()?.classList.add('wk-behind'); box.focus({ preventScroll: true }); run()
+    box.hidden = false; box.classList.remove('wk-idle', 'wk-film', 'wk-warm'); seen = performance.now(); gather(id); at.set(now); open.set(0); open.to = 1; born = performance.now(); place(); wake(); world()?.classList.add('wk-behind'); box.focus({ preventScroll: true }); run()
+    try { S.seen?.(ref) } catch {}
     try { if (!history.state?.wk) history.pushState({ wk: 1 }, '') } catch {}
   }
-  function hide(quietly) { if (!ref || open.to === 0) return; open.to = 0; open.speed = 13; cinema(false); pullX.to = 0; world()?.classList.remove('wk-behind'); S.hold = false; box.classList.add('wk-gone'); if (quietly !== true) try { if (history.state?.wk) history.back() } catch {} setTimeout(() => { box.classList.remove('wk-gone'); open.speed = 11 }, 600); run() }
-  const back = () => { if (film.to) return cinema(false); if (zoom.to > 1) return flat(); if (viaWall && !wall.to) return all(); hide() }
-  const all = () => { if (slabs.length < 2) return hide(); cinema(false); flat(); viaWall = true; pullY.to = 0; wall.to = 1; const f = slabs[now].far; scroll.set(clamp(f.y + slabs[now].h * f.s / 2 - H / 2, 0, tall)); stir() }
+  function hide(quietly) { if (!ref || open.to === 0) return; reply.close(); open.to = 0; open.speed = 13; if (away) { away = false; box.classList.remove('wk-away'); world()?.classList.remove('wk-out') } cinema(false); pullX.to = 0; world()?.classList.remove('wk-behind'); S.hold = false; box.classList.add('wk-gone'); if (quietly !== true) try { if (history.state?.wk) history.back() } catch {} setTimeout(() => { box.classList.remove('wk-gone'); open.speed = 11 }, 600); run() }
+  const back = () => { if (reply.on) return reply.close(); if (film.to) return cinema(false); if (zoom.to > 1) return flat(); if (viaWall && !wall.to) return all(); hide() }
+  const all = () => { if (slabs.length < 2) return hide(); reply.close(); cinema(false); flat(); viaWall = true; pullY.to = 0; wall.to = 1; const f = slabs[now].far; scroll.set(clamp(f.y + slabs[now].h * f.s / 2 - H / 2, 0, tall)); stir() }
   const pick = (i) => { now = i; at.set(i); wall.to = 0; stir() }
   const flat = () => { zoom.to = 1; pullX.to = 0; pullY.to = 0 }
   function cinema(on) { if (!!film.to === on) return; film.to = on ? 1 : 0; box.classList.toggle('wk-film', on); measure(); const f = document.fullscreenElement; if (on) box.requestFullscreen?.().catch(() => {}); else if (f === box) document.exitFullscreen().catch(() => {}) }
-  function turn(by) { if (wall.to) return; const n = clamp(now + by, 0, slabs.length - 1); flat(); if (n === now) { at.d += by * 2.2; return stir() } now = n; at.to = n; stir() }
+  function turn(by) { if (wall.to) return; reply.close(); const n = clamp(now + by, 0, slabs.length - 1); flat(); if (n === now) { at.d += by * 2.2; return stir() } now = n; at.to = n; stir() }
   function stir() { seen = performance.now(); box.classList.remove('wk-idle'); run() }
   function zoomAt(z, x, y) { const s = slabs[now], k = clamp(z, 1, 8), r = k / zoom.to, cx = W / 2 + pullX.to, cy = s.y + s.h / 2 + pullY.to; pullX.to += (x - cx) * (1 - r); pullY.to += (y - cy) * (1 - r); zoom.to = k; edge() }
   function edge() { const s = slabs[now], a = Math.max(0, (s.w * zoom.to - W) / 2 + 24), b = Math.max(0, (s.h * zoom.to - H) / 2 + 24); if (zoom.to <= 1) { pullX.to = pullY.to = 0 } else { pullX.to = clamp(pullX.to, -a, a); pullY.to = clamp(pullY.to, -b, b) } }
@@ -168,7 +185,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
 
   // ---------- hands
   const P = new Map(); let hold = null, glide = 0, tapT = 0, tapAt = null
-  const hit = (e) => { const t = e.target; if (t.closest?.('.wk-peb')) return { what: 'key' }; if (t.closest?.('.wk-marks')) return { what: 'marks' }; if (t.closest?.('.wk-own')) return { what: 'own' }; const b = t.closest?.('.wk-slab'); if (b) return { what: 'slab', i: slabs.findIndex((s) => s.box === b) }
+  const hit = (e) => { const t = e.target; if (t.closest?.('.wk-peb')) return { what: 'key' }; if (t.closest?.('.wk-say')) return { what: 'own' }; if (t.closest?.('.wk-marks')) return { what: 'marks' }; if (t.closest?.('.wk-own')) return { what: 'own' }; const b = t.closest?.('.wk-slab'); if (b) return { what: 'slab', i: slabs.findIndex((s) => s.box === b) }
     const i = slabs.findIndex((s, k) => k !== now && s.on && inside(s, e)); return i >= 0 ? { what: 'slab', i } : { what: 'world' } }
   const inside = (s, e) => { const r = s.box.getBoundingClientRect(); return e.clientX > r.left - 10 && e.clientX < r.right + 10 && e.clientY > r.top - 10 && e.clientY < r.bottom + 10 }
   box.addEventListener('pointerdown', (e) => { stir(); const h = hit(e); if (h.what === 'key' || h.what === 'own' || e.button > 0) return; glide = 0
@@ -181,6 +198,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
     else if (zoom.to > 1) { pullX.set(hold.px + X); pullY.set(hold.py + Y) }
     else if (hold.axis === 'x') at.set(hold.a0 - X / (W * .9))
     else if (!hold.reads) pullY.set(Y) })
+  box.addEventListener('mousedown', (e) => { if (reply.on && !e.target.closest?.('.wk-say')) e.preventDefault() }) // keep the phone's keyboard up while pointing
   const lift = (e) => { if (!P.delete(e.pointerId) || !hold) return; if (hold.pinch) { if (!P.size) { hold = loose = null; edge() } return } const h = hold; hold = loose = null; if (!ref) return
     if (!h.axis && e.type === 'pointerup') return tap(h, e)
     if (e.type !== 'pointerup') { flat(); at.to = now; scroll.to = clamp(scroll.v, 0, tall); return }
@@ -191,12 +209,12 @@ export function mountWork({ S = {}, w, root = document.body }) {
     if (Math.abs(pullY.v) > H * .13 || Math.abs(h.vy) > 700) { viaWall ? (all()) : hide() } else pullY.to = 0 }
   addEventListener('pointerup', lift); addEventListener('pointercancel', lift)
   function tap(h, e) {
-    if (h.what === 'marks') return all(); if (h.what === 'world') return wall.to ? hide() : back(); if (wall.to) return pick(h.i); if (h.i !== now) return turn(Math.sign(h.i - now))
+    if (h.what === 'marks') return all(); if (h.what === 'world') return wall.to ? hide() : back(); if (wall.to) return pick(h.i); if (h.i !== now) return turn(Math.sign(h.i - now)); if (reply.on) return void reply.point(e.clientX, e.clientY)
     const twice = performance.now() - tapT < 320 && tapAt && Math.hypot(tapAt[0] - e.clientX, tapAt[1] - e.clientY) < 30; tapT = twice ? 0 : performance.now(); tapAt = [e.clientX, e.clientY]; const s = slabs[now], k = s.shot.kind
     if (k === 'image') { if (twice || e.pointerType === 'mouse') zoom.to > 1 ? flat() : zoomAt(2.4, e.clientX, e.clientY) } else if (k === 'file') openApart()
     else if (twice && k === 'video') { s.live?.tap?.(); cinema(!film.to) } else s.live?.tap?.() }
   async function openApart() { if (!canOpen()) return; const r = await w.open(slabs[now].shot.id).catch(() => null); apart.classList.toggle('no', !r?.ok); if (!r?.ok) setTimeout(() => apart.classList.remove('no'), 500) }
-  shut.onclick = () => (wall.to ? hide() : back()); marks.onclick = (e) => { if (!e.detail) all() }; apart.onclick = openApart
+  talk.onclick = () => (reply.on ? reply.close() : reply.open()); shut.onclick = () => (wall.to ? hide() : back()); marks.onclick = (e) => { if (!e.detail) all() }; apart.onclick = openApart
   let turnBy = 0, outBy = 0, spent = false, wheelT = 0
   box.addEventListener('wheel', (e) => { stir(); const unit = e.deltaMode === 1 ? 18 : 1, dx = (e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * unit, dy = e.shiftKey ? 0 : e.deltaY * unit, side = Math.abs(dx) > Math.abs(dy); if (e.timeStamp - wheelT > 160) { turnBy = outBy = 0; spent = false } wheelT = e.timeStamp
     if (!e.ctrlKey) { const r = e.target.closest?.('.wk-read'); if (r) { if (!side) return; const c = r.scrollLeft + Math.sign(dx); if (c > 0 && c < r.scrollWidth - r.clientWidth) return } } e.preventDefault()
@@ -204,9 +222,9 @@ export function mountWork({ S = {}, w, root = document.body }) {
     if (side && !e.ctrlKey) { if (zoom.to > 1) { pullX.to -= dx; return edge() } if (spent) return; turnBy += dx; if (Math.abs(turnBy) > 70) { spent = true; turn(Math.sign(turnBy)) } return }
     if (canZoom() && (dy < 0 || zoom.to > 1)) { spent = true; return zoomAt(zoom.to * Math.exp(-clamp(dy, -90, 90) * (e.ctrlKey ? .012 : .004)), e.clientX, e.clientY) }
     if (spent) return; outBy += dy * (e.ctrlKey ? 6 : 1); if (outBy > 170) { spent = true; film.to ? cinema(false) : wall.to ? hide() : all() } else if (outBy < -170 && slabs[now]?.shot.kind === 'video') { spent = true; cinema(true) } }, { passive: false })
-  addEventListener('keydown', (e) => { if (!ref || open.to === 0 || e.metaKey || e.ctrlKey || e.altKey) return; const s = slabs[now], k = e.key; let did = true; if (/^(Enter| )$/.test(k) && e.target.closest?.('.wk-peb,.wk-marks')) return e.stopImmediatePropagation()
+  addEventListener('keydown', (e) => { if (!ref || open.to === 0 || e.metaKey || e.ctrlKey || e.altKey) return; if (e.target.closest?.('.wk-say')) return e.key === 'Tab' ? undefined : void stir(); const s = slabs[now], k = e.key; let did = true; if (/^(Enter| )$/.test(k) && e.target.closest?.('.wk-peb,.wk-marks')) return e.stopImmediatePropagation()
     if (k === 'Escape') wall.to ? hide() : back(); else if (k === 'ArrowRight' || k === 'ArrowLeft') { const d = k === 'ArrowRight' ? 1 : -1; if (e.shiftKey) s.live?.seek?.(d * 5); else if (wall.to) { now = clamp(now + d, 0, slabs.length - 1); at.set(now); pick(now) } else turn(d) }
-    else if (k === ' ' || k === 'k') wall.to ? pick(now) : s.live?.tap?.(); else if (k === 'Enter') wall.to ? pick(now) : (did = false); else if (k === 'f') cinema(!film.to); else if (k === 'm') s.live?.mute?.(); else if (k === 'g') wall.to ? pick(now) : all(); else if (k === 'o') openApart()
+    else if (k === ' ' || k === 'k') wall.to ? pick(now) : s.live?.tap?.(); else if (k === 'Enter') wall.to ? pick(now) : reply.open(); else if (k === 'f') cinema(!film.to); else if (k === 'm') s.live?.mute?.(); else if (k === 'g') wall.to ? pick(now) : all(); else if (k === 'o') openApart()
     else if ((k === 'ArrowDown' || k === 'ArrowUp' || k === 'PageDown' || k === 'PageUp') && !wall.to) s.live?.scroll?.(/Down/.test(k) ? 1 : -1, /Page/.test(k)); else did = false
     if (did) e.preventDefault(); if (k !== 'Tab') e.stopImmediatePropagation(); stir() }, true)
   addEventListener('resize', () => { if (ref) { measure(); run() } })
@@ -216,5 +234,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
   addEventListener('message', (e) => { if (e.data === 'wilds:back' && ref && e.source && e.source === slabs[now]?.live?.frame?.contentWindow) back() })
   const stop = w.on?.('change', ({ agents, projects }) => { if (!ref || !open.to) return; if (ref.agent ? agents.has(ref.agent) && w.agent(ref.agent) : projects.has(ref.project) && w.project(ref.project)) { const a = worksOf(ref), same = a.length === slabs.length && a.every((s, i) => s.id === slabs[i].shot.id && s.text === slabs[i].shot.text && s.src === slabs[i].shot.src && s.kind !== 'log'); if (!same) { gather(); run() } } })
   if (S) S.onWork ??= ({ shot, ...what }) => show(what, shot)
-  return { show, hide, all, get on() { return !!ref }, step() {}, end() { stop?.(); if (ref) done(); box.remove() } }
+  // First use is slow in every browser: shaders for the shadow and the blur, the stone, the font. Do it while nobody waits.
+  const warm = setTimeout(() => (globalThis.requestIdleCallback ?? setTimeout)(() => { if (ref) return; const s = build({ kind: 'text', id: 'warm', text: '# a\n\nb', alt: '' }); s.face.style.cssText = s.box.style.cssText = 'width:300px;height:200px'; fill(s.face, s.shot, {}); box.insertBefore(s.box, marks); box.classList.add('wk-warm'); box.hidden = false; setTimeout(() => { s.box.remove(); box.classList.remove('wk-warm'); if (!ref) box.hidden = true }, 260) }), 1600), watch = setInterval(near0, 400)
+  return { show, hide, all, get on() { return !!ref }, step() {}, end() { clearTimeout(warm); clearInterval(watch); stop?.(); if (ref) done(); reply.end(); box.remove() } }
 }

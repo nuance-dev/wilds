@@ -15,33 +15,43 @@ export function sizeOf({ kind, w, h, text }) {
   return { fill: true, max: kind === 'text' ? 780 : 1160, tall: kind === 'text' ? 1200 : Math.max(280, lines * (kind === 'table' ? 38 : 23) + 90) }
 }
 
-// fill() puts the work on the slab and returns its handles: play(on, sound), tap, seek, mute, scroll, fit, end.
+// fill() puts the work on the slab and returns its handles: play(on, sound), tap, seek, mute, scroll, fit, end,
+// and for answering it: still (the picture), time, rest.
 export function fill(face, shot, { size, project }) {
   const make = shot.demo && !shot.src ? drawn : KINDS[shot.kind] ?? file
   return make(face, shot, { size, project }) ?? {}
 }
 
+// The piece you are most likely to open next is fetched before you ask for it.
+let soon = null
+export function ahead(shot) {
+  if (!shot?.src || soon?.src === shot.src || !/^(image|video)$/.test(shot.kind)) return; soon?.end(); const v = el(shot.kind === 'video' ? 'video' : 'img')
+  if (shot.kind === 'video') { v.muted = true; v.playsInline = true; v.preload = 'auto' }
+  v.src = shot.src; soon = { src: shot.src, node: v, end() { if (v.pause) { v.removeAttribute('src'); v.load() } } }; v.decode?.().catch(() => {}) }
+const early = (shot, kind) => { if (soon?.src !== shot.src || shot.kind !== kind) return null; const n = soon.node; soon = null; return n.error ? null : n }
+
 const come = (node) => requestAnimationFrame(() => node.classList.add('in'))
 const media = 'wk-media'
 
 function image(face, shot, { size }) {
-  const im = el('img', media, { alt: shot.alt ?? '', draggable: false, decoding: 'async' })
+  const had = early(shot, 'image'), im = Object.assign(had ?? el('img'), { className: media, alt: shot.alt ?? '', draggable: false, decoding: 'async' })
   im.onload = () => { size(im.naturalWidth, im.naturalHeight); come(im) }; im.onerror = () => { im.remove(); file(face, shot) }
-  im.src = shot.src; face.append(im); return {}
+  if (!had) im.src = shot.src; face.append(im); if (had?.complete) im.naturalWidth ? im.onload() : im.onerror(); return { still: () => im }
 }
 
 function video(face, shot, { size }) {
-  const v = el('video', media, { loop: true, playsInline: true, preload: 'auto' }); if (shot.poster) v.poster = shot.poster
+  const had = early(shot, 'video'), v = Object.assign(had ?? el('video'), { className: media, loop: true, playsInline: true, preload: 'auto' }); if (shot.poster) v.poster = shot.poster
   const sign = el('div', 'wk-sign', { innerHTML: svg('M8 5.5v13l11-6.5z') }), line = groove(() => v.duration, () => v.currentTime, (t) => { v.currentTime = t })
-  let stopped = false, on = false, raf = 0
-  const look = () => { line.draw(); if (on) raf = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(look) : requestAnimationFrame(look) }
+  let stopped = false, on = false, raf = 0, lone = true
+  const look = () => { if (lone) line.draw(); if (on) raf = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(look) : requestAnimationFrame(look) }
   const go = () => { v.play().catch((e) => { if (e.name !== 'NotAllowedError' || !on) return; v.muted = true; v.play().catch(() => still(true)) }) }
   const still = (yes) => { stopped = yes; face.classList.toggle('wk-still', yes) }
   v.onloadedmetadata = () => size(v.videoWidth, v.videoHeight); v.onloadeddata = () => { come(v); line.draw() }; v.onseeked = line.draw
   v.onerror = () => { v.remove(); line.box.remove(); sign.remove(); file(face, shot) }
-  v.src = shot.src; face.append(v, sign, line.box)
+  if (!had) v.src = shot.src; face.append(v, sign, line.box); if (v.readyState > 0) v.onloadedmetadata(); if (v.readyState > 1) v.onloadeddata()
   return {
-    play(yes, sound) { v.muted = v._off || !sound; if (yes === on) return; on = yes; if (on && !stopped) { go(); look() } else v.pause() },
+    still: () => v, time: () => v.currentTime, rest(yes) { if (yes && !stopped) { v._rest = true; still(true); v.pause() } else if (!yes && v._rest) { v._rest = false; still(false); if (on) go() } },
+    play(yes, sound) { lone = sound; const hush = v._off || !sound; if (v.muted !== hush) v.muted = hush; if (yes === on) return; on = yes; if (on && !stopped) { go(); look() } else v.pause() },
     tap() { still(!stopped); stopped ? v.pause() : go() }, seek(by) { v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + by)); line.draw() }, mute() { v._off = !v._off },
     end() { on = false; cancelAnimationFrame(raf); v.pause(); v.removeAttribute('src'); v.load() },
   }
@@ -66,7 +76,7 @@ function sound(face, shot) {
   let down = null; cv.onpointerdown = (e) => { cv.setPointerCapture(e.pointerId); down = [e.offsetX, false] }; cv.onpointermove = (e) => { if (down && (down[1] ||= Math.abs(e.offsetX - down[0]) > 5) && a.duration) { a.currentTime = Math.max(0, Math.min(1, (e.offsetX / cv.clientWidth - .06) / .88)) * a.duration; draw() } }
   const tap = () => { stopped = !stopped; stopped ? a.pause() : a.play().catch(() => {}) }; a.onended = () => { stopped = true }
   cv.onpointerup = () => { if (down && !down[1]) tap(); down = null }
-  return { play(yes, loud) { a.muted = !loud; if (yes === on) return; on = yes; if (on) { if (!stopped) a.play().catch(() => { stopped = true }); look() } else a.pause() }, tap, seek(by) { a.currentTime += by }, mute() { a.muted = !a.muted }, fit(w, h) { const d = Math.min(2, devicePixelRatio); cv.width = w * d; cv.height = h * d; draw() }, end() { on = false; cancelAnimationFrame(raf); a.pause(); a.removeAttribute('src') } }
+  return { time: () => a.currentTime, play(yes, loud) { a.muted = !loud; if (yes === on) return; on = yes; if (on) { if (!stopped) a.play().catch(() => { stopped = true }); look() } else a.pause() }, tap, seek(by) { a.currentTime += by }, mute() { a.muted = !a.muted }, fit(w, h) { const d = Math.min(2, devicePixelRatio); cv.width = w * d; cv.height = h * d; draw() }, end() { on = false; cancelAnimationFrame(raf); a.pause(); a.removeAttribute('src') } }
 }
 
 // Pages and games run for real, walled off. Only something served from another address
@@ -85,10 +95,12 @@ function page(face, shot) {
 
 // ---------- reading
 function sheet(face, shot, draw) {
-  const box = el('div', 'wk-read'); face.append(box); const put = (t) => { box.replaceChildren(); draw(box, t ?? ''); come(box) }
+  const box = el('div', 'wk-read'); face.append(box); const put = (t) => { box.replaceChildren(); draw(box, t ?? ''); come(box); wide() }
+  // Only what is wider than the slab takes a sideways thumb; everywhere else that turns to the next work.
+  const wide = () => requestAnimationFrame(() => { for (const n of [box, ...box.querySelectorAll('pre,.wk-wide')]) n.classList.toggle('over', n.scrollWidth > n.clientWidth + 2) })
   // `text` may be only the beginning; when there is a src, the whole of it follows.
   if (shot.text != null) put(shot.text); if (shot.src) fetch(shot.src).then((r) => (r.ok ? r.text() : Promise.reject())).then((t) => put(t.slice(0, 6e5))).catch(() => { if (shot.text == null) { box.remove(); file(face, shot) } }); else if (shot.text == null) { box.remove(); file(face, shot) }
-  return { scroll(d, far) { box.scrollBy({ top: d * (far ? box.clientHeight * .9 : 90), behavior: 'smooth' }) } }
+  return { fit: wide, scroll(d, far) { box.scrollBy({ top: d * (far ? box.clientHeight * .9 : 90), behavior: 'smooth' }) } }
 }
 const text = (face, shot) => sheet(face, shot, (box, t) => { box.classList.add('wk-prose'); prose(box, t) })
 const table = (face, shot) => sheet(face, shot, (box, t) => box.append(grid(rows(t))))
