@@ -300,11 +300,12 @@ export class Names {
         L = [...this.must, ...L.filter((e) => !this.must.has(e))];
       }
       if (hot) L = [hot, ...L.filter((q) => q !== hot)];
+      const unseen = this.terra.u.uNameOn.value < 0.05; // while the land still rises
       for (const e of L) {
         e.want = 0;
         if (quiet || room < 1) continue;
         // it only moves while nobody can see it
-        const spots = e.a < 0.05 && e.spots?.length > 1 ? e.spots : [null];
+        const spots = (e.a < 0.05 || unseen) && e.spots?.length > 1 ? e.spots : [null];
         // first where nothing stands before a single letter, then where a peak may touch one
         if (![0, 2].some((lax) => ((this.lax = lax), [1, 0.76].some((less) => spots.some((at) => this.fits(e, at, taken, W, H, less)))))) continue;
         room--;
@@ -381,6 +382,7 @@ export class Names {
     const k = e.k * clamp(clamp(px, least, most) / px, 0.3, !e.sea ? 1 : this.many ? 4 : 1.9) * less;
     if ((px * k) / e.k < (e.c ? 7 : 5)) return no();
     R = this.box(e, k);
+    if (R && this.map && !this.lax && (R[0] < 4 || R[2] > W - 4)) return no(); // whole, if there is a place for it
     if (!R || this.hidden(e, k) || (this.map && !(this.many && this.must.has(e)) && this.over(R, e)) || taken.some((q) => R[0] < q[2] + air && R[2] > q[0] - air && R[1] < q[3] + air / 2 && R[3] > q[1] - air / 2)) return no();
     taken.push(R);
     e.want = 1;

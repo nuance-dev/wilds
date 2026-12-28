@@ -64,7 +64,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
   const crown = (a) => a.H * ({ painter: 1.36, scout: 1.66, lead: 1.56, writer: 1.06, keeper: 1.25 }[a.role] || 1.12); // with hat, ears and plume
   // how far away both are seen whole and fill the picture
   const reach = (a) => {
-    const [l, r] = pair(a), x = TAN * W / HH, port = W < HH, tall = port ? a.H * 1.22 / (2 * TAN * .67) : crown(a) / (1.66 * TAN);
+    const [l, r] = pair(a), x = TAN * W / HH, port = W < HH, tall = port ? a.H * 1.22 / (2 * TAN * .67) : crown(a) / (1.57 * TAN);
     return port ? Math.max(4.2 * a.big, tall, (r - l) / 2 / x, a.stone ? ahead(a) + STONE.w * a.stone.size / 2 / (x * .90) : 0) : Math.max(3.6 * a.big, tall, (r - l) / 2 / (x * .68));
   };
   const lens = (a) => {
@@ -172,7 +172,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
       goal.y = Math.min(goal.y, a.beside.y - u);
     }
     // air above the highest part, and ground under the feet for the name
-    if (!port && a.role !== 'chief') goal.y = Math.max(Math.min(goal.y, a.pos.y + .74 * TAN * goal.d), Math.min(a.pos.y + crown(a) - .90 * TAN * goal.d, a.pos.y + .80 * TAN * goal.d));
+    if (!port && a.role !== 'chief') goal.y = Math.max(Math.min(goal.y, a.pos.y + .67 * TAN * goal.d), Math.min(a.pos.y + crown(a) - .90 * TAN * goal.d, a.pos.y + .70 * TAN * goal.d));
     goal.sy = port ? -.02 : 0;
     goal.sx = 0;
   };
@@ -215,7 +215,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     if (!patch) {
       if (view.d > goal.d * 1.9 || Math.hypot(view.x - goal.x, view.z - goal.z) > goal.d) return;
       const b = open.beside, skip = [[open.home.x, open.home.z, open.R(.05) * .75]], c = open.spot.cell; if (b) skip.push([b.x, b.z, .34]); if (b?.side) for (const k of [.35, .6]) skip.push([open.pos.x + Math.sin(open.lens) * (open.R(.05) + k), open.pos.z + Math.cos(open.lens) * (open.R(.05) + k), .24]); for (const a of actors) if (a !== open && a.cellAt === c) skip.push([a.home.x, a.home.z, a.R(.05) * .7]);
-      const L = turf(c, terra, GI, skip, { x: open.home.x + Math.sin(open.lens) * (b && !b.side ? 1.7 : .7), z: open.home.z + Math.cos(open.lens) * (b && !b.side ? 1.7 : .7), r: 2.6 * Math.max(1, open.big ** .7) }); for (const o of L) scene.add(o); patch = { a: open, L, t: time }; dirty = true;
+      const L = turf(c, terra, GI, skip, { x: open.home.x + Math.sin(open.lens) * (b && !b.side ? 1.7 : .7), z: open.home.z + Math.cos(open.lens) * (b && !b.side ? 1.7 : .7), r: (b && !b.side ? 3.1 : 2.6) * Math.max(1, open.big ** .7) }); for (const o of L) scene.add(o); patch = { a: open, L, t: time }; dirty = true;
     }
     const f = still ? 1 : clamp((time - patch.t) / .9); for (const o of patch.L) if (o.material.uniforms.uFat) o.geometry.instanceCount = Math.ceil(o.userData.n * f);
   };
@@ -324,7 +324,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     // where someone stands, on the glass
     beyond() { // the nearest one who waits for you outside the picture: which way, as an angle on the glass
       let b = null, bd = 1e9; for (const a of actors) { if (a.gone || a.act !== 'ask' || a === open) continue; mid.copy(a.home).applyMatrix4(cam.matrixWorldInverse); const z = -mid.z, x = mid.x, y = mid.y, k = Math.max(z, .1) * TAN; if (z > 0 && Math.abs(x) < k * W / HH && Math.abs(y) < k) return null; const d = x * x + y * y + z * z; if (d < bd) { bd = d; b = Math.atan2(-(z > 0 ? y : -Math.abs(y)), x); } } return b; },
-    feet() { if (!open) return null; const a = open; if (a.beside && !a.beside.side) { mid.set(a.beside.x, a.beside.y, a.beside.z).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH + 6]; } mid.set(a.pos.x, a.pos.y, a.pos.z).addScaledVector(new V3(Math.sin(view.yaw), 0, Math.cos(view.yaw)), a.R(.05) + .16).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]; },
+    feet() { if (!open) return null; const a = open; if (a.beside && !a.beside.side) { mid.set(a.beside.x, a.beside.y, a.beside.z).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH + 6]; } mid.set(a.pos.x, a.pos.y, a.pos.z).addScaledVector(new V3(Math.sin(view.yaw), 0, Math.cos(view.yaw)), a.R(.02) + (a.role === 'judge' ? .42 : .26)).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]; },
     // the four corners of the face that shows a project's work, on screen, clockwise from top left
     face({ project, agent }) { const hung = wall?.face({ project, agent }), st = hung || agent != null && actors.find((q) => q.agent.key === agent && !q.gone)?.stone; if (st && st.rise > .5) { const q = stones.corners(st).map((p) => { mid.set(...p).project(cam); return mid.z > 1 ? null : [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]; }); if (q.every((p) => p && p[0] > -W * .2 && p[0] < W * 1.2 && p[1] > -HH * .2 && p[1] < HH * 1.2)) return q; }
       const g = project != null ? G.find((q) => q.key === project) : G[team.agents.find((q) => q.key === agent)?.group]; let r = g, s = null; for (const e of stages.L) for (const q of e.young) if (g && q.g === g.id) s = q; while (r && r.parent >= 0) r = G[r.parent]; s ||= r && stages.L.find((q) => q.I.root === r.id); if (!s) return null; const c = Math.cos(s.a), n = Math.sin(s.a), q = []; for (const [u, v] of [[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]]) { mid.set(s.x + u * s.w * c, s.k === 2 ? s.y : s.y + v * s.h, s.k === 2 ? s.z - v * s.h : s.z - u * s.w * n).project(cam); if (mid.z > 1) return null; q.push([(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]); } return q.every(([x, y]) => x < -W * .2 || x > W * 1.2 || y < -HH * .2 || y > HH * 1.2) ? null : q; },

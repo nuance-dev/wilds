@@ -244,7 +244,7 @@ export function mountTag({ S, w, work, root }) {
     if (way != null) calls.style.setProperty('--way', `${way.toFixed(2)}rad`);
     const half = 104,
       low = innerHeight - 104;
-    if (f) tag.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, f[0])).toFixed(1)}px,${Math.min(low, f[1] + 26).toFixed(1)}px)`;
+    if (f) tag.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, f[0])).toFixed(1)}px,${Math.min(low, f[1] + (innerWidth > innerHeight ? 42 : 26)).toFixed(1)}px)`;
     picks.hidden = !R.length;
     R.forEach(([x0, y0, x1, y1], i) => {
       const b = picks.children[i],
