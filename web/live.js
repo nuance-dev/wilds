@@ -88,7 +88,11 @@ export async function connect({ demo } = {}) {
     async tell(text, files) {
       try { return await post('/api/tell', { text, files: await upload(files) }) } catch { return lost }
     },
-    // Opens a piece of work in the person's own app for it, or a project's folder.
+    // The person's own name for an agent or a project. An empty one brings the old name back.
+    rename: (id, name) => send('/api/rename', { id, name }),
+    // Everything an agent did, oldest first. Read only when asked for.
+    history: (id) => fetch(`/api/history?id=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => []),
+    // Opens a piece of work, a project's folder, or an agent in the app it lives in.
     open: (id) => send('/api/open', { id }),
     setup: (change) => (change ? send('/api/setup', change) : fetch('/api/setup').then((r) => r.json()).catch(() => lost)),
     tidy: () => send('/api/sort', {}),

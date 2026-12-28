@@ -28,14 +28,25 @@ export class Rollouts {
 
   look() {
     for (let day = 0; day < 8; day++) {
-      const date = new Date(Date.now() - (day - 1) * DAY)
-      const dir = join(this.dir, String(date.getFullYear()), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0'))
+      const dir = this.folder(new Date(Date.now() - (day - 1) * DAY))
       for (const name of list(dir)) if (name.endsWith('.jsonl') && !this.files.has(join(dir, name))) this.files.set(join(dir, name), { at: 0, rest: '' })
     }
     for (const [path, file] of this.files) { try { this.read(path, file) } catch { this.files.delete(path) } }
   }
 
-  read(path, file) {
+  // Its name ends with its id, and the id begins with the time it was made.
+  find(id) {
+    const born = parseInt(id.replace(/-/g, '').slice(0, 12), 16)
+    for (const day of [0, -1, 1]) {
+      const dir = this.folder(new Date(born + day * DAY)), name = list(dir).find((one) => one.endsWith(`${id}.jsonl`))
+      if (name) return join(dir, name)
+    }
+    return null
+  }
+
+  folder(date) { return join(this.dir, String(date.getFullYear()), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')) }
+
+  read(path, file, most = 300_000) {
     const { size, mtimeMs } = statSync(path)
     // Nothing written for hours means it was closed in the middle of something.
     if (file.at && file.running && Date.now() - mtimeMs > 3 * 3_600_000) { file.running = false; this.codex.world.put(file.id, { phase: 'done', running: null }) }
@@ -48,7 +59,7 @@ export class Rollouts {
         const lines = part(0, Math.min(size, 300_000)).split('\n')
         this.meet(file, parse(utf8(lines.shift())), lines)
       }
-      const from = Math.max(file.at, size - 300_000)
+      const from = Math.max(file.at, size - most)
       const lines = ((from === file.at ? file.rest : '') + part(from, size)).split('\n')
       if (from !== file.at) lines.shift()
       file.at = size
@@ -67,7 +78,7 @@ export class Rollouts {
     const from = about.parent_thread_id ?? about.source?.subagent?.thread_spawn?.parent_thread_id
     const asked = lines.slice(0, 400).map((line) => (line.includes('"role":"user"') ? wordsOf(parse(utf8(line))?.payload) : '')).find(Boolean)
     this.codex.world.put(file.id, {
-      app: 'codex', cwd: about.cwd, fromDisk: true, can: [], phase: 'done', boss: from ? `codex:${from}` : null, kind: about.agent_role ?? '',
+      app: 'codex', cwd: about.cwd, fromDisk: true, can: [], phase: 'done', boss: from ? `codex:${from}` : null, kind: about.agent_role ?? '', nick: about.agent_nickname,
       started: Date.parse(about.timestamp ?? first.timestamp) || Date.now(), ...(asked && { task: firstLine(justWords(asked), 56), taskFromPrompt: true }),
     })
   }

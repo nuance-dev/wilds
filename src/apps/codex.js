@@ -4,6 +4,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { Duplex } from 'node:stream'
 import { user, version } from '../home.js'
+import { Recorder, Tape } from '../history.js'
 import { withFiles } from '../mail.js'
 import { findProgram, run, start } from '../run.js'
 import { hash, isImage, isSound, personWords, short, unwrap } from '../text.js'
@@ -138,7 +139,7 @@ export class Codex {
       this.disk.leave(recent.map((thread) => `codex:${thread.id}`))
       for (const thread of recent) {
         if (loaded.has(thread.id)) await this.follow(thread.id)
-        else if (this.seen.get(thread.id) !== thread.updatedAt) { this.seen.set(thread.id, thread.updatedAt); await this.history(thread.id) }
+        else if (this.seen.get(thread.id) !== thread.updatedAt) { this.seen.set(thread.id, thread.updatedAt); await this.catchUp(thread.id) }
       }
     } catch {}
   }
@@ -149,7 +150,7 @@ export class Codex {
     const active = thread.status?.type === 'active'
     const known = this.world.get(id)
     this.world.put(id, {
-      app: 'codex', cwd: thread.cwd, fromDisk: false, boss: thread.parentThreadId ? `codex:${thread.parentThreadId}` : null, kind: thread.agentRole ?? '',
+      app: 'codex', cwd: thread.cwd, fromDisk: false, boss: thread.parentThreadId ? `codex:${thread.parentThreadId}` : null, kind: thread.agentRole ?? '', nick: thread.agentNickname,
       started: thread.createdAt * 1000, can, ...(thread.model && { model: thread.model }),
       phase: active ? 'work' : known?.phase ?? 'done', moved: Math.max(known?.moved ?? 0, thread.updatedAt * 1000),
       ...(thread.name || !known?.task ? { task: short(thread.name || thread.preview || 'Settling in', 56) } : {}),
@@ -166,11 +167,11 @@ export class Codex {
     this.joined.add(thread)
     try {
       await this.call('thread/resume', { threadId: thread, excludeTurns: true })
-      await this.history(thread)
+      await this.catchUp(thread)
     } catch { this.joined.delete(thread) }
   }
 
-  async history(thread) {
+  async catchUp(thread) {
     try {
       const { data } = await this.call('thread/turns/list', { threadId: thread, limit: 6, sortDirection: 'desc', itemsView: 'full' })
       for (const turn of [...data].reverse()) {
@@ -183,6 +184,18 @@ export class Codex {
       }
     } catch {}
   }
+
+  // The whole conversation, read from Codex's own files when someone asks.
+  history(id, media) {
+    const tape = new Tape()
+    const reader = new Codex({ world: tape, work: new Recorder(tape, media), connected: () => false })
+    const path = this.disk.find(id.slice(6))
+    if (!path) return []
+    reader.disk.read(path, { at: 0, rest: '' }, 30_000_000)
+    return tape.told()
+  }
+
+  door(id) { return `codex://threads/${id.slice(6)}` }
 
   item(thread, item, t) {
     const id = `codex:${thread}`

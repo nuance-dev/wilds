@@ -8,6 +8,7 @@ import { randomUUID } from 'node:crypto'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
 import { at, readJson, user } from '../home.js'
+import { Recorder, Tape } from '../history.js'
 import { fromPerson, justWords, Mail, withFiles } from '../mail.js'
 import { gone, findProgram, run } from '../run.js'
 import { fileName, firstLine, hash, personWords, short } from '../text.js'
@@ -86,13 +87,13 @@ export class Claude {
   }
 
   // Reads what was added since last time. Long conversations start near their end.
-  read(file) {
+  read(file, limit) {
     let size, touched
     // A new conversation can be known before its file is there. Only a file we have read can go.
     try { ({ size, mtimeMs: touched } = statSync(file.path)) } catch { file.gone = file.at > 0; return }
     if (size < file.at) Object.assign(file, { at: 0, rest: '' })
     if (size === file.at) return
-    const most = Date.now() - touched < DAY ? 1_500_000 : 300_000
+    const most = limit ?? (Date.now() - touched < DAY ? 1_500_000 : 300_000)
     const skipped = size - file.at > most
     const from = skipped ? size - most : file.at
     const bytes = Buffer.alloc(size - from)
@@ -166,6 +167,7 @@ export class Claude {
     const raw = this.person(file, entry)
     if (!raw) return
     if (file.title && (!raw.task || raw.taskFromPrompt)) Object.assign(raw, { task: short(file.title, 56), taskFromPrompt: false })
+    raw.from ??= entry.entrypoint
     const id = file.id
     const t = Date.parse(entry.timestamp) || Date.now()
     if (entry.type === 'system') {
@@ -216,6 +218,23 @@ export class Claude {
     else if (name === 'WebSearch' || name === 'WebFetch') this.work.looked(id, 'Looked it up', t)
     else if (name === 'Agent' || name === 'Task') this.world.log(id, `Called a helper: ${short(input.description, 40)}`, 'say', { t })
     else if (/screenshot|computer|navigate/i.test(name)) this.work.looked(id, 'Looked at the screen', t)
+  }
+
+  // The whole conversation, told in the same words, apart from everything on show.
+  history(id, media) {
+    const known = [...this.files.values()].find((file) => file.id === id)
+    if (!known) return []
+    const tape = new Tape()
+    const reader = new Claude({ world: tape, work: new Recorder(tape, media), connected: () => false })
+    const file = { ...known, at: 0, rest: '', pending: new Map(), began: undefined }
+    reader.read(file, 30_000_000)
+    return tape.told(file.first && file.began, file.first)
+  }
+
+  // Its app has no link to one conversation yet, so this opens the app itself.
+  door(id) {
+    const raw = this.world.get(id)
+    return raw.from === 'claude-desktop' ? 'claude://code/new' : `claude-cli://open?cwd=${encodeURIComponent(raw.cwd)}`
   }
 
   // Which sessions are alive, from the command Claude Code offers for this.

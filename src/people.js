@@ -5,7 +5,10 @@ const names = 'Oska Bruna Tove Milo Ines Juno Piet Sable Wren Otto Luma Ravi Fre
 const last = 'Bell Moss Reed Stone Vale Holt Lund Marsh Frost Hale Birch Thorn'.split(' ')
 
 // Picks a name nobody else has. `taken` maps names to ids and is kept on disk.
-export function nameFor(id, taken) {
+// An app that already named its agent keeps that name.
+export function nameFor(id, taken, given) {
+  given = /^[\p{L}][\p{L}' -]{1,17}$/u.test(given ?? '') ? given : null
+  if (given && (!taken[given] || taken[given] === id)) { taken[given] = id; return given }
   const start = Math.floor(seedOf(`name ${id}`) * names.length)
   for (let round = 0; round <= last.length; round++) {
     for (let i = 0; i < names.length; i++) {
