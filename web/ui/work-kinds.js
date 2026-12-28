@@ -50,15 +50,16 @@ function video(face, shot, { size }) {
   const sign = el('div', 'wk-sign', { innerHTML: svg('M8 5.5v13l11-6.5z') }), line = groove(() => v.duration, () => v.currentTime, (t) => { v.currentTime = t })
   let stopped = false, on = false, raf = 0, lone = true
   const look = () => { if (lone) line.draw(); if (on) raf = v.requestVideoFrameCallback ? v.requestVideoFrameCallback(look) : requestAnimationFrame(look) }
-  const go = () => { v.play().catch((e) => { if (e.name !== 'NotAllowedError' || !on) return; v.muted = true; v.play().catch(() => still(true)) }) }
+  // before the first click a browser refuses sound: then it plays without (v._no), and the first tap brings the sound
+  const go = () => { v.play().catch((e) => { if (e.name !== 'NotAllowedError' || !on) return; v._no = v.muted = true; v.play().catch(() => still(true)) }) }
   const still = (yes) => { stopped = yes; face.classList.toggle('wk-still', yes) }
   v.onloadedmetadata = () => size(v.videoWidth, v.videoHeight); v.onloadeddata = () => { come(v); line.draw() }; v.onseeked = line.draw
   v.onerror = () => { v.remove(); line.box.remove(); sign.remove(); file(face, shot) }
   if (!had) v.src = shot.src; face.append(v, sign, line.box); if (v.readyState > 0) v.onloadedmetadata(); if (v.readyState > 1) v.onloadeddata()
   return {
     still: () => v, time: () => v.currentTime, rest(yes) { if (yes && !stopped) { v._rest = true; still(true); v.pause() } else if (!yes && v._rest) { v._rest = false; still(false); if (on) go() } },
-    play(yes, sound) { lone = sound; const hush = v._off || !sound; if (v.muted !== hush) v.muted = hush; if (yes === on) return; on = yes; if (on && !stopped) { go(); look() } else v.pause() },
-    tap() { still(!stopped); stopped ? v.pause() : go() }, seek(by) { v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + by)); line.draw() }, mute() { v._off = !v._off },
+    play(yes, sound) { lone = sound; if (yes && !on) v._no = false; const hush = v._off || v._no || !sound; if (v.muted !== hush) v.muted = hush; if (yes === on) return; on = yes; if (on && !stopped) { go(); look() } else v.pause() },
+    tap() { if (v._no && !stopped) { v._no = v.muted = false; return } still(!stopped); stopped ? v.pause() : go() }, seek(by) { v.currentTime = Math.max(0, Math.min(v.duration || 0, v.currentTime + by)); line.draw() }, mute() { v._off = v._no ? v._no = false : !v._off },
     end() { on = false; cancelAnimationFrame(raf); v.pause(); v.removeAttribute('src'); v.load() },
   }
 }

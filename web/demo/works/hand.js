@@ -858,6 +858,9 @@ const ICONS = [
   '<path fill-rule="evenodd" d="M24 7a17 17 0 1 1 0 34 17 17 0 0 1 0-34zM9.500 21v6h29v-6z"/>',
 ];
 
+// how the photograph sees it, and how one sees it whole
+const PHOTO = { turn: 0.36, tilt: 0.16, zoom: 0.55, x: 0.5, y: -0.2 },
+  WHOLE = { turn: 0.3, tilt: 0.17, zoom: 0.96 };
 export function open(el) {
   fonts('Bricolage');
   const st = stage(
@@ -865,13 +868,13 @@ export function open(el) {
     CSS,
     `<canvas tabindex="0" aria-label="The hand. Drag to turn it, drag a finger to bend it."></canvas><h1>A new hand</h1><div class="things" role="group" aria-label="What to hold">${THINGS.map((n, i) => `<button data-t="${i}" aria-label="${n}"><svg viewBox="0 0 48 48">${ICONS[i]}</svg></button>`).join('')}</div><div class="foot">
     <div class="ages" role="group" aria-label="Age">${AGES.map(([a], i) => `<button data-a="${i}">${a}</button>`).join('')}</div>
-    <div class="mid"><input type="range" min="0" max="1" step="0.001" value="0" aria-label="Close the hand"></div>
+    <div class="mid"><input type="range" min="0" max="1" step="0.001" value="1" aria-label="Close the hand"></div>
     <div class="inks">${COLOURS.map((c, i) => `<button data-c="${i}" aria-label="${c[0]}" style="--c:${c[1]}"><i></i></button>`).join('')}</div></div>`,
   );
   const { $, $$ } = st,
     cv = $('canvas'),
     pull = $('input'),
-    view = { turn: 0.3, tilt: 0.17, zoom: 0.96, dirty: true };
+    view = { ...PHOTO, dirty: true }; // it begins as the photograph shows it
   let s = null,
     W = 1,
     H = 1,
@@ -883,7 +886,9 @@ export function open(el) {
     touched = false,
     clock = 0,
     tinting = 0,
-    held = null;
+    held = null,
+    back = 0,
+    turned = false;
   try {
     s = make(cv, { map: matchMedia('(pointer:coarse)').matches ? 1024 : 2048 });
   } catch (e) {
@@ -914,6 +919,8 @@ export function open(el) {
     view.dirty = true;
   });
   hand.take('pear');
+  hand.fingers.forEach((f) => (f.p = f.want = f.stop));
+  hand.pose();
   const all = (v) => hand.fingers.forEach((f) => (f.want = v)),
     mark = (q, i) => $$(q).forEach((b, j) => b.classList.toggle('on', i === j));
 
@@ -1022,14 +1029,23 @@ export function open(el) {
   st.loop((dt) => {
     clock += dt;
     spin(dt);
-    // it takes the pear by itself, once
+    // one steps back from it, and whoever has turned it already keeps that side
+    turned ||= view.held;
+    if (back < 1) {
+      const k = back;
+      back = calm() ? 1 : clamp((clock - 0.35) / 2.6);
+      const part = (ease(back) - ease(k)) / (1 - ease(k) || 1);
+      for (const n in PHOTO) if (!turned || (n !== 'turn' && n !== 'tilt')) view[n] += ((WHOLE[n] || 0) - view[n]) * part;
+      view.dirty = true;
+    }
+    // it loosens its grip and takes the pear again, once
     if (!touched) {
-      const v = ease((clock - 0.9) / 2.4);
+      const v = clock < 1.9 ? 1 - 0.85 * ease((clock - 0.5) / 1.4) : 0.15 + 0.85 * ease((clock - 2.2) / 1.8);
       if (v !== +pull.value) {
         pull.value = v;
         all(v);
       }
-      if (v === 1) touched = true;
+      if (clock > 4) touched = true;
     }
     if (next) {
       gone = Math.min(1, gone + dt * 2.1);
