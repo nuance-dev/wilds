@@ -9,6 +9,7 @@ Real agents and demo agents never need different code.
 {
   v: 1,
   mode: 'live' | 'demo',
+  everyone?: boolean,    // true while those who finished long ago are shown too
   apps:     [App],
   projects: [Project],   // flat list; `parent` makes projects inside projects
   agents:   [Agent],     // flat list; `boss` makes the chain of command
@@ -30,8 +31,12 @@ All ids are strings, stable across restarts. Never use an array index as an id.
   preview: Shot | null,      // the big screen
   works: [Shot],             // everything made here, newest first, at most 24
   updated: ms,
+  earlier?: number,          // agents here that finished long ago and are out of sight
 }
 ```
+Helpers leave sight a day after they finish, others after three days. The newest three of a
+project always stay, and so does anyone the person named, praised, scolded or approved.
+`w.everyone(true)` brings all of the last week back. Open the page again after calling it.
 
 ### Agent (a character)
 ```js
@@ -46,6 +51,7 @@ All ids are strings, stable across restarts. Never use an array index as an id.
   state: 'work'|'ask'|'quiet'|'claims'|'proven'|'rest',
   why: 'one sentence',       // what the state rests on
   task: 'a few words',
+  line: 'one sentence',      // the last thing it said, or its task. Never what a program printed
   ask: null | { id, kind: 'choice'|'allow'|'text', q, options: [string], detail?: string },
   log:   [{ t, say, kind }], // newest last, at most 40 here. kind: read|make|run|look|say|you|fail|done
   shots: [Shot],             // newest last, at most 12 here

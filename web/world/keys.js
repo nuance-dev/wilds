@@ -22,9 +22,9 @@ export const KEYS = {
     vec2 k=(l.xy-vec2(${HEAD.x},${HEAD.y}))/vec2(${HEAD.w},${HEAD.h}); if(k.x>0.&&k.x<1.&&k.y>0.&&k.y<1.){ vec3 T=texture(tKeys,k).rgb; ink=T.r*uOut.x; vec2 q=vec2(1.5/${(W * PX).toFixed(1)},1.5/${(ROOM * PX).toFixed(1)});
       vec2 b=vec2(texture(tKeys,k+vec2(q.x,0.)).g-texture(tKeys,k-vec2(q.x,0.)).g,texture(tKeys,k+vec2(0.,q.y)).g-texture(tKeys,k-vec2(0.,q.y)).g); float ca=cos(0.); vec2 slope=g*smoothstep(-.030,-.002,D)*key*(1.-.65*push)*.95+b*1.3*uOut.x;
       vec3 X=normalize(cross(vec3(0.,1.,0.),N)),Y=cross(N,X); N=normalize(N+X*slope.x+Y*slope.y*ca); }
-    vec3 pale=mix(vec3(.30,.268,.215),vec3(.40,.362,.295),n1.r)*(.72+.5*r.z); base=mix(base,pale,key*.85); base*=1.-joint*.93; base*=1.-.35*push*key; base*=1.-ink*.80; }`,
-  light: /* glsl */ `if(key+joint+ink>.0){ float hot=max(heat,.0); vec3 E=mix(vec3(1.0,.62,.22),vec3(2.3,.26,.035),hot); c=mix(c,c*.16,joint); c+=E*joint*(.55+.65*over+.9*push);
-      c+=mix(E*.05,vec3(1.35,.17,.028),hot)*key*(first*(.34+.22*r.z)+.16*over+.5*push)*(1.-ink); c=mix(c,mix(vec3(1.05,.86,.62),vec3(1.7,1.28,.86),max(first,push))*(1.+.25*over),ink); }`,
+    vec3 pale=mix(vec3(.50,.435,.33),vec3(.62,.55,.43),n1.r)*(.70+.55*r.z); pale=mix(pale,vec3(.20,.022,.008)*(.5+r.z),clamp(max(first*heat,push*heat),0.,1.)); base=mix(base,pale,key*.92); base*=1.-joint*.93; base*=1.-.35*push*key; base*=1.-ink*.88; }`,
+  light: /* glsl */ `if(key+joint+ink>.0){ float hot=heat,on=clamp(max(first*hot,push),0.,1.); vec3 E=mix(vec3(1.0,.62,.22),vec3(2.6,.34,.045),hot); c=mix(c,c*.16,joint); c+=E*joint*(.50+.75*over+.9*push);
+      c+=mix(vec3(1.0,.52,.16),vec3(1.30,.105,.012),hot)*key*on*(.30+.75*r.z*r.z)*(1.-ink)+E*.05*over*key; c=mix(c,mix(c*.55,vec3(1.75,1.36,.95),on),ink); }`,
 };
 
 // Words that say nothing without what was asked. Any other answer speaks for itself.

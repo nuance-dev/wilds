@@ -131,36 +131,96 @@ function words(g, w, h, shot) {
       r.slice(0, c).forEach((s, k) => g.fillText(cut(g, s.trim(), w / c - w * 0.03), (k + 0.12) * (w / c), (i + 0.54) * f));
     });
   } else {
-    g.fillStyle = kind === 'page' ? '#f5f1e7' : SLATE;
-    g.fillRect(0, 0, w, h);
+    if (kind === 'page') {
+      g.fillStyle = '#f5f1e7';
+      g.fillRect(0, 0, w, h);
+    } else stone(g, w, h);
     const f = h * clamp(1.9 / Math.sqrt(text.length + 12), 0.066, 0.17);
     g.font = `550 ${f}px ${SANS}`;
     const L = wrap(g, text, w * 0.88, Math.floor((h * 0.9) / (f * 1.25)));
-    g.fillStyle = kind === 'page' ? '#24221d' : INK;
-    L.forEach((s, i) => g.fillText(s, w * 0.06, h / 2 + (i - (L.length - 1) / 2) * f * 1.25));
+    L.forEach((s, i) => chisel(g, s, w * 0.06, h / 2 + (i - (L.length - 1) / 2) * f * 1.25, f));
   }
 }
 // someone with nothing to show yet: what they are on, and the last lines they said, cut into pale stone
-function carved(g, w, h, agent) {
-  const G = g.createLinearGradient(0, 0, 0, h);
-  G.addColorStop(0, '#e3d8c1');
-  G.addColorStop(1, '#cfc1a5');
+// A stone without a picture says one thing, cut into its face: the last thing that was said here, or what it is about.
+function stone(g, w, h) {
+  const G = g.createLinearGradient(0, 0, w * 0.25, h);
+  G.addColorStop(0, '#cfc2a8');
+  G.addColorStop(1, '#a5977b');
   g.fillStyle = G;
   g.fillRect(0, 0, w, h);
-  g.textBaseline = 'middle';
-  const f = h * 0.15;
-  g.font = `640 ${f}px ${SANS}`;
-  const top = wrap(g, agent.task || agent.name, w * 0.88, 2);
-  g.fillStyle = '#2a231b';
-  top.forEach((s, i) => g.fillText(s, w * 0.06, h * 0.17 + i * f * 1.1));
-  g.font = `500 ${h * 0.082}px ${SANS}`;
-  const log = agent.log.slice(top.length > 1 ? -3 : -4);
-  log.forEach((l, i) => {
-    g.fillStyle = i === log.length - 1 ? '#4d412f' : '#80725a';
-    g.fillText(cut(g, l.say, w * 0.88), w * 0.06, h * 0.9 - (log.length - 1 - i) * h * 0.118);
-  });
 }
-// false when the picture is still on its way: ask again later
+// letters cut with a chisel: the upper edge in shadow, the lower one catching the light
+function chisel(g, s, x, y, f, ink = '#2b2219') {
+  g.fillStyle = 'rgba(255,246,222,.55)';
+  g.fillText(s, x, y + f * 0.035);
+  g.fillStyle = ink;
+  g.fillText(s, x, y);
+}
+const plain = (s) => (s || '').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim();
+export function saying(agent) {
+  const line = plain(agent.line || agent.log?.at(-1)?.say),
+    task = plain(agent.task);
+  if (!line || line === task) return [task || line];
+  return task ? [task, line] : [line];
+}
+function carved(g, w, h, agent) {
+  stone(g, w, h);
+  g.textBaseline = 'middle';
+  const [big, small] = saying(agent);
+  if (!big) {
+    // nothing said yet: a sun, cut in
+    const R = h * 0.2;
+    for (const [d, c] of [[h * 0.008, 'rgba(255,246,222,.5)'], [0, '#6d5f49']]) {
+      g.strokeStyle = c;
+      g.lineWidth = h * 0.022;
+      g.lineCap = 'round';
+      g.beginPath();
+      g.arc(w / 2, h / 2 + d, R * 0.55, 0, 7);
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2,
+          x = Math.cos(a),
+          y = Math.sin(a);
+        g.moveTo(w / 2 + x * R * 0.85, h / 2 + d + y * R * 0.85);
+        g.lineTo(w / 2 + x * R * (i % 2 ? 1.15 : 1.4), h / 2 + d + y * R * (i % 2 ? 1.15 : 1.4));
+      }
+      g.stroke();
+    }
+    return;
+  }
+  const most = small ? 2 : 4;
+  let f = h * 0.18,
+    L;
+  for (; ; f *= 0.92) {
+    g.font = `640 ${f}px ${SANS}`;
+    L = wrap(g, big, w * 0.88, most + 1);
+    if (L.length <= most || f < h * 0.115) break;
+  }
+  if (L.length > most) {
+    L = L.slice(0, most);
+    L[most - 1] = cut(g, L[most - 1] + '…', w * 0.88);
+  }
+  const f2 = h * 0.088;
+  let S = [];
+  if (small) {
+    g.font = `540 ${f2}px ${SANS}`;
+    S = wrap(g, small, w * 0.88, 3);
+    if (S.length > 2) S = [S[0], cut(g, S[1] + '…', w * 0.88)];
+  }
+  const tall = L.length * f * 1.12 + (S.length ? h * 0.05 + S.length * f2 * 1.28 : 0);
+  let y = (h - tall) / 2 + f * 0.56;
+  g.font = `640 ${f}px ${SANS}`;
+  for (const s of L) {
+    chisel(g, s, w * 0.06, y, f);
+    y += f * 1.12;
+  }
+  y += h * 0.05 - f * 0.56 + f2 * 0.64;
+  g.font = `540 ${f2}px ${SANS}`;
+  for (const s of S) {
+    chisel(g, s, w * 0.06, y, f2, '#5c4e3a');
+    y += f2 * 1.28;
+  }
+}
 export function paintShot(g, w, h, shot, agent, t) {
   g.save();
   try {
@@ -170,7 +230,7 @@ export function paintShot(g, w, h, shot, agent, t) {
     } else if (shot.demo && demo) demo(g, w, h, shot, t);
     else if (shot.src && shot.kind !== 'text') {
       const m = media(shot);
-      if (m.bad) words(g, w, h, { kind: 'text', text: shot.alt || 'Picture not found' });
+      if (m.bad) carved(g, w, h, agent);
       else if (!m.ok) return false;
       else cover(g, m.el, w, h);
     } else words(g, w, h, shot);
@@ -184,10 +244,10 @@ export function paintShot(g, w, h, shot, agent, t) {
 }
 // the newest line of the log, along the foot of the stone. white where the light gets in: the stone does the rest
 export function paintLine(g, y, w, h, agent) {
-  // a stone held out already says that it is finished, and one that asks has its answers there
-  const l = agent.state === 'claims' || agent.state === 'ask' ? null : agent.log[agent.log.length - 1];
+  // a stone without a picture has said it already; one held out already says that it is finished, and one that asks has its answers there
+  const l = agent.state === 'claims' || agent.state === 'ask' || !agent.shots?.length ? null : agent.line ? { say: agent.line } : agent.log[agent.log.length - 1];
   g.save();
-  g.fillStyle = '#000';
+  g.fillStyle = l ? '#000' : '#0f0'; // green: no line, only stone
   g.fillRect(0, y, w, h);
   if (l) {
     g.fillStyle = '#fff';

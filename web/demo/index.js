@@ -229,6 +229,19 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
     say(a, o) {
       say(a, o.text || 'Look at this', 'you');
       turn(a, 'work');
+      // a piece can carry its next version, `then: { src, say }`: tell its maker something and that version arrives
+      const p = byP.get(a.project),
+        piece = [...(p?.works || []), p?.preview, ...a.shots].find((s) => s?.then && (!s.by || s.by === a.id));
+      if (piece) {
+        later(3, a, () => {
+          const { say: said, ...more } = piece.then;
+          Object.assign(piece, { then: undefined }, more, { t: Date.now() });
+          say(a, said || 'Changed it', 'done');
+          turn(a, 'claims');
+          P.add(a.project);
+        });
+        return 'Heard';
+      }
       later(2, a, () => say(a, o.files?.length ? 'Looking at it now' : any(['On it', 'Yes. Doing that first', 'Understood'])));
       later(8 + r() * 4, a, () => (next(a), show(a)));
       return 'Heard';

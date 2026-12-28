@@ -35,7 +35,7 @@ export function mountReply({ w, host, now, lift = () => {}, talk = () => {}, sen
   // Touch the picture to point at something; touch the spot again to take it back.
   function point(x, y) { if (!on || !at.live?.still) return false; const r = at.face.getBoundingClientRect(), u = (x - r.left) / r.width, v = (y - r.top) / r.height; if (u < 0 || v < 0 || u > 1 || v > 1) return false
     const i = draft.spots.findIndex(([a, b]) => Math.hypot((a - u) * r.width, (b - v) * r.height) < 22); i >= 0 ? draft.spots.splice(i, 1) : draft.spots.length < 9 && draft.spots.push([u, v]); draw(); field.focus({ preventScroll: true }); return true }
-  function take(files) { const list = [...files].filter((f) => f.size); if (!list.length) return; open(); draft.files.push(...list.slice(0, 8 - draft.files.length)); draw() }
+  function take(files) { const list = [...files].filter((f) => f.size); if (!list.length) return; open(); if (!on) return; draft.files.push(...list.slice(0, 8 - draft.files.length)); draw() }
 
   // The picture as you saw it, with your spots on it.
   async function seen() {

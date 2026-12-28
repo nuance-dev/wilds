@@ -1,12 +1,13 @@
 // The local server. It listens on this computer only, and answers only the page it opened
 // and the helpers that hold the key in ~/.wilds/run.json.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { createReadStream, readFileSync, realpathSync, statSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
+import { open } from 'node:fs/promises'
 import { extname, join, sep } from 'node:path'
 import { at, remove, root, version, writeJson } from './home.js'
 
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.mp4': 'video/mp4', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' }
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.avif': 'image/avif', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.mp4': 'video/mp4', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' }
 const secret = () => randomBytes(24).toString('base64url')
 const same = (a, b) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
 // Pages made by agents run alone: no access to Wilds, its key or its cookie.
@@ -39,7 +40,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
         // Pages made by agents run alone and carry no cookie. Their address is the key, and
         // it opens only their own folder.
         const [, code, rest] = url.pathname.match(/^\/page\/([\w-]+)\/(.*)$/) ?? []
-        if (code) return part(request, response, code, hub.media.part(code, decodeURIComponent(rest)))
+        if (code) return await part(request, response, code, hub.media.part(code, decodeURIComponent(rest)))
       }
       const origin = request.headers.origin
       if (origin && origin !== `http://${host}`) return reply(403, { error: 'wrong page' })
@@ -65,7 +66,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
         if (path === '/api/folders') return reply(200, Object.fromEntries(hub.world.roots))
         if (path === '/api/history' && person) return reply(200, hub.history(new URL(request.url, 'http://localhost').searchParams.get('id')))
         if (path === '/api/version') return reply(200, { version })
-        if (path.startsWith('/media/') && person) return media(request, response, hub.media.find(path.slice(7)))
+        if (path.startsWith('/media/') && person) return await media(request, response, hub.media.find(path.slice(7)))
         if (person) return file(response, path)
         return reply(404, { error: 'nothing here' })
       }
@@ -88,6 +89,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
         return reply(200, await hub.hire(person ? body : { ...body, model: undefined }))
       }
       if (path === '/api/open' && person) return reply(200, await hub.open(String(body.id ?? '')))
+      if (path === '/api/everyone' && person) return reply(200, hub.world.everyone(body.on))
       if (path === '/api/rename' && person) return reply(200, hub.world.rename(String(body.id ?? ''), body.name))
       if (path === '/api/tell' && person) return reply(200, await hub.tell(String(body.text ?? ''), body.files))
       if (path === '/api/setup' && person) return reply(200, await tools.change(body))
@@ -148,9 +150,16 @@ export async function serve(hub, { port = 4747, tools } = {}) {
     response.end(text)
   }
 
-  function media(request, response, found, more = { 'cross-origin-resource-policy': 'same-origin' }) {
-    let size
-    try { size = statSync(found.path).size } catch { return page(response, 404, 'It is gone.') }
+  // An agent may be writing the file right now. It is opened once, and small ones are read whole
+  // before their length is told, so the length is always true.
+  async function media(request, response, found, more = { 'cross-origin-resource-policy': 'same-origin' }) {
+    let handle, size, whole
+    try {
+      handle = await open(found.path)
+      size = (await handle.stat()).size
+      if (size <= 16_000_000) { whole = await handle.readFile(); size = whole.length }
+    } catch { await handle?.close().catch(() => {}); return page(response, 404, 'It is gone.') }
+    if (whole) await handle.close()
     const head = {
       ...alone, ...more, 'content-type': found.type, 'accept-ranges': 'bytes',
     }
@@ -159,13 +168,15 @@ export async function serve(hub, { port = 4747, tools } = {}) {
     if (range && (range[1] || range[2])) {
       from = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]))
       to = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1
-      if (from > to) { response.writeHead(416, { 'content-range': `bytes */${size}` }); return response.end() }
+      if (from > to) { if (!whole) await handle.close(); response.writeHead(416, { 'content-range': `bytes */${size}` }); return response.end() }
       code = 206
       head['content-range'] = `bytes ${from}-${to}/${size}`
     }
     response.writeHead(code, { ...head, 'content-length': to - from + 1 })
-    if (!size) return response.end()
-    createReadStream(found.path, { start: from, end: to }).on('error', () => response.destroy()).pipe(response)
+    if (whole) return response.end(whole.subarray(from, to + 1))
+    const stream = handle.createReadStream({ start: from, end: to }).on('error', () => response.destroy())
+    response.on('close', () => stream.destroy())
+    stream.pipe(response)
   }
 
   const web = realpathSync(join(root, 'web'))

@@ -25,15 +25,19 @@ const keep = (S) => {
 const FINE = 160;
 /** Where there will be land, for the light in the water: n by n bytes over box [x, z, width, depth]. */
 export function lands({ map, terra }) {
-  const { box: B } = map,
-    w = B.x1 - B.x0,
-    d = B.z1 - B.z0,
+  // wider than the map, so that the glow has died out before the edge
+  const { box: M } = map,
+    more = Math.max(M.x1 - M.x0, M.z1 - M.z0) * 0.16,
+    B = { x0: M.x0 - more, z0: M.z0 - more },
+    w = M.x1 - M.x0 + more * 2,
+    d = M.z1 - M.z0 + more * 2,
     n = FINE;
   let a = new Float32Array(n * n);
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) a[j * n + i] = smooth(-2.6, 0.6, terra.height(B.x0 + ((i + 0.5) / n) * w, B.z0 + ((j + 0.5) / n) * d));
   // soft shores
-  for (const step of [1, n, 1, n, 1, n]) {
+  for (let i = 0; i < 16; i++) {
+    const step = i % 2 ? n : 1;
     const b = new Float32Array(n * n);
     for (let k = 0; k < a.length; k++) {
       let s = 0;
