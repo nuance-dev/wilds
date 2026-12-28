@@ -7,16 +7,7 @@ export const game = {
   work: 'game',
   tint: '#e07a3f',
   words: {
-    dune: [
-      'the first dune',
-      'the third dune',
-      'the dry well',
-      'the long slope',
-      'the old arch',
-      'the last climb',
-      'the salt flat',
-      'the ruins',
-    ],
+    dune: ['the first dune', 'the third dune', 'the dry well', 'the long slope', 'the old arch', 'the last climb', 'the salt flat', 'the ruins'],
     day: ['dusk', 'dawn', 'night', 'noon', 'storm'],
     phone: ['a 4-year-old phone', 'the cheapest phone we have', 'a cracked tablet', 'a phone with 9% battery', 'a very big phone'],
     sound: ['sand', 'the scarf', 'landing', 'distant bells', 'the big gust', 'sliding'],
@@ -390,7 +381,7 @@ export const film = {
     grade: [
       'painter',
       'Grading scene {no:3-94}',
-      ['Less green', 'Warmed the lamp', 'Black is black again', 'Skin looked ill, fixed'],
+      ['Less green', 'Warmed the lamp', 'Black is black again', 'Skin looked green, fixed'],
       [
         ['still', 'From the camera', { scene: '{scene}', light: 'noon', say: '' }],
         ['grade', 'Scene {no}', { scene: '{scene}', light: '{light}', look: 'Look {l:2-12}' }],
@@ -757,15 +748,15 @@ export const flood = {
     ],
     old: [
       'scout',
-      'Comparing {street} with the flood of 1998',
+      'Comparing {street} with the great flood',
       ['Found the photos', 'Marks on the church wall', 'Water was higher then', 'By 22 cm'],
       [
         [
           'scan',
-          'Letter from 1998',
+          'A letter from then',
           {
             from: 'Valley Water Board',
-            date: '4 November 1998',
+            date: '4 November',
             body: [
               'To all houses on {street},',
               'The water reached the third step',
@@ -778,12 +769,12 @@ export const flood = {
         ],
         [
           'lines',
-          '1998 and now',
+          'Then and now',
           {
-            say: 'We are 22 cm below 1998, so far',
+            say: 'We are 22 cm below that one, so far',
             lines: [
               { name: 'now', from: 1.2, to: 2.9, bend: 1.4 },
-              { name: '1998', from: 1.3, to: 3.1, bend: 1.3 },
+              { name: 'then', from: 1.3, to: 3.1, bend: 1.3 },
             ],
             unit: ' m',
             x: ['1 Nov', '3 Nov', '5 Nov'],
