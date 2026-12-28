@@ -141,6 +141,15 @@ export class Names {
     for (const [a, b, rw, rd] of this.busy) if (Math.abs(a - x) < rw + w / 2 + 0.3 && b + rd > z - 0.3 && b - rd < z + d + 0.3) bad += 6;
     return bad;
   }
+  // a name has to lie nearer to its own shore than to any other
+  astray(e, x, z) {
+    const gap = (L) => Math.hypot(L.x - x, L.z - z) - L.R,
+      own = e.c ? [e.c.land] : e.I.lands,
+      near = Math.min(...own.map(gap));
+    let bad = 0;
+    for (const I of e.c ? [e.I] : this.terra.map.isles) if (e.c || (I !== e.I && Math.abs(I.x - x) < 60)) for (const L of I.lands) if (!own.includes(L) && !(e.c && L.main)) bad = Math.max(bad, near + 0.8 - gap(L));
+    return bad * 2.2;
+  }
   place(e) {
     const { I, c } = e,
       { w, d } = e;
@@ -158,7 +167,7 @@ export class Names {
           if (this.terra.height(A.x + dx, z) > -0.35) shore = null;
           else shore ??= z;
           if (shore === null || z < shore + 0.5) continue;
-          const cost = this.wet(A.x + dx, z, w, d) + Math.abs(dx) * 0.09 + (z - shore) * 0.16;
+          const cost = this.wet(A.x + dx, z, w, d) + Math.abs(dx) * 0.09 + (z - shore) * 0.16 + this.astray(e, A.x + dx, z);
           if (!best || cost < best[0]) best = [cost, A.x + dx, z];
           if (z > shore + 3.5) break;
         }
