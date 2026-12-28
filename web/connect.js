@@ -15,7 +15,7 @@ function draw() {
   const fresh = here.filter((app) => app.state === 'off')
   const total = here.reduce((sum, app) => sum + app.agents, 0)
   $('lead').textContent = !here.length ? 'No agent app on this computer yet. Wilds works with Claude Code, Codex and OpenCode.'
-    : setup.met ? 'Your apps' : total ? `${count(total)} found on this computer.` : `${names(here.map((app) => app.name))} found.`
+    : setup.met ? 'Your apps' : setup.reading && !total ? 'Looking for your agents.' : total ? `${count(total)} found on this computer.` : `${names(here.map((app) => app.name))} found.`
   $('apps').hidden = $('tidy').hidden = $('what').hidden = !here.length
   $('apps').replaceChildren(...here.map((app) => {
     const row = make('li')
@@ -75,6 +75,14 @@ try {
   const reply = await fetch('/api/setup')
   if (!reply.ok) throw new Error()
   setup = await reply.json()
+  // People appear in the count while Wilds is still reading.
+  const more = async () => {
+    if (!setup.reading) return
+    await new Promise((done) => setTimeout(done, 250))
+    try { const { ok, ...next } = await fetch('/api/setup').then((one) => one.json()); setup = { ...setup, ...next }; if (!$('go').disabled) draw() } catch {}
+    more()
+  }
+  more()
   if (setup.met) tidy.checked = setup.tidy
   tidy.onchange = () => { if (setup.met) change({ tidy: tidy.checked }) }
   draw()

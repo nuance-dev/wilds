@@ -13,7 +13,7 @@ const parse = (line) => { try { return JSON.parse(line) } catch { return null } 
 export class Rollouts {
   constructor(codex, dir) { Object.assign(this, { codex, dir, files: new Map() }) }
 
-  start() { this.look(); this.timer = setInterval(() => this.look(), 5000) }
+  start() { this.timer = setInterval(() => this.look(), 5000); return (this.ready = this.look()) }
   stop() { clearInterval(this.timer) }
 
   // Codex answers for these itself now, so what was only read about them goes.
@@ -28,7 +28,9 @@ export class Rollouts {
 
   // Goes by the last change, not the start: a conversation can go on for weeks. The newest
   // folders are looked at each time, all of them once a minute.
-  look() {
+  look() { return (this.looking ??= this.lookAgain().finally(() => { this.looking = null })) }
+
+  async lookAgain() {
     const now = Date.now(), whole = now - (this.whole ?? 0) > 60_000
     if (whole) this.whole = now
     const days = whole
@@ -40,9 +42,10 @@ export class Rollouts {
       if (!name.endsWith('.jsonl') || this.files.has(path)) continue
       try { const { mtimeMs } = statSync(path); if (now - mtimeMs < 8 * DAY) fresh.push([path, mtimeMs]) } catch {}
     }
-    for (const [path] of fresh.sort((a, b) => a[1] - b[1]).slice(-600)) this.files.set(path, { at: 0, rest: '' })
     this.titles()
-    for (const [path, file] of this.files) { try { this.read(path, file) } catch { this.files.delete(path) } }
+    const read = (path, file) => { try { this.read(path, file) } catch { this.files.delete(path) } }
+    for (const [path, file] of this.files) read(path, file)
+    await this.codex.world.read(fresh.sort((a, b) => a[1] - b[1]).slice(-600), ([path]) => { const file = { at: 0, rest: '' }; this.files.set(path, file); read(path, file) })
     if (!fresh.length) return
     const helpers = new Map()
     for (const { boss } of this.files.values()) if (boss) helpers.set(boss, (helpers.get(boss) ?? 0) + 1)

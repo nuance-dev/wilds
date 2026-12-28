@@ -34,7 +34,13 @@ export class Codex {
   }
 
   found() { return !!findProgram('codex') || existsSync(join(home(), 'sessions')) }
-  start() { this.on = true; this.disk.start(); this.join(); this.timer = setInterval(() => (this.link && !this.alone ? this.census() : this.join()), 10_000) }
+  start() {
+    this.on = true
+    this.timer = setInterval(() => (this.link && !this.alone ? this.census() : this.join()), 10_000)
+    const read = this.disk.start()
+    this.join()
+    return read
+  }
   stop() { this.on = false; this.disk.stop(); clearInterval(this.timer); this.link?.close() }
   refresh() { if (this.connected()) this.join(); for (const id of this.world.raw.keys()) if (id.startsWith('codex:')) this.world.put(id, { can: this.connected() ? can : [] }) }
 
@@ -52,7 +58,7 @@ export class Codex {
     return stream
   }
 
-  join() { return (this.joining ??= this.enter().finally(() => { this.joining = null })) }
+  join() { return (this.joining ??= Promise.resolve(this.disk.ready).then(() => this.enter()).finally(() => { this.joining = null })) }
 
   async enter() {
     if (!this.connected() || !findProgram('codex') || (this.link && !this.alone)) return

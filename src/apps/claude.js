@@ -37,15 +37,17 @@ export class Claude {
   found() { return !!findProgram('claude') || list(join(config(), 'projects')).length > 0 }
 
   start() {
-    this.scan()
     this.census()
     this.timers = [setInterval(() => this.follow(), 1500), setInterval(() => this.scan(), 8000), setInterval(() => this.census(), 6000)]
+    return this.scan()
   }
   stop() { this.timers?.forEach(clearInterval) }
 
   // ---- watching
 
-  scan() {
+  scan() { return (this.scanning ??= this.look().finally(() => { this.scanning = null })) }
+
+  async look() {
     const now = Date.now()
     const files = []
     for (const folder of list(join(config(), 'projects'))) {
@@ -65,7 +67,7 @@ export class Claude {
       if (this.files.has(path)) continue
       try { const { mtimeMs, size } = statSync(path); if (now - mtimeMs < age && size) recent.push([path, mtimeMs]) } catch {}
     }
-    recent.sort((a, b) => a[1] - b[1]).slice(-600).forEach(([path]) => this.open(path))
+    await this.world.read(recent.sort((a, b) => a[1] - b[1]).slice(-600), ([path]) => this.open(path))
   }
 
   open(path) {

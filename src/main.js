@@ -10,9 +10,9 @@ import { Sorter } from './sort.js'
 export async function main({ port } = {}) {
   folder(at())
   writeCommand()
-  await freshen().catch(() => {})
   const hub = new Hub()
-  hub.start()
+  hub.world.reading = { done: 0, total: 0 }
+  hub.describe()
   const settings = { tidy: false, met: false, ...readJson(at('settings.json'), {}) }
   const keep = () => writeJson(at('settings.json'), settings)
   const sorter = new Sorter(hub, () => settings.tidy)
@@ -30,7 +30,7 @@ export async function main({ port } = {}) {
       hub.world.all()
       const on = connections()
       const count = (id) => [...hub.world.agents.values()].filter((agent) => agent.app === id).length
-      return { version, met: settings.met, tidy: settings.tidy, undo: `${command()} disconnect`, apps: hub.describe().filter((app) => connectable.includes(app.id)).map((app) => ({ ...app, agents: count(app.id), says: explain(app.id), since: on[app.id]?.at })) }
+      return { version, reading: hub.world.reading, met: settings.met, tidy: settings.tidy, undo: `${command()} disconnect`, apps: hub.describe().filter((app) => connectable.includes(app.id)).map((app) => ({ ...app, agents: count(app.id), says: explain(app.id), since: on[app.id]?.at })) }
     },
     // The page asks for one thing at a time: { connect }, { disconnect }, { tidy } or { met }.
     change: async (want) => {
@@ -48,7 +48,13 @@ export async function main({ port } = {}) {
     quit,
   }
   server = await serve(hub, { port, tools })
-  askShell().then(() => hub.reconnect())
+  // The door opens first. Everything that takes time comes after.
+  setImmediate(async () => {
+    hub.start()
+    await freshen().catch(() => {})
+    await askShell()
+    hub.reconnect()
+  })
   process.on('SIGINT', quit)
   process.on('SIGTERM', quit)
   // One surprise from an app must not close the whole world.

@@ -21,12 +21,22 @@ async function upload(files = []) {
   return ids
 }
 
-export async function connect({ demo } = {}) {
+// While the history is read, `reading` hears { done, total, agents, projects } and the World
+// comes once it is complete.
+const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+
+export async function connect({ demo, reading } = {}) {
   let first
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !new URLSearchParams(location.search).has('demo')) {
     try {
-      const reply = await fetch('/api/world', { signal: AbortSignal.timeout(900) })
-      if (reply.ok) first = await reply.json()
+      for (;;) {
+        const reply = await fetch('/api/world', { signal: AbortSignal.timeout(60_000) })
+        if (!reply.ok) break
+        first = await reply.json()
+        if (!first.reading) break
+        reading?.({ ...first.reading, agents: first.agents.length - 1, projects: first.projects.length })
+        await pause(120)
+      }
     } catch {}
   }
   if (first?.mode !== 'live') return demo
