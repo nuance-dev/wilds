@@ -49,7 +49,7 @@ export class Gulls {
     // the same island always has the same birds, and a great map has no more of them than a small one
     for (const I of map.isles.slice(0, 14)) {
       const r = rng(I.salt + 77), n = 1 + Math.floor(r() * 3), way = r() < 0.5 ? -1 : 1, M = I.lands[0], x = M.X + (r() - 0.5) * 8, z = M.Z + 4, y = 3.2 + r() * 3, R = M.R * (1.15 + 0.35 * r());
-      for (let i = 0; i < n; i++) { at.push(x, y + i * 0.5, z, R + i * 1.3); fly.push(0.62 + 0.14 * r(), r() * 0.5 + i * 0.09, way, 0); }
+      for (let i = 0; i < n; i++) { at.push(x, y + i * 0.5, z, R + i * 1.3); fly.push(0.31 + 0.07 * r(), r() * 0.5 + i * 0.09, way, 0); }
     }
     const g = new THREE.InstancedBufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(bird(), 3));
