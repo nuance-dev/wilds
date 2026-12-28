@@ -37,7 +37,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
 
   const open = spring(0, 11), wall = spring(0, 11), at = spring(0, 13), pullX = spring(0, 16), pullY = spring(0, 16), zoom = spring(1, 16), scroll = spring(0, 18), film = spring(0, 11)
   const springs = [open, wall, at, pullX, pullY, zoom, scroll, film]
-  let ref = null, slabs = [], now = 0, W = 0, H = 0, tall = 0, viaWall = false, raf = 0, last = 0, beat = 0, seen = 0, before = null, from = null, faceQuad = null, loose = null
+  let ref = null, slabs = [], now = 0, W = 0, H = 0, tall = 0, viaWall = false, raf = 0, last = 0, beat = 0, seen = 0, before = null, from = null, faceQuad = null, loose = null, born = 0
 
   // ---------- what there is to see
   const people = (id) => { const inside = new Set([id]); for (let grew = true; grew;) { grew = false; for (const p of w.world.projects) if (p.parent && inside.has(p.parent) && !inside.has(p.id)) { inside.add(p.id); grew = true } } return w.world.agents.filter((a) => inside.has(a.project)) }
@@ -137,7 +137,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
   const canOpen = () => !!w.open && w.world.mode === 'live' && slabs[now] && !['log'].includes(slabs[now].shot.kind)
 
   function tick(t) {
-    const dt = Math.min(.06, (t - last) / 1000 || .016); last = t; for (const s of springs) s.step(dt)
+    const dt = Math.min(.06, (t - last) / 1000 || .016); last = t; const wait = open.to === 1 && open.v === 0 && t - born < 180 && !slabs[now]?.face.querySelector('.in,.wk-file'); for (const s of springs) if (s !== open || !wait) s.step(dt) // never leave the stone empty-handed
     if (glide) { scroll.v = scroll.to = scroll.v + glide * dt; glide *= Math.exp(-dt * 3.2); if (scroll.v < 0 || scroll.v > tall) { scroll.to = clamp(scroll.v, 0, tall); glide = 0 } if (Math.abs(glide) < 8) glide = 0 }
     place(); wake(); const page = slabs[now]?.shot.kind === 'page' && wall.v < .5, busy = open.to === 1 && open.v > .97; S.hold = busy && (page || film.v > .98 || ++beat % 3 !== 0)
     if (loose === null && performance.now() - seen > 2600 && open.to) box.classList.add('wk-idle')
@@ -151,7 +151,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
   function show(what, id, point) {
     if (ref) { for (const s of slabs) { drop(s); s.box.remove() } slabs = [] } else before = document.activeElement
     ref = { ...what }; from = point ?? null; viaWall = false; for (const [s, v] of [[wall, 0], [pullX, 0], [pullY, 0], [zoom, 1], [scroll, 0], [film, 0], [at, 0]]) s.set(v); now = 0
-    box.hidden = false; box.classList.remove('wk-idle', 'wk-film'); seen = performance.now(); gather(id); at.set(now); open.set(0); open.to = 1; place(); wake(); world()?.classList.add('wk-behind'); box.focus({ preventScroll: true }); run()
+    box.hidden = false; box.classList.remove('wk-idle', 'wk-film'); seen = performance.now(); gather(id); at.set(now); open.set(0); open.to = 1; born = performance.now(); place(); wake(); world()?.classList.add('wk-behind'); box.focus({ preventScroll: true }); run()
     try { if (!history.state?.wk) history.pushState({ wk: 1 }, '') } catch {}
   }
   function hide(quietly) { if (!ref || open.to === 0) return; open.to = 0; open.speed = 13; cinema(false); pullX.to = 0; world()?.classList.remove('wk-behind'); S.hold = false; box.classList.add('wk-gone'); if (quietly !== true) try { if (history.state?.wk) history.back() } catch {} setTimeout(() => { box.classList.remove('wk-gone'); open.speed = 11 }, 600); run() }
