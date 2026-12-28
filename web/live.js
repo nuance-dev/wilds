@@ -100,6 +100,8 @@ export async function connect({ demo, reading } = {}) {
     },
     // The person's own name for an agent or a project. An empty one brings the old name back.
     rename: (id, name) => send('/api/rename', { id, name }),
+    // Brings back those who finished long ago (project.earlier counts them), or hides them again.
+    everyone: (on = true) => send('/api/everyone', { on }),
     // Everything an agent did, oldest first. Read only when asked for.
     history: (id) => fetch(`/api/history?id=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => []),
     // Opens a piece of work, a project's folder, or an agent's conversation (its folder if its app has no link for that).

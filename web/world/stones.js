@@ -6,52 +6,62 @@ import { LIGHT, NOISE } from './gl.js';
 import { raw } from './terra.js';
 import { ib, SHQ } from './crowd.js';
 import { paintShot, paintLine, moves } from './shots.js';
+import { Keys, KEYS_U, KEYS } from './keys.js';
 
 const FACE = { w: 1.57, h: 0.98, y: 0.93 },
   FOOT = { h: 0.17, y: 0.325 };
 export const STONE = { w: 1.77, h: 1.53, mid: FACE.y };
+// how wide the stone of someone who is done stands in the picture from afar, in pixels
+const LIFTED = 24;
 const FAR = { w: 64, h: 40, cols: 32, rows: 51 };
 
 const VS = /* glsl */ `precision highp float; precision highp int;
 in vec4 position,normal,color; in vec4 iT,iS,iP,iC,iX; uniform float uS; uniform mat4 viewMatrix,projectionMatrix;
-out vec3 vW,vN,vL; out vec4 vK; flat out vec4 vP,vC,vX; flat out float vSeed;
+out vec3 vW,vN,vL; out vec4 vK; flat out vec4 vP,vC,vX; flat out float vSeed,vHot,vAir,vSun;
 void main(){
   vec3 l=position.xyz/32767.*uS,n=normal.xyz; vL=l;
   // no two alike: the outline leans and swells, the face stays true
   float s=iS.y*40.;
   l.x+=(sin(l.y*2.6+s)*.022+sin(l.y*6.+s*3.)*.012)*smoothstep(.80,.87,abs(l.x)); l.y+=(sin(l.x*2.2+s*2.)*.050+sin(l.x*5.1+s)*.022+.02)*smoothstep(1.42,1.5,l.y);
+  // whoever says it is done has raised the stone: it stands on a tall foot, planted in the ground
+  if(iX.z<0.){ float u=-iX.z; l.y=l.y>.40?l.y+u:l.y*(1.+u/.40); l.xz*=1.-.16*smoothstep(u+.40,.0,l.y); vL.y=l.y>u+.40?vL.y:l.y; }
   vec3 p=l*iS.x; float a=iS.z,ca=cos(a),sa=sin(a); p.yz=mat2(ca,-sa,sa,ca)*p.yz; n.yz=mat2(ca,-sa,sa,ca)*n.yz;
   float c=cos(iT.w),q=sin(iT.w); mat2 R=mat2(c,-q,q,c); p.xz=R*p.xz; n.xz=R*n.xz;
-  vW=p+iT.xyz; vN=n; vK=color; vP=iP; vC=iC; vX=iX; vSeed=iS.y;
+  vW=p+iT.xyz; vN=n; vK=color; vP=iP; vC=iC; vX=iX; vSeed=iS.y; float air=floor(iS.w); vSun=step(20.,air); vAir=(air-20.*vSun)*.1; vHot=fract(iS.w)/.9;
   gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const FS = /* glsl */ `precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
-in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed; out vec4 o;
-uniform sampler2D tRock,tNoise,tFar; uniform sampler2DArray tMid,tNear,tHeld; uniform vec4 uCut; ${LIGHT}${NOISE}${SHQ}
+in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed,vHot,vAir,vSun; out vec4 o;
+uniform sampler2D tRock,tNoise,tFar; uniform sampler2DArray tMid,tNear,tHeld; uniform vec4 uCut; ${LIGHT}${NOISE}${SHQ}${KEYS_U}
 vec3 lin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 vec3 picture(vec2 u,int tier,float at){ u=clamp(u,.004,.996);
   if(tier==0){ vec2 c=vec2(mod(at,${FAR.cols}.),floor(at/${FAR.cols}.)); vec2 q=(c+clamp(u,vec2(.02,.03),vec2(.98,.97)))*vec2(${FAR.w}.,${FAR.h}.)/2048.; return texture(tFar,q).rgb; }
   if(tier==1) return texture(tMid,vec3(u,at)).rgb; u.y*=uCut.x; return tier==2?texture(tNear,vec3(u,at)).rgb:texture(tHeld,vec3(u,at)).rgb; }
 void main(){
+  if(vAir>0.&&vL.y<vAir*.375+(texture(tNoise,vL.xy*.9+vSeed*3.).g-.5)*.05) discard; // hanging in the air it has left its foot in the ground
   vec3 V=uCam-vW; float dist=length(V); V/=dist; vec3 N=normalize(vN); float front=smoothstep(.02,.05,vL.z);
   vec3 l=vL; vec2 st=abs(vN.y)>.7?l.xz:l.xy; vec3 r=texture(tRock,st*.55+vSeed*7.).rgb,r2=texture(tRock,st*2.3+vSeed*3.).rgb,n1=texture(tNoise,l.xy*.31+vSeed*5.).rgb;
-  float heat=vX.x,gold=vX.y,cold=vX.z,big=vX.w; vec3 base=mix(vec3(.150,.145,.135),vec3(.285,.262,.225),n1.r*.8+.2*r.z); base=mix(base,base*(.35+vC.rgb*2.2),.30); base*=.62+.7*r.z+.3*(r2.z-.5);
+  float heat=vX.x,gold=vX.y,cold=max(vX.z,0.),big=vX.w,up1=max(-vX.z,0.); vec3 base=mix(vec3(.150,.145,.135),vec3(.285,.262,.225),n1.r*.8+.2*r.z); base=mix(base,base*(.35+vC.rgb*2.2),.30); base*=.62+.7*r.z+.3*(r2.z-.5);
   base*=mix(1.,.72,cold); float up=smoothstep(.35,.8,N.y); base=mix(base,base*1.75+.06,vK.g*.7); // chipped edges are paler
-  float moss=smoothstep(.24,.0,l.y+(n1.g-.5)*.42)+up*smoothstep(.42,.6,n1.b)*.8; vec3 mo=mix(vec3(.060,.095,.022),vec3(.135,.165,.040),r2.z); base=mix(base,mo,clamp(moss,0.,1.)*(1.-heat*.8));
+  float lift=int(vP.x+.5)==3?uOut.y:0.; float moss=(1.-vAir)*smoothstep(.24,.0,l.y+lift+(n1.g-.5)*.42)+up*smoothstep(.42,.6,n1.b)*.8; vec3 mo=mix(vec3(.060,.095,.022),vec3(.135,.165,.040),r2.z); base=mix(base,mo,clamp(moss,0.,1.)*(1.-heat*.8));
   N=normalize(N+(vec3(r.xy,0.)-vec3(.5,.5,0.))*.55*(1.-.75*front)+(vec3(r2.xy,0.)-vec3(.5,.5,0.))*.35*(1.-.8*front));
+  ${KEYS.cut}
   vec2 u=vec2(l.x/${FACE.w}+.5,(l.y-${FACE.y})/${FACE.h}+.5); vec2 e=min(u,1.-u)*vec2(${FACE.w},${FACE.h}); float ins=smoothstep(.0,.012,min(e.x,e.y)-.006)*front; int tier=int(vP.x+.5);
-  float sh=shQ(vW,N,.04*max(1.,big*.3)),nl=max(dot(N,uSunDir),0.),ao=mix(.4,1.,vK.r)*mix(.55,1.,smoothstep(0.,.35,l.y)); vec3 S=uSunCol*sh,am=irr(normalize(N+vec3(0,.1,0)))*ao; vec3 c=base*(S*nl+am);
+  float sh=shQ(vW,N,.04*max(1.,big*.3)),nl=max(dot(N,uSunDir),0.),ao=mix(.4,1.,vK.r)*mix(.55,1.,smoothstep(0.,.35,l.y+lift)); vec3 S=uSunCol*sh,am=irr(normalize(N+vec3(0,.1,0)))*ao; vec3 c=base*(S*nl+am);
   float spec=pow(max(dot(N,normalize(uSunDir+V)),0.),40.); c+=S*spec*.10*(1.-moss);
   if(ins>.0){
     vec2 uu=vec2(u.x,1.-u.y); vec3 pic=lin(picture(uu,0,vP.y)); if(tier>0) pic=mix(pic,lin(picture(uu,tier,vP.z)),vP.w); pic=mix(vec3(.030,.034,.034)+vC.rgb*.10*(1.-u.y),pic,vC.a);
     // polished: the picture has its own light, and a little of the sky's
-    float dayl=dot(am,vec3(.3))*.24; vec3 g=pic*(uCut.y+dayl)*mix(1.,.30,cold); vec3 Rf=reflect(-V,N); float f=.03+.5*pow(1.-max(dot(N,V),0.),5.); g+=irr(Rf)*f*.35;
-    g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g,ins); }
+    vec3 F=normalize(cross(dFdx(vW),dFdy(vW))); float dayl=dot(irr(F),vec3(.3))*.22; vec3 g=pic*(uCut.y+dayl+vAir*.65+.5*step(.001,up1))*mix(1.,.30,cold); vec3 Rf=reflect(-V,F); float f=.03+.5*pow(1.-max(dot(F,V),0.),5.); g+=irr(Rf)*f*.35*(1.-.7*vAir);
+    g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g*(1.+.22*vHot),ins); }
+  c+=vec3(1.,.72,.34)*vHot*(.10*r.z+.55*smoothstep(.16,.0,max(abs(l.x)-.785,abs(l.y-.93)-.49))*(1.-ins)*front); // the frame takes the light when you point at it
   // the last line of the log is cut into the foot, and lit from behind
   vec2 q=vec2(l.x/${FACE.w}+.5,(l.y-${FOOT.y})/${FOOT.h}+.5); if(tier>1&&front>.2&&min(min(q.x,1.-q.x),min(q.y,1.-q.y))>0.){ vec3 at=vec3(q.x,uCut.x+(1.-q.y)*(1.-uCut.x),vP.z);
-    float t=tier==2?texture(tNear,at).r:texture(tHeld,at).r; float b=smoothstep(0.,.03,min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y)))*vP.w; c=mix(c,c*.22,b*.9); c+=vec3(1.0,.90,.70)*t*.95*vP.w; }
+    vec2 ln=tier==2?texture(tNear,at).rg:texture(tHeld,at).rg; float t=ln.r; float b=(1.-clamp((ln.g-ln.r)*3.,0.,1.))*smoothstep(0.,.03,min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y)))*vP.w*(tier==3?1.-uOut.x:1.); c=mix(c,c*.22,b*.9); c+=vec3(1.0,.90,.70)*t*.95*vP.w*(tier==3?1.-uOut.x:1.); }
+  if(up1>0.&&vW.y>0.){ float fr=smoothstep(.16,.02,max(abs(l.x)-.785,abs(l.y-.93)-.49))*step(.42,l.y); c=mix(c,vec3(3.6,1.75,.42)*(.7+.5*r.z),fr*(1.-ins)*(.35+.6*front)); c*=mix(vec3(1.),vec3(1.12,1.,.80),ins); } // raised: the frame burns like brass in the sun
   float rim=smoothstep(.13,.0,min(min(l.x+.885,.885-l.x),1.52-l.y)+(n1.g-.5)*.10); float edge=1.-ins; float pulse=.75+.25*sin(uTime*2.1+vSeed*9.);
-  if(heat>.0){ float k=clamp(rim*1.25+vK.g*.6,0.,1.)*edge*heat; k*=.45+.9*r.z; c=mix(c,c*.35,heat*edge*.6); c+=mix(vec3(1.9,.10,.012),vec3(4.4,1.05,.12),k*k)*k*pulse*2.1; }
+  if(heat>.0){ float k=clamp(rim*1.25+vK.g*.6,0.,1.)*edge*heat*(1.-key)*(1.-joint); k*=.45+.9*r.z; c=mix(c,c*.35,heat*edge*.6*(1.-key)); c+=mix(vec3(1.9,.10,.012),vec3(4.4,1.05,.12),k*k)*k*pulse*1.35; }
   if(gold>.0){ float v=smoothstep(.045,.0,abs(n1.r-.5+(r2.z-.5)*.12)-.004)+smoothstep(.020,.0,abs(min(e.x,e.y)+.020))*front; float g=clamp(v,0.,1.)*edge*gold; vec3 G=vec3(1.,.66,.20); c=mix(c,G*(S*nl*.55+am*.8)+G*S*pow(max(dot(N,normalize(uSunDir+V)),0.),9.)*.8+G*.28,g); }
+  ${KEYS.light}
   o=vec4(haze(c,vW),dist); }`;
 const DS = `precision highp float; out vec4 o; void main(){ o=vec4(1.); }`;
 
@@ -151,6 +161,7 @@ export class Stones {
       tHeld: { value: this.shelves[3].map },
       uCut: { value: new THREE.Vector4(this.cut, 0.8, 0, 0) },
     };
+    this.keys = new Keys(u);
     this.u = u;
     this.lod = meta.slate.map((m) => {
       const g = new THREE.InstancedBufferGeometry(),
@@ -226,6 +237,21 @@ export class Stones {
     this.painted++;
     return true;
   }
+  // where the lifted stones are on the glass, in CSS pixels: names keep clear of them
+  raised(cam, W, H) {
+    const out = [],
+      v = this.sph.center;
+    for (const s of this.L) {
+      if (!s.flag || !(s.fly > 0.05)) continue;
+      v.set(s.home.x, s.home.y + s.flag + s.wide * 1.0, s.home.z).project(cam);
+      if (v.z > 1) continue;
+      const x = ((v.x + 1) / 2) * W,
+        y = ((1 - v.y) / 2) * H,
+        r = LIFTED * this.few * 0.62;
+      out.push([x - r, y - r, x + r, y + r]);
+    }
+    return out;
+  }
   // which picture everyone should have, then as much painting as a frame can bear
   step(dt, frustum, eye, px, { held = null, all = false, dpr = 1 } = {}) {
     this.now += dt;
@@ -254,13 +280,13 @@ export class Stones {
         }
       }
       if (s.tier && s.seen && want === s.tier) this.shelves[s.tier].when[s.slot] = now;
-      if (!s.seen && !(all && !s.shown)) {
+      if (!s.seen && !s.guest && !(all && !s.shown)) {
         if (s.shown || !s.dirty) continue;
       }
       const alive = moves(s.shot()),
         age = now - s.last,
         every = s.held ? 0.12 : s.great ? (s.tier ? 0.25 : 2.5) : s.tier === 2 ? 0.8 : s.tier === 1 ? 4 : 30;
-      s.asked = s.dirty ? 1e3 + s.px : alive && s.seen && age > every ? (age / every) * (s.tier + 1) : 0;
+      s.asked = s.dirty ? 1e3 + s.px + (s.guest ? 1e4 : 0) : alive && s.seen && age > every ? (age / every) * (s.tier + 1) : 0;
       if (s.asked) Q.push(s);
     }
     Q.sort((a, b) => b.asked - a.asked);
@@ -273,8 +299,10 @@ export class Stones {
       if (s.tier && !this.paint(s, s.tier)) continue;
       s.dirty = false;
     }
+    this.keys.step(dt, held, all);
     const k = all ? 1 : Math.min(1, dt * 4);
     for (const l of this.lod) l.n = 0;
+    this.few = Math.max(0.62, Math.min(1, (7 / Math.max(1, this.L.reduce((n, s) => n + (s.flag && s.far ? 1 : 0), 0))) ** 0.5)); // the more of them, the smaller each
     for (const s of this.L) {
       if (s.shown) s.shown = Math.min(1, s.shown + k);
       if (s.tier && !s.dirty) s.fade = Math.min(1, s.fade + k);
@@ -283,23 +311,28 @@ export class Stones {
       s.gold += ((q === 'proven' ? 1 : 0) - s.gold) * k * 0.5;
       s.cold += ((q === 'quiet' ? 1 : q === 'rest' ? 0.8 : 0) - s.cold) * k * 0.5; // the light in a stone goes out with its owner
       // from afar only the giants and the stones of the tribes are to be read
-      const far = s.held || s.px > (s.far ? 58 : 48) * dpr ? 0 : 1;
+      const far = s.held || s.air || s.px > (s.far ? 58 : 48) * dpr ? 0 : 1;
       s.far = far;
+      s.fly = (s.fly || 0) + ((far && s.flag ? (this.wait?.(s.x, s.z) ?? 1) : 0) - (s.fly || 0)) * k * 0.4;
       s.up = (s.up ?? 1 - far) + (1 - far - (s.up ?? 1 - far)) * k;
-      const rise = s.rise * s.up;
+      const rise = s.rise * Math.max(s.up, s.fly),
+        size = s.size * (1 - s.fly) + s.fly * Math.max(s.size, (LIFTED * this.few * dpr * s.dist * px) / FACE.w);
+      s.wide = size;
       if (rise <= 0.01) continue;
-      const m = this.lod[s.held || (s.seen && s.px > 260) ? 0 : s.seen && s.px > 90 ? 1 : s.seen && s.px > 34 ? 2 : 3];
+      const m = this.lod[s.held || (s.seen && s.px > 260) ? 0 : s.seen && s.px > 90 ? 1 : s.fly > 0.1 || (s.seen && s.px > 34) ? 2 : 3];
       if (m.n >= this.cap) continue;
       const o = m.n++ * 20,
         d = m.b.array;
-      d[o] = s.x;
-      d[o + 1] = s.y - (1 - rise) * s.size * 1.7;
-      d[o + 2] = s.z;
+      d[o] = s.fly ? s.x + (s.home.x - s.x) * s.fly : s.x;
+      d[o + 1] = (s.fly ? s.y + (s.home.y - s.y) * s.fly : s.y) + this.keys.lift(s) - (1 - rise) * size * 1.7;
+      d[o + 2] = s.fly ? s.z + (s.home.z - s.z) * s.fly : s.z;
       d[o + 3] = s.yaw;
-      d[o + 4] = s.size;
+      d[o + 4] = size;
       d[o + 5] = s.seed;
       d[o + 6] = s.tilt;
-      d[o + 7] = 0;
+      s.hot = (s.hot || 0) + ((+s.lit || 0) - (s.hot || 0)) * Math.min(1, dt * 9);
+      if (s.flash) s.flash = s.flash < 0.01 ? 0 : s.flash * Math.exp(-dt * 1.9);
+      d[o + 7] = Math.min(1, Math.max(0, s.hot + (s.flash || 0))) * 0.9 + Math.round((s.air || 0) * 10);
       d[o + 8] = s.tier;
       d[o + 9] = Math.max(0, s.cell);
       d[o + 10] = Math.max(0, s.slot);
@@ -308,9 +341,9 @@ export class Stones {
       d[o + 13] = s.tint[1];
       d[o + 14] = s.tint[2];
       d[o + 15] = s.shown;
-      d[o + 16] = s.heat;
+      d[o + 16] = s.heat * (s.air ? 0.55 : 1);
       d[o + 17] = s.gold;
-      d[o + 18] = s.cold;
+      d[o + 18] = s.fly > 0.01 ? -s.fly * ((s.flag || 1.5) / size + 0.15) : s.cold;
       d[o + 19] = s.size;
     }
     for (const l of this.lod) {
@@ -323,6 +356,10 @@ export class Stones {
   }
   // the four corners of the picture on a stone, clockwise from top left
   corners(s) {
+    return this.spots(s, [0, FACE.y, FACE.w / 2, FACE.h / 2]);
+  }
+  // the corners of any part of its face: middle and half size
+  spots(s, [X, Y, hw, hh]) {
     const c = Math.cos(s.yaw),
       n = Math.sin(s.yaw),
       k = Math.cos(s.tilt),
@@ -333,10 +370,10 @@ export class Stones {
       [1, -1],
       [-1, -1],
     ].map(([u, v]) => {
-      const x = ((u * FACE.w) / 2) * s.size,
-        y = (FACE.y + (v * FACE.h) / 2) * s.size,
+      const x = (X + u * hw) * s.size,
+        y = (Y + v * hh) * s.size,
         z = y * m;
-      return [s.x + x * c + z * n, s.y + y * k, s.z - x * n + z * c];
+      return [s.x + x * c + z * n, s.y + this.keys.lift(s) + y * k, s.z - x * n + z * c];
     });
   }
   // does a ray land on the picture?
@@ -350,9 +387,10 @@ export class Stones {
     const p = ray.origin.clone().addScaledVector(ray.direction, t).sub(a),
       u = p.dot(X) / X.lengthSq(),
       v = p.dot(Y) / Y.lengthSq();
-    return u > -0.05 && u < 1.05 && v > -0.08 && v < 1.25;
+    return u > -0.05 && u < 1.05 && v > -0.08 && v < 1.06;
   }
-    dispose() {
+  dispose() {
+    this.keys.dispose();
     this.shelves.forEach((s) => s.dispose());
   }
 }

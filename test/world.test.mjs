@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { Gallery, tooWide } from '../src/gallery.js'
 import { Media } from '../src/media.js'
-import { World } from '../src/world.js'
+import { projectName, projectRoot, World } from '../src/world.js'
 import { Work } from '../src/work.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'wilds-world-'))
@@ -58,6 +58,41 @@ test('a repository is one project, and one inside another is its child', () => {
   assert.equal(small.parent, big.id)
   assert.equal(big.size, 3)
   assert.equal(agents.find((a) => a.id === 'a:3').project, big.id)
+})
+
+test('a project is called something that tells', () => {
+  const make = (path, files = {}) => { const root = join(dir, 'names', path); mkdirSync(root, { recursive: true }); for (const [name, text] of Object.entries(files)) { mkdirSync(join(root, name, '..'), { recursive: true }); writeFileSync(join(root, name), text) } return root }
+  assert.equal(projectName(make('projects/wl', { '.git/config': '[remote "origin"]\n\turl = git@github.com:one/wind-lab.git\n' })), 'Wind lab')
+  assert.equal(projectName(make('projects/x1', { 'package.json': '{"name":"@one/paper-boats"}' })), 'Paper boats')
+  assert.equal(projectName(make('projects/2026-12-01', { 'README.md': '# Tide tables: a small site\n' })), 'Tide tables')
+  assert.equal(projectName(make('harbour/ui', { 'README.md': '# React + Vite\n' })), 'Harbour ui')
+  assert.equal(projectName(make('harbour/experiments/three')), 'Harbour three')
+  assert.equal(projectName(make('harbour/option-2')), 'Harbour option 2')
+  assert.equal(projectName(make('projects/pier-lights-20261201')), 'Pier lights')
+  assert.equal(projectName(make('projects/area-51')), 'Area 51')
+  const { world } = fresh('called')
+  world.put('a:1', { app: 'claude', cwd: make('projects/zq'), task: 'please draw it', turns: 3 })
+  const name = () => world.all().projects[0].name
+  assert.ok(!/please/i.test(name()))
+  world.put('a:1', { title: 'Draw the tide map' })
+  world.flush()
+  assert.equal(name(), 'Draw the tide map')
+})
+test('a folder of results belongs to the work around it', () => {
+  const film = join(dir, 'reef-film'), out = join(film, 'renders', 'frames-2')
+  mkdirSync(out, { recursive: true })
+  assert.equal(projectRoot(out), film)
+})
+test('no project disappears because its agents are old or helpers', () => {
+  const { clock, world, see } = fresh('all')
+  const place = (name) => { const root = join(dir, 'every', name); mkdirSync(root, { recursive: true }); writeFileSync(join(root, 'README.md'), ''); return root }
+  const day = 24 * 60 * MINUTE, roots = ['kites', 'lanterns', 'whistles'].map(place)
+  world.put('a:boss', { app: 'claude', cwd: roots[0], moved: clock.now, started: clock.now })
+  for (const [i, root] of roots.entries()) for (let n = 0; n < 5; n++) world.put(`a:${i}-${n}`, { app: 'claude', boss: 'a:boss', cwd: root, moved: clock.now - 6 * day, started: clock.now - 6 * day })
+  world.log('a:boss', 'Hung the kites', 'done'); world.log('a:boss', 'Ran node', 'run'); world.log('a:boss', 'Searched the files', 'look')
+  const { projects } = world.all()
+  assert.deepEqual(projects.map((one) => [one.name, one.size, one.earlier]), [['Kites', 3, 3], ['Lanterns', 3, 2], ['Whistles', 3, 2]])
+  assert.deepEqual([see('a:boss').why, see('a:boss').log.map((line) => line.say)], ['Nothing to do right now', ['Hung the kites']])
 })
 
 test('names stay the same after a restart, and two people never share one', () => {

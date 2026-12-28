@@ -51,6 +51,7 @@ export class Hub {
     this.describe()
     await Promise.all(this.apps.map((app) => app.found() && app.start()))
     this.world.reading = null
+    this.world.tick()
     this.world.schedule()
     this.gallery.start()
   }

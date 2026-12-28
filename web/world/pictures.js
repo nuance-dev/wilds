@@ -72,18 +72,21 @@ export class Pictures {
   // an island with nothing to show says what is going on there
   says(id) {
     const p = this.w.project(id);
-    const log = this.w.world.agents
-      .filter((a) => a.project && this.inside(a.project, id))
-      .flatMap((a) => a.log.slice(-2))
-      .sort((a, b) => a.t - b.t)
-      .slice(-5);
-    return { name: p?.name || '', task: p?.name || '', log };
+    // whoever moved last speaks for the island. The name is in the sea already
+    const a = this.w.world.agents
+      .filter((q) => q.project && this.inside(q.project, id) && (q.line || q.task))
+      .reduce((b, q) => (!b || (q.updated || 0) > (b.updated || 0) ? q : b), null);
+    return { name: p?.name || '', task: a?.line || a?.task || '', line: '', log: [] };
   }
   isle(e, time) {
     const L = this.shows(e.id),
       key = (s) => (s ? s.id + ' ' + s.t + ' ' + (s.src || '') : 'none');
     const ok = this.isles.put(e.i, (g, w, h) => paintShot(g, w, h, L[0], L[0] ? {} : this.says(e.id), time));
-    if (ok === false) this.todo.add(e.id);
+    if (ok === false) {
+      this.todo.add(e.id);
+      // until the picture has come, it says what is going on: never an empty black face
+      if (!e.key) this.isles.put(e.i, (g, w, h) => paintShot(g, w, h, null, this.says(e.id), time));
+    }
     e.shot = L[0] || null;
     e.key = key(L[0]);
     const had = new Set(L[0] ? [L[0].src || L[0].id] : []);
@@ -94,7 +97,10 @@ export class Pictures {
       if (s) had.add(s.src || s.id);
       q.shot = s;
       if (q.key === k && s) continue;
-      if (this.isles.put(q.i, (g, w, h) => paintShot(g, w, h, s, s ? {} : this.says(q.id), time)) === false) this.todo.add(e.id);
+      if (this.isles.put(q.i, (g, w, h) => paintShot(g, w, h, s, s ? {} : this.says(q.id), time)) === false) {
+        this.todo.add(e.id);
+        if (!q.key) this.isles.put(q.i, (g, w, h) => paintShot(g, w, h, null, this.says(q.id), time));
+      }
       else q.key = k;
       q.ok = true;
     }

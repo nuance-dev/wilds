@@ -5,13 +5,22 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:pat
 import { at, readJson, user, writeJson } from './home.js'
 import { pick } from './gallery.js'
 import { nameFor, rankFor, roleFor, tintFor } from './people.js'
-import { hash, seedOf, short } from './text.js'
+import { hash, readable, seedOf, short } from './text.js'
 
 const MINUTE = 60_000
 const quietAfter = 6 * MINUTE
 const quietAfterLongRun = 25 * MINUTE
 const restAfter = 12 * 60 * MINUTE
+// Long finished agents wait out of sight: helpers after a day, others after three.
+const earlierAfter = { helper: 24 * 60 * MINUTE, other: 3 * 24 * 60 * MINUTE }
+const alwaysHere = 3 // the newest few of a project stay, however old
 export const chiefId = 'chief'
+
+const outcome = /^(out|outputs?|renders?|rendered|dist|exports?|frames?|results?|artifacts?|generated|screenshots?|captures?|recordings?|logs?|previews?|thumbnails?)([-_ .]?(v?\d[\w-]*|final|old|new))?$/i
+const isRepository = (dir) => existsSync(join(dir, '.git'))
+// Someone made this folder to work in, even without a repository.
+const marks = ['package.json', 'README.md', 'readme.md', 'CLAUDE.md', 'AGENTS.md', 'pyproject.toml', 'requirements.txt', 'Cargo.toml', 'go.mod', 'Package.swift', 'project.godot', 'index.html', 'Makefile']
+export const isProject = (dir) => isRepository(dir) || (dir !== user && marks.some((name) => existsSync(join(dir, name))))
 
 // The folder a piece of work belongs to: its repository, or the folder itself.
 const roots = new Map()
@@ -35,20 +44,61 @@ export function projectRoot(cwd) {
     }
     if (dirname(dir) === dir) break
   }
+  if (!isRepository(found)) {
+    // Outside a repository, a folder that only holds what was made belongs to the one around it.
+    let dir = found
+    while (outcome.test(basename(dir)) && dirname(dir) !== dir) dir = dirname(dir)
+    if (dir !== user && dirname(dir) !== user && dirname(dir) !== dir && !shelfName.test(basename(dir))) found = dir
+  }
   roots.set(cwd, found)
   return found
 }
 
 // A folder called "game" says little, so the one above it joins in: "Moon game".
-const plainName = /^(app|apps|web|www|site|website|game|demo|test|src|source|code|client|server|api|frontend|backend|ui|docs|main|repo|project|build|new|v?\d+)$/i
+const plainName = /^(app|apps|web|www|site|website|game|demo|test|src|source|code|client|server|api|frontend|backend|ui|docs|main|repo|project|build|new|landing|pages?|tools?|scripts?|misc|stuff|playground|sandbox|experiments?|prototypes?|examples?|samples?|tests|v?\d+)$/i
 const shelfName = /^(projects?|work|works|code|dev|src|repos?|git|github|documents|desktop|downloads|developer|sites|users|home|tmp|temp|worktrees?|packages|apps|[\da-f]{4,}|.*\d{4,}.*)$/i
 const spaced = (name) => name.replace(/[-_.]+/g, ' ').trim()
+// "ui", "a3f9", "2026-12-28", "three" or "option 2" say nothing to a reader.
+const number = /^(v?\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|final|copy)$/i
+const code = (name) => (name.match(/[\p{L}]/gu)?.length ?? 0) < 4 && !/[^\x00-\x7f]/.test(name) || /^(?=.*\d)[\da-f-]{4,}$/i.test(name)
+  || (spaced(name).split(' ').some((word) => number.test(word)) && spaced(name).split(' ').every((word) => number.test(word) || plainName.test(word) || /^(option|version|part|take|round|try|idea|variant|step|phase|day|week)s?$/i.test(word)))
+const tells = (name) => !!name && !code(name) && !plainName.test(name) && !shelfName.test(name)
+const starter = /\b(vite|react|next\.?js|vue|svelte|astro|expo|electron|create|template|starter|boilerplate|getting started|untitled|readme|welcome|installation|overview|usage)\b/i
+// A date at the end says when, not what.
+const undated = (name) => name.replace(/(?<=\p{L}.*)[-_ .]*(19|20)\d\d[-_ .]?[01]\d[-_ .]?[0-3]\d$/u, '') || name
+
+// What the project calls itself: its repository, its package, or the title of its readme.
+function ownName(root) {
+  const read = (...way) => { try { return readFileSync(join(root, ...way), 'utf8').slice(0, 20_000) } catch { return '' } }
+  const remote = read('.git', 'config').match(/^\s*url\s*=\s*\S*?([^/:\s]+?)(?:\.git)?\/?\s*$/m)?.[1]
+  let packaged
+  try { packaged = JSON.parse(read('package.json')).name?.replace(/^@[^/]+\//, '') } catch {}
+  const title = readable(read('README.md').match(/^#\s+(.+)$/m)?.[1] ?? '').replace(/<[^>]*>|[*_`]/g, '').split(/\s+[-–—|]\s+|:\s/)[0].trim()
+  return [remote, packaged].find((name) => tells(name) && !starter.test(name)) ?? (tells(title) && title.length <= 40 && !starter.test(title) ? title : null)
+}
+
+const told = new Map()
+// Whether its name still says too little, after trying everything the folder knows.
+export const vague = (root) => { projectName(root); return told.get(root).vague }
 export function projectName(root, twin = false) {
-  if (root === user || dirname(root) === root) return 'Odds and ends'
-  let words = spaced(basename(root)) || 'Project'
-  const above = dirname(root)
-  if ((twin || plainName.test(basename(root))) && above !== user && !shelfName.test(basename(above))) words = `${spaced(basename(above))} ${words}`
-  return short(words[0].toUpperCase() + words.slice(1), 28)
+  if (!told.has(root)) {
+    const name = undated(basename(root)), nowhere = root === user || dirname(root) === root
+    // The nearest folder around it that says something.
+    let shared = null
+    for (let dir = dirname(root); !nowhere && dir !== user && dirname(dir) !== dir && dirname(dir) !== dirname(user); dir = dirname(dir)) { if (shelfName.test(basename(dir))) break; if (tells(undated(basename(dir)))) { shared = spaced(undated(basename(dir))); break } }
+    let words = spaced(name) || 'Project', joined = shared
+    const small = !isRepository(root) && !/\s/.test(words) && words.length < 5
+    if (nowhere) words = 'Odds and ends'
+    else if (plainName.test(name) || code(name) || small) {
+      const own = code(name) || !shared ? ownName(root) : null
+      if (own) words = spaced(own)
+      else if (shared) { words = `${shared} ${words}`; joined = null }
+    }
+    told.set(root, { words, joined, vague: code(words) })
+  }
+  const { words, joined } = told.get(root)
+  const all = twin && joined ? `${joined} ${words}` : words
+  return short(all[0].toUpperCase() + all.slice(1), 28)
 }
 
 // Folders that computers and agents throw things in for a moment.
@@ -64,6 +114,9 @@ export const inside = (child, parent) => {
 }
 
 const breathe = () => new Promise((done) => setImmediate(done))
+
+// "Ran node" or "Searched the files": true, but nobody needs to read it.
+const isNote = (line) => line.kind === 'look' || /^Ran /.test(line.say)
 
 export class World {
   constructor({ file = at('people.json'), now = Date.now, passing = isPassing } = {}) {
@@ -83,6 +136,8 @@ export class World {
     this.dirty = new Set()
     this.dirtyProjects = new Set()
     this.gone = new Set()
+    this.earlier = new Map()   // agents out of sight, to their project
+    this.newest = new Set()    // the newest few of every project
     this.put(chiefId, { app: null, phase: 'done', task: 'Ready when you are', can: ['say'], started: this.now(), moved: this.now() })
   }
 
@@ -235,14 +290,14 @@ export class World {
 
   // One true sentence behind the state, for whoever looks closer.
   why(raw, state) {
-    const last = (kinds) => raw.log.findLast((line) => kinds.includes(line.kind))?.say
+    const last = (kinds) => (raw.log.findLast((line) => kinds.includes(line.kind) && !isNote(line)) ?? raw.log.findLast((line) => kinds.includes(line.kind)))?.say
     if (state === 'ask') return raw.ask.kind === 'allow' ? 'Waiting for your yes' : raw.ask.kind === 'choice' ? 'Waiting for you to choose' : 'Waiting for your answer'
     if (state === 'work') return last(['read', 'make', 'run', 'look', 'say']) ?? 'Just started'
     if (state === 'quiet') return raw.phase === 'lost' ? 'It closed before it finished' : 'No news for a while, so it may be stuck'
     if (state === 'proven' && !raw.checked) return 'You checked it'
     if (state === 'proven') return 'A check passed after its last change'
     if (state === 'claims') return raw.failed ? 'Its last check failed' : 'Nothing has checked its last change yet'
-    return raw.turns ? 'Nothing to do right now' : 'Has not started yet'
+    return raw.turns || raw.log.length ? 'Nothing to do right now' : 'Has not started yet'
   }
 
   // Once it has done enough to tell, a role stays, so nobody changes face between visits.
@@ -293,6 +348,39 @@ export class World {
   // Tests in a temporary folder leave an hour after their last word.
   left(raw) { return !!raw.root && (this.missing(raw.root) || (this.passing(raw.root) && this.now() - raw.moved > 60 * MINUTE && this.state(raw, this.now()) !== 'ask')) }
 
+  // Someone who finished long ago and whom the person never did anything with.
+  old(raw, now) {
+    if (this.kept.everyone || raw.id === chiefId || raw.id === this.kept.chief || this.newest.has(raw.id)) return false
+    if (now - Math.max(raw.moved, raw.started ?? 0) <= (raw.boss ? earlierAfter.helper : earlierAfter.other) || this.state(raw, now) !== 'rest') return false
+    const note = this.kept.agents[raw.id]
+    return !(note?.named || note?.praise || note?.scold || note?.accepted)
+  }
+
+  // A helper in a folder of results works for its boss's project.
+  // The newest few of every project are worked out here too, before anyone is hidden.
+  gather() {
+    const teams = new Map()
+    for (const raw of this.raw.values()) {
+      const boss = raw.boss && this.raw.get(raw.boss)
+      if (boss?.root && !raw.homed) { raw.homed = true; if (raw.root && raw.root !== boss.root && !isProject(raw.root) && (outcome.test(basename(raw.root)) || inside(raw.root, boss.root))) { raw.cameFrom = raw.root; raw.root = boss.root; this.dirty.add(raw.id) } }
+      if (!raw.root || raw.id === this.kept.chief || this.kept.agents[raw.id]?.fired) continue
+      teams.get(raw.root)?.push(raw) ?? teams.set(raw.root, [raw])
+    }
+    this.newest.clear()
+    for (const team of teams.values()) {
+      const first = team.sort((a, b) => !!a.boss - !!b.boss || b.moved - a.moved).slice(0, alwaysHere)
+      for (const raw of first) this.newest.add(raw.id)
+    }
+  }
+
+  // Everyone from the last week, or only the recent ones.
+  everyone(on) {
+    this.kept.everyone = !!on
+    this.save()
+    for (const id of this.raw.keys()) this.touch(id)
+    return { ok: true, when: 'now', say: on ? 'Everyone is here' : 'Only the recent ones' }
+  }
+
   agent(raw, now) {
     const note = this.kept.agents[raw.id] ?? {}
     const isChief = raw.id === chiefId
@@ -303,12 +391,13 @@ export class World {
     const praise = note.praise ?? 0
     const scold = note.scold ?? 0
     const state = this.state(raw, now)
+    const task = note.task ?? short(raw.task || 'Settling in', 56)
     return {
       id: raw.id, app: raw.app, name: note.named ?? note.name ?? (isChief ? 'Chief' : this.nameOf(raw)), seed: seedOf(raw.id),
       role, rank: rankFor({ role, praise, scold, turns: raw.turns }), project,
-      boss: isChief ? null : raw.boss && raw.boss !== this.kept.chief && this.raw.has(raw.boss) ? raw.boss : chiefId,
-      state, why: this.why(raw, state), task: note.task ?? short(raw.task || 'Settling in', 56), ask: state === 'ask' ? raw.ask : null,
-      log: raw.log.map(({ t, say, kind }) => ({ t, say, kind })), shots: raw.shots,
+      boss: isChief ? null : raw.boss && raw.boss !== this.kept.chief && this.raw.has(raw.boss) && !this.earlier.has(raw.boss) ? raw.boss : chiefId,
+      state, why: this.why(raw, state), task, line: raw.log.findLast(({ kind }) => kind === 'say' || kind === 'done')?.say ?? task, ask: state === 'ask' ? raw.ask : null,
+      log: raw.log.filter((line) => !isNote(line)).map(({ t, say, kind }) => ({ t, say, kind })), shots: raw.shots,
       praise, scold,
       can: raw.can ?? [], since: raw.started, updated: raw.moved, ...(raw.model && { model: raw.model }),
     }
@@ -324,11 +413,16 @@ export class World {
   flush() {
     const now = this.now()
     const changed = new Set()
+    this.gather()
     for (const id of this.dirty) {
       const raw = this.raw.get(id)
+      if (this.earlier.has(id)) this.dirtyProjects.add(this.earlier.get(id))
+      this.earlier.delete(id)
       if (!raw) continue
-      if (id === this.kept.chief || this.kept.agents[id]?.fired || this.left(raw)) {
+      const away = id === this.kept.chief || this.kept.agents[id]?.fired || this.left(raw)
+      if (away || this.old(raw, now)) {
         const was = this.agents.get(id)
+        if (!away) { this.earlier.set(id, this.projectId(raw.root)); this.dirtyProjects.add(this.projectId(raw.root)) }
         if (this.agents.delete(id)) this.gone.add(id)
         if (was?.project) this.dirtyProjects.add(was.project)
         continue
@@ -388,15 +482,18 @@ export class World {
     for (const [id, project] of this.projects) {
       const root = this.roots.get(id)
       const better = this.kept.projects[id] ?? {}
-      const above = root && [...this.roots].filter(([other, path]) => other !== id && inside(root, path) && people.has(other) && !this.shelf(path)).sort((a, b) => b[1].length - a[1].length)[0]
+      const above = root && [...this.roots].filter(([other, path]) => other !== id && path !== user && inside(root, path) && people.has(other) && !this.shelf(path)).sort((a, b) => b[1].length - a[1].length)[0]
       Object.assign(project, { parent: above?.[0] ?? null, kind: this.kept.kinds?.[id] ?? 'code', ...(root && { name: projectName(root, twins.has(projectName(root))) }) }, better, better.named && { name: better.named })
       delete project.named
       const mine = people.get(id) ?? []
+      const earlier = [...this.earlier.values()].filter((other) => other === id).length
+      earlier ? project.earlier = earlier : delete project.earlier
+      if (root && !better.name && !better.named && vague(root)) project.name = this.called(id, mine) ?? project.name
       project.lead = mine.find((a) => a.role === 'lead')?.id ?? null
       project.updated = Math.max(0, ...mine.map((a) => a.updated))
       const shown = mine.flatMap((a) => a.shots.filter((s) => s.src).map((s) => ({ ...s, by: a.id })))
       const works = new Map([...(this.finds.get(id) ?? []), ...shown].map((s) => [s.id, s]))
-      project.works = pick([...works.values()])
+      project.works = pick([...works.values()]).map(({ by, ...shot }) => (by && this.agents.has(by) ? { ...shot, by } : shot))
       const best = (kind, test = () => true) => project.works.find((s) => s.kind === kind && !s.seen && test(s))
       project.preview = best('page', (s) => /^http/.test(s.src)) ?? best('video') ?? best('page') ?? best('image') ?? project.works.find((s) => s.kind === 'image') ?? null
       project.size = mine.length
@@ -416,17 +513,31 @@ export class World {
     return changed
   }
 
+  // A folder that says nothing about itself takes the title its app gave the biggest job there, for good.
+  // What a person typed is never used: it is a request, not a name.
+  called(id, team) {
+    const known = (this.kept.titles ??= {})
+    if (!known[id]) {
+      const job = [...team].sort((a, b) => !!(a.boss && a.boss !== chiefId) - !!(b.boss && b.boss !== chiefId) || (this.raw.get(b.id)?.turns ?? 0) - (this.raw.get(a.id)?.turns ?? 0)).find((one) => this.raw.get(one.id)?.title)
+      if (!job || this.reading) return job && short(this.raw.get(job.id).title, 28)
+      known[id] = short(this.raw.get(job.id).title, 28)
+      this.save()
+    }
+    return known[id]
+  }
+
   // Time alone changes some states: working turns quiet, finished turns to rest.
   tick() {
     const now = this.now()
+    this.gather()
     for (const [id, raw] of this.raw) {
       const seen = this.agents.get(id)
-      if (id !== chiefId && (seen ? seen.state !== this.state(raw, now) || this.left(raw) : raw.root && !this.left(raw) && !this.kept.agents[id]?.fired && id !== this.kept.chief)) this.touch(id)
+      if (id !== chiefId && (seen ? seen.state !== this.state(raw, now) || this.left(raw) || this.old(raw, now) : raw.root && !this.left(raw) && !this.old(raw, now) && !this.kept.agents[id]?.fired && id !== this.kept.chief)) this.touch(id)
     }
   }
 
   all() {
     if (this.dirty.size) this.flush()
-    return { v: 1, mode: 'live', reading: this.reading && { ...this.reading }, apps: this.apps, projects: [...this.projects.values()], agents: [...this.agents.values()] }
+    return { v: 1, mode: 'live', everyone: !!this.kept.everyone, reading: this.reading && { ...this.reading }, apps: this.apps, projects: [...this.projects.values()], agents: [...this.agents.values()] }
   }
 }

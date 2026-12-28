@@ -4,7 +4,7 @@
 
 **Your AI agents, on islands.**
 
-Every project is an island. Every agent is a creature. When one needs you, it stands up.
+Every project is an island. Every agent is a masked spirit. When one needs you, it stands up.
 
 **[Play the demo](https://nuance-dev.github.io/wilds)**
 

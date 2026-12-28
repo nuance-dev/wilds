@@ -1,6 +1,6 @@
 // One agent's whole story, told once for whoever asks. A Tape stands in for the World while
 // a conversation is read again from its start, so nothing on show changes.
-import { short } from './text.js'
+import { firstLine, short } from './text.js'
 import { Work } from './work.js'
 
 export class Tape {
@@ -45,6 +45,6 @@ export class Recorder extends Work {
   page() {}
   words(text) { const last = this.world.lines.at(-1); if (last && String(text).trim().length > last.say.length) last.text = String(text).trim().slice(0, 4000) }
   asked(id, text, t) { super.asked(id, text, t); this.words(text) }
-  said(id, text, t) { super.said(id, text, t); if (String(text).trim()) this.words(text) }
+  said(id, text, t) { this.world.log(id, firstLine(text, 72), 'say', { t }); if (String(text).trim()) this.words(text) }
   finished(id, text, t) { super.finished(id, text, t); if (String(text).trim()) this.words(text) }
 }

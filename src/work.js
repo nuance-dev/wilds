@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { justWords } from './mail.js'
 import { pictureSize } from './media.js'
-import { fileName, firstLine, hash, isCheck, isImage, isPage, isVideo, localPages, ownWords, sayCommand, seenFiles, short } from './text.js'
+import { fileName, firstLine, hash, isCheck, isImage, isPage, isSpeech, isVideo, localPages, ownWords, sayCommand, seenFiles, short } from './text.js'
 
 // What kind of change a file is, for telling who writes, paints or keeps things running.
 const madeOf = (path) => /\.(md|mdx|txt|docx|tex|rst)$/i.test(path) ? 'words' : /\.(css|scss|less|svg|glsl|frag|vert|png|jpe?g|webp|blend)$/i.test(path) ? 'style'
@@ -33,7 +33,7 @@ export class Work {
     this.world.log(id, say, 'you', { t })
   }
 
-  said(id, text, t) { this.world.log(id, firstLine(text, 72), 'say', { t }) }
+  said(id, text, t) { const say = firstLine(text, 72); if (isSpeech(say)) this.world.log(id, say, 'say', { t }) }
 
   read(id, path, t) {
     this.did(id, 'read')
@@ -73,9 +73,6 @@ export class Work {
     if (isCheck(command) || opsCommand.test(command)) this.did(id, isCheck(command) ? 'check' : 'ops')
     if (isCheck(command)) Object.assign(raw, { checked: ok, failed: !ok })
     this.world.log(id, ok ? say : say.startsWith('Checked') ? say : `${say}: failed`, ok ? 'run' : 'fail', { t, group: ok && !isCheck(command) ? counted(`run ${say}`, (n) => `${say}, ${n} times`) : undefined })
-    if (output && String(output).trim().length > 40) {
-      this.world.shot(id, { id: `t${hash(id).slice(0, 12)}`, t: t ?? this.world.now(), kind: 'text', text: String(output).slice(-1600), alt: say })
-    }
     for (const path of seenFiles(`${command}\n${output}`)) this.file(id, path, t)
     for (const url of localPages(output)) this.page(id, url, t)
   }
@@ -114,11 +111,13 @@ export class Work {
     const raw = this.world.get(id)
     if (!raw) return
     raw.phase = 'done'
+    raw.turns ||= 1 // only the end of a long conversation was read
     raw.running = null
     raw.moved = Math.max(raw.moved, t ?? this.world.now())
     const asking = lastQuestion(text)
     if (asking) raw.ask = { id: `q${hash(id + text).slice(0, 10)}`, kind: 'text', q: asking, options: [] }
-    if (text) this.world.log(id, firstLine(text, 72), 'done', { t })
+    const say = firstLine(text, 72)
+    if (say) this.world.log(id, isSpeech(say) ? say : 'Finished', 'done', { t })
     this.world.touch(id)
   }
 }

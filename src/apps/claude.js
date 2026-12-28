@@ -10,6 +10,8 @@ import { basename, join, sep } from 'node:path'
 import { at, readJson, user } from '../home.js'
 import { Recorder, Tape } from '../history.js'
 import { fromPerson, justWords, Mail, withFiles } from '../mail.js'
+import { tooWide } from '../gallery.js'
+import { isProject, projectRoot } from '../world.js'
 import { gone, findProgram, run } from '../run.js'
 import { fileName, firstLine, hash, personWords, short } from '../text.js'
 
@@ -129,6 +131,7 @@ export class Claude {
       let entry
       try { entry = JSON.parse(line) } catch { continue }
       file.began ??= Date.parse(entry.timestamp) || undefined
+      file.cwd ??= entry.cwd
       if (entry.type === 'ai-title' && entry.aiTitle) file.title ??= entry.aiTitle
       if (entry.type !== 'user' || entry.isMeta || entry.isCompactSummary) continue
       const words = typed(entry)
@@ -145,11 +148,16 @@ export class Claude {
       return known
     }
     if (!entry.cwd) return null
+    // An agent can walk into other folders. It belongs to the project it works in now, and
+    // otherwise to the folder it was started in, which is also where its conversation is kept.
+    const cwd = file.cwd ?? entry.cwd
+    const [from, now] = [cwd, entry.cwd].map(projectRoot)
+    const root = from !== now && (tooWide(from) || isProject(now)) ? now : from
     const about = file.helper ? readJson(file.path.replace(/\.jsonl$/, '.meta.json'), {}) : {}
     const boss = file.helper ? `claude:${file.session}` : null
     if (boss && this.world.has(boss)) this.world.put(boss, { helpers: (this.world.get(boss).helpers ?? 0) + 1 })
     return this.world.put(file.id, {
-      app: 'claude', cwd: entry.cwd, boss, phase: 'done', started: file.began ?? (Date.parse(entry.timestamp) || Date.now()),
+      app: 'claude', cwd, root, ...(now !== root && { cameFrom: now }), boss, phase: 'done', started: file.began ?? (Date.parse(entry.timestamp) || Date.now()),
       kind: about.agentType && !/general/.test(about.agentType) ? about.agentType : '', can: this.can(file.helper, file.session),
       ...(about.description ? { task: short(about.description, 56) } : file.first && { task: file.first, taskFromPrompt: true }),
     })
@@ -164,11 +172,11 @@ export class Claude {
 
   entry(file, entry) {
     file.last = Date.now()
-    if (entry.type === 'ai-title' && entry.aiTitle) { file.title = entry.aiTitle; if (this.world.has(file.id)) this.world.put(file.id, { task: short(file.title, 56), taskFromPrompt: false }) }
+    if (entry.type === 'ai-title' && entry.aiTitle) { file.title = entry.aiTitle; if (this.world.has(file.id)) this.world.put(file.id, { task: short(file.title, 56), title: file.title, taskFromPrompt: false }) }
     if (entry.type !== 'user' && entry.type !== 'assistant' && entry.type !== 'system') return
     const raw = this.person(file, entry)
     if (!raw) return
-    if (file.title && (!raw.task || raw.taskFromPrompt)) Object.assign(raw, { task: short(file.title, 56), taskFromPrompt: false })
+    if (file.title && (!raw.task || raw.taskFromPrompt)) Object.assign(raw, { task: short(file.title, 56), title: file.title, taskFromPrompt: false })
     const id = file.id
     const t = Date.parse(entry.timestamp) || Date.now()
     if (entry.type === 'system') {
