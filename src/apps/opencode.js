@@ -23,6 +23,7 @@ export class OpenCode {
     this.orders = new Map()
     this.asks = new Map()
     this.roles = new Map()
+    this.asked = new Map()     // when the person said something
     this.done = new Set()
     this.words = new Map()
     this.opened = []           // the ones we started ourselves
@@ -110,7 +111,7 @@ export class OpenCode {
       else this.world.put(id, { phase: 'work', can, moved: Date.now() })
     } else if (type === 'session.idle') this.idle(id, session)
     else if (type === 'session.error') { this.world.put(id, { phase: 'lost' }); this.world.log(id, 'Something broke', 'fail') }
-    else if (type === 'message.updated') this.roles.set(p.info.id, p.info.role)
+    else if (type === 'message.updated') { this.roles.set(p.info.id, p.info.role); if (p.info.role === 'user') this.asked.set(p.info.id, p.info.time?.created) }
     else if (type === 'message.part.updated') this.part(id, session, p.part)
     else if (type === 'permission.asked') this.ask(id, p.id, { kind: 'allow', q: p.permission === 'bash' ? 'Can I run this?' : p.permission === 'edit' ? 'Can I change this?' : `Can I use ${short(p.permission.replaceAll('_', ' '), 32)}?`, options: ['Yes', 'No'], detail: String(p.metadata?.command ?? p.metadata?.diff ?? (p.patterns ?? []).join('\n')).slice(0, 6000) }, { type: 'permission' })
     else if (type === 'question.asked') this.question(id, p.id, p.questions, [])
@@ -128,7 +129,7 @@ export class OpenCode {
     const role = this.roles.get(part.messageID)
     const time = part.time?.end ?? part.time?.start ?? part.state?.time?.end
     if (part.type === 'text' && part.text?.trim()) {
-      if (role === 'user') { if (!part.synthetic && !this.done.has(part.id)) { this.done.add(part.id); this.work.asked(id, part.text, time) } return }
+      if (role === 'user') { if (!part.synthetic && !this.done.has(part.id)) { this.done.add(part.id); const raw = this.world.get(id); if (raw.phase !== 'work' || !raw.turn) raw.turn = this.asked.get(part.messageID) ?? time; this.work.asked(id, part.text, time) } return }
       this.words.set(session, part.text)
       if (part.time?.end && !this.done.has(part.id)) { this.done.add(part.id); this.work.said(id, part.text, time) }
       return

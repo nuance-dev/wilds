@@ -4,10 +4,11 @@ import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } fr
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { firstLine, personWords, short } from '../text.js'
-import { folderIn, readStart } from '../home.js'
+import { backwards, folderIn, readStart } from '../home.js'
 import { justWords } from '../mail.js'
 
 const DAY = 86_400_000
+const mark = /"type":\s*"(task_started|task_complete|turn_aborted)"/
 const list = (dir) => { try { return readdirSync(dir) } catch { return [] } }
 const parse = (line) => { try { return JSON.parse(line) } catch { return null } }
 
@@ -111,11 +112,17 @@ export class Rollouts {
       }
       const from = Math.max(file.at, size - most)
       const lines = ((from === file.at ? file.rest : '') + part(from, size)).split('\n')
-      if (from !== file.at) lines.shift()
+      const cut = from !== file.at
+      if (cut) lines.shift()
       file.at = size
       file.rest = lines.pop()
       // Newer versions tell each thing they did in one line, older ones only in pieces.
       file.items ||= lines.some((line) => line.includes('"type":"item_completed"'))
+      // A turn can be longer than the part that is read. Whether one runs, and since when, is further back.
+      if (cut && file.id && !lines.some((line) => mark.test(line)) && Date.now() - mtimeMs < 3 * 3_600_000) {
+        const entry = backwards(path, from, (line) => (mark.test(line) ? parse(line) : undefined))
+        if (entry) this.line(file, entry)
+      }
       if (file.id) for (const line of lines) this.line(file, parse(utf8(line)))
     } finally { closeSync(handle) }
   }
@@ -142,7 +149,7 @@ export class Rollouts {
     const t = Date.parse(entry.timestamp) || Date.now()
     if (entry.type === 'turn_context' && p.model) world.put(id, { model: p.model })
     if (entry.type === 'event_msg') {
-      if (p.type === 'task_started') { file.running = true; world.put(id, { phase: 'work', moved: t }) }
+      if (p.type === 'task_started') { file.running = true; world.put(id, { phase: 'work', turn: t, moved: t }) }
       if (p.type === 'item_completed' && p.item) this.codex.item(id.slice(6), asLive(p.item), t)
       if (p.type === 'task_complete') { file.running = false; work.finished(id, p.last_agent_message ?? '', t) }
       if (p.type === 'turn_aborted') { file.running = false; world.put(id, { phase: 'done', ask: null }); world.log(id, 'Stopped', 'fail', { t }) }

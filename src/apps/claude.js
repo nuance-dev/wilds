@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { basename, dirname, join, sep } from 'node:path'
-import { at, folderIn, readJson, user } from '../home.js'
+import { at, backwards, folderIn, readJson, user } from '../home.js'
 import { Recorder, Tape } from '../history.js'
 import { fromPerson, justWords, Mail, withFiles } from '../mail.js'
 import { tooWide } from '../gallery.js'
@@ -140,6 +140,13 @@ export class Claude {
       try { entry = JSON.parse(line) } catch { continue }
       this.entry(file, entry)
     }
+    // It has been at this for so long that what it was asked lies before the part that was read.
+    const raw = skipped && this.world.get(file.id)
+    if (raw?.phase === 'work' && raw.turn === undefined && Date.now() - touched < DAY) raw.turn = backwards(file.path, from, (line) => {
+      if (line.includes('"subtype":"turn_duration"')) return null
+      if (!line.includes('"type":"user"') || line.includes('"type":"tool_result"')) return
+      try { const entry = JSON.parse(line); return entry.isMeta || entry.isCompactSummary || !typed(entry) ? undefined : Date.parse(entry.timestamp) } catch {}
+    })
   }
 
   beginning(file, lines) {
@@ -204,6 +211,7 @@ export class Claude {
       if (entry.isMeta || entry.isCompactSummary) return
       const words = typed(entry)
       if (/^\[Request interrupted/.test(words)) { this.world.put(id, { phase: 'done', running: null, ask: null }); this.world.log(id, 'Stopped', 'fail', { t }); return }
+      if (words || (raw.phase !== 'work' && content.some((block) => block.type === 'text'))) raw.turn = t
       if (words) this.work.asked(id, words, t)
       for (const block of content) {
         if (block.type === 'image' && block.source?.data) this.work.image(id, block.source.data, block.source.media_type, t)

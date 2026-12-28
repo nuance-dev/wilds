@@ -59,6 +59,7 @@ A project nobody touched for a week, up to about a month, comes with its newest 
   praise, scold,             // counts
   can: ['say','allow','stop','fire','replace','praise','scold'], // show only these; empty when Wilds can only watch
   since: ms, updated: ms,
+  busy?: ms,                 // when the turn that runs now began. Only while state is 'work', and only if its app recorded it
   model?: string,
 }
 ```

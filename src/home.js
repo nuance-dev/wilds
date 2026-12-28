@@ -45,6 +45,24 @@ export function readStart(path, most) {
   try { const bytes = Buffer.alloc(most); return bytes.toString('utf8', 0, readSync(file, bytes, 0, most, 0)) } finally { closeSync(file) }
 }
 
+// Goes back through a file from a place in it, line by line, until one line has an answer.
+export function backwards(path, from, answer, most = 24_000_000) {
+  const handle = openSync(path, 'r'), piece = 1_000_000
+  try {
+    let rest = Buffer.alloc(0)
+    for (let end = from; end > 0 && from - end < most; end -= piece) {
+      const start = Math.max(0, end - piece), bytes = Buffer.alloc(end - start)
+      readSync(handle, bytes, 0, bytes.length, start)
+      const whole = Buffer.concat([bytes, rest]), first = start ? whole.indexOf(10) + 1 : 0
+      if (start && !first) { rest = whole; continue }
+      rest = whole.subarray(0, first)
+      const lines = whole.subarray(first).toString('utf8').split('\n')
+      for (let i = lines.length - 1; i >= 0; i--) { const found = answer(lines[i]); if (found !== undefined) return found }
+    }
+  } finally { closeSync(handle) }
+  return null
+}
+
 // The folder a conversation was started in, from its first lines.
 export function folderIn(path) {
   for (const most of [8_000, 200_000]) {

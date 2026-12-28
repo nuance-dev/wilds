@@ -188,7 +188,7 @@ export class Codex {
         if (this.seen.get(turn.id) === key) continue
         this.seen.set(turn.id, key)
         for (const item of turn.items ?? []) this.item(thread, item, (item.completedAtMs ?? (turn.startedAt ?? 0) * 1000) || undefined)
-        if (turn.status === 'inProgress') this.turns.set(thread, turn.id)
+        if (turn.status === 'inProgress') { this.turns.set(thread, turn.id); if (this.world.has(`codex:${thread}`) && turn.startedAt) this.world.put(`codex:${thread}`, { turn: turn.startedAt * 1000 }) }
         else this.ended(thread, turn)
       }
     } catch {}
@@ -251,7 +251,7 @@ export class Codex {
         if (p.status.type === 'active') { this.world.put(id, { phase: 'work', moved: Date.now() }); this.follow(p.threadId) }
         if (p.status.type === 'systemError') this.world.put(id, { phase: 'lost' })
         break
-      case 'turn/started': this.turns.set(p.threadId, p.turn.id); if (this.world.has(id)) this.world.put(id, { phase: 'work', ask: null, moved: Date.now() }); break
+      case 'turn/started': this.turns.set(p.threadId, p.turn.id); if (this.world.has(id)) this.world.put(id, { phase: 'work', ask: null, turn: (p.turn.startedAt ?? 0) * 1000 || Date.now(), moved: Date.now() }); break
       case 'turn/completed': this.seen.set(p.turn.id, `${p.turn.id} ${p.turn.status}`); this.ended(p.threadId, p.turn); break
       case 'item/started': if (this.world.has(id)) this.world.put(id, { running: p.item.type === 'commandExecution' ? 'command' : null, moved: Date.now() }); break
       case 'item/completed': this.item(p.threadId, p.item, p.completedAtMs); break
