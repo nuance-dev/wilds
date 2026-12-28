@@ -155,14 +155,35 @@ export async function fetched(shot) {
   if (!reply.ok) throw 0;
   const all = await createImageBitmap(await reply.blob()),
     W = all.width,
-    H = Math.min(all.height, Math.ceil(W * 1.2)), // of a long one only the top is shown
+    top = Math.round(begins(all)),
+    H = Math.min(all.height - top, Math.ceil(W * 1.2)), // of a long one only the top is shown
     k = Math.min(1, WIDE / W);
   let pic = all;
   if (k < 1 || H < all.height) {
-    pic = await createImageBitmap(all, 0, 0, W, H, { resizeWidth: Math.round(W * k), resizeHeight: Math.max(1, Math.round(H * k)), resizeQuality: 'high' });
+    pic = await createImageBitmap(all, 0, top, W, H, { resizeWidth: Math.round(W * k), resizeHeight: Math.max(1, Math.round(H * k)), resizeQuality: 'high' });
     all.close();
   }
   keep(shot.src, { ok: true, pic, since: performance.now() });
+}
+// a long page may begin with nothing at all: where does it start to say something? In pixels from its top
+function begins(all) {
+  const { width: W, height: H } = all;
+  if (H / W <= 1.1) return 0;
+  const w = 48,
+    h = Math.min(480, Math.round((H * w) / W)),
+    g = canvas(w, h, { willReadFrequently: true });
+  g.drawImage(all, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data,
+    other = (i) => Math.abs(d[i] - d[0]) + Math.abs(d[i + 1] - d[1]) + Math.abs(d[i + 2] - d[2]) > 40;
+  let y = 0;
+  for (; y < h; y++) {
+    let n = 0;
+    for (let x = 0; x < w; x++) if (other((y * w + x) * 4)) n++;
+    if (n > 1) break;
+  }
+  const at = (y / h) * H;
+  // little room above it is how pages are made. A page without anything on it stays as it is
+  return y === h || at < W * 0.25 ? 0 : Math.max(0, Math.min(at - W * 0.08, H - W * 0.6));
 }
 /** can it be shown? 1: yes, 0: it is still on its way, -1: no */
 export function ready(shot, need = 1e6) {
