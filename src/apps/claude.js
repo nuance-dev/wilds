@@ -129,6 +129,7 @@ export class Claude {
       let entry
       try { entry = JSON.parse(line) } catch { continue }
       file.began ??= Date.parse(entry.timestamp) || undefined
+      file.cwd ??= entry.cwd
       if (entry.type === 'ai-title' && entry.aiTitle) file.title ??= entry.aiTitle
       if (entry.type !== 'user' || entry.isMeta || entry.isCompactSummary) continue
       const words = typed(entry)
@@ -139,6 +140,8 @@ export class Claude {
   }
 
   person(file, entry = {}) {
+    // An agent can walk into other folders. It belongs to the one it was started in.
+    if (file.cwd) entry = { ...entry, cwd: file.cwd }
     const known = this.world.get(file.id)
     if (known) {
       if (entry.cwd && !known.cwd) this.world.put(file.id, { cwd: entry.cwd })

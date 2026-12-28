@@ -14,9 +14,31 @@ export function short(text, most = 64) {
   return (space > most * 0.6 ? cut.slice(0, space) : cut) + '…'
 }
 
+// Addresses and long paths are for computers. A person reads where they lead.
+const placeOf = (url) => {
+  try {
+    const { hostname, pathname, port } = new URL(url), way = pathname.split('/').filter(Boolean)
+    if (/^(localhost|127\.0\.0\.1)$/.test(hostname)) return `localhost${port && `:${port}`}`
+    return /^(www\.)?(github|gitlab)\.com$/.test(hostname) && way.length > 1 ? way[1].replace(/\.git$/, '') : hostname.replace(/^www\./, '')
+  } catch { return '' }
+}
+export const readable = (text) => String(text ?? '')
+  .replace(/!?\[([^\]\n]*)\]\((?:<[^>\n]*>|[^()\s]*(?:\([^()\s]*\)[^()\s]*)*)\)/g, '$1')
+  .replace(/<?\bhttps?:\/\/[^\s<>"'`)\]]+>?/gi, (url) => { const [, open, address, end] = url.match(/^(<?)(.*?)([.,;:!?]*)>?$/); return placeOf(address) + end })
+  .replace(/(^|[\s("'`])(?:file:\/\/)?(?:~|[A-Za-z]:)?(?:[\\/][\w@%+.-]+){2,}[\\/]?(?=$|[\s)"'`,;:!?.])/g, (path, before) => before + basename(path.trim().replaceAll('\\', '/').replace(/["'`(]/g, '')))
+
+// Words a person would say, and not data, code or what a program printed.
+export const isSpeech = (line) => {
+  const text = String(line ?? '').trim(), letters = text.match(/[\p{L}\p{M}]/gu)?.length ?? 0
+  return letters > 1 && letters / text.replace(/\s/g, '').length > 0.6
+    && !/^([{}<>$|\\/]|\[["{\d[]|[\w-]+=\S|["'][\w-]+["']\s*:|(at|import|const|let|var|function|export|return)\s.*[;{]|(npm|yarn|pnpm|error|warn(ing)?|info|debug|traceback)[\s:!]+(err|warn|info|\(|\[|\w+\/))/i.test(text)
+    && !/[;{}]$|=>|\S{45,}/.test(text)
+}
+
 // The part of a message a person reads first.
 export function firstLine(text, most) {
-  const line = String(text ?? '').split('\n').map((l) => l.trim()).find((l) => l && !/^([-=*_#`]+|<[^>]+>)$/.test(l))
+  const lines = String(text ?? '').replace(/^(```|~~~)[\s\S]*?^\1.*$/gm, '').split('\n').map((l) => readable(l).trim()).filter((l) => l && !/^([-=*_#`~|:\s]+|<[^>]+>)$/.test(l))
+  const line = lines.find(isSpeech) ?? lines[0]
   const sentence = line?.match(/^.{12,}?[.!?](?=\s|$)/)?.[0]
   return short(sentence ?? line ?? '', most)
 }

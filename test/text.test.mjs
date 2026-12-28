@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { firstLine, isCheck, localPages, ownWords, sayCommand, seenFiles, short } from '../src/text.js'
+import { firstLine, isCheck, isSpeech, localPages, ownWords, sayCommand, seenFiles, short } from '../src/text.js'
 import { lastQuestion } from '../src/work.js'
 
 test('long words get short, without hidden characters', () => {
@@ -8,6 +8,12 @@ test('long words get short, without hidden characters', () => {
   assert.ok(short('word '.repeat(40), 30).length <= 30)
 })
 test('a message is known by its first sentence', () => assert.equal(firstLine('\n# Title\n\nMore'), 'Title'))
+test('only words a person would say are said', () => {
+  const says = { 'See https://github.com/one/wilds/pull/12 for it.': 'See wilds for it.', '[The plan](https://x.y/z?a=1) is ready': 'The plan is ready', '/srv/work/game/src/main.js is fixed': 'main.js is fixed', '```\n{"a":1}\n```\nThe moon bounces.': 'The moon bounces.', '$ ls -la\nNow the door opens.': 'Now the door opens.', '完成了': '完成了', 'Try either/or first': 'Try either/or first' }
+  for (const [text, line] of Object.entries(says)) assert.equal(firstLine(text), line)
+  for (const line of ['{"ok":true}', 'npm ERR! code 1', '12:30 45% | 33', '["a","b"]', 'const a = 1;', 'x'.repeat(60)]) assert.ok(!isSpeech(line), line)
+  assert.ok(isSpeech('Done.') && isSpeech('Import is slow (still)'))
+})
 test('commands become plain words', () => {
   assert.equal(sayCommand("/bin/bash -lc 'npm test'"), 'Checked it: passed')
   assert.equal(sayCommand('git commit -m x'), 'Saved the work')
