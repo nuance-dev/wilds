@@ -250,7 +250,7 @@ export class Stones {
     const S = this.shelves[tier],
       c = S.g.canvas,
       h = tier > 1 ? Math.round(c.height * this.cut) : c.height;
-    if (!paintShot(S.g, c.width, h, s.shot(), s.agent, this.now + s.seed * 40)) return false;
+    if (!paintShot(S.g, c.width, h, tier > 2 && s.asks ? { kind: 'text', text: s.asks } : s.shot(), s.agent, this.now + s.seed * 40)) return false;
     if (tier > 1) paintLine(S.g, h, c.width, c.height - h, s.agent);
     S.put(tier ? s.slot : s.cell);
     s.last = this.now;

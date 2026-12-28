@@ -222,7 +222,7 @@ export const hand = {
         ['sheet', 'Bolts we have', { cols: ['Bolt', 'Need', 'Have', 'Each'], rows: [['12 mm', 0, 64, '0.04'], ['10 mm', 6, 0, '0.05'], ['8 mm', 2, 31, '0.04'], ['Pin, 2 mm', 14, 220, '0.02'], ['Washer', 8, 90, '0.01']], fx: '=B3-C3' }], // prettier-ignore
         ['bolt', '{place}, 10 mm', { say: 'Flush, at last', sub: 'At {place}', col: '{col}', fixed: 1 }],
       ],
-      ['Buy 40 shorter bolts?', 'Buy them', 'Cut the long ones', '2 altogether. Cutting takes an hour and leaves an edge.'],
+      ['Buy 40 shorter bolts?', 'Buy shorter ones', 'Cut the long ones', 'Two euros for all 40. Cutting takes an hour and leaves an edge.'],
     ],
     bed: [
       'keeper',
@@ -465,7 +465,7 @@ export const hand = {
       ['{n:26-44} votes in', 'Somebody voted twice', 'Somebody drew a frog', 'Counted the frog', 'It is close', 'Counted again'],
       [
         ['chips', 'The vote', { win: 2 }],
-        ['grasp', 'In {col}', { col: '{col}', thing: '{holds}' }],
+        ['grasp', 'In Frog', { col: 'Frog', thing: '{holds}' }],
       ],
       ['Frog won. Print it in Frog?', 'Frog', 'Ask again', 'By six votes. Tangerine came second.'],
     ],

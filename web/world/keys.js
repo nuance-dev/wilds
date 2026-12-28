@@ -52,13 +52,25 @@ export class Keys {
   /** what a stone offers: { options, ask, detail } or nothing. scale: how much larger the letters must be to be read on this screen */
   offer(s, what, scale = 1) {
     const sig = what ? JSON.stringify([what, scale]) : '';
+    let face = '';
     if (s === this.want?.s && sig === this.want.sig) return;
     if (!what && !this.want) return;
+    // more than the foot can hold: the question takes the place of the picture, whole
+    if (what && [what.ask, what.detail].some((t, i) => t && this.long(t, scale, i))) {
+      face = [what.ask, what.detail].filter(Boolean).join('\n');
+      what = { ...what, ask: '', detail: '' };
+    }
+    for (const [q, t] of [[this.want?.s, ''], [s, face]]) if (q && (q.asks || '') !== t) Object.assign(q, { asks: t, dirty: true });
     this.want = what ? { s, what, sig, scale } : null;
     this.over = this.down = -1;
   }
   lift(s) {
     return s === this.on?.s ? this.up * s.size : 0;
+  }
+  long(t, scale, small) {
+    const f = (small ? 0.066 : 0.088) * Math.min(scale, 1.25) * 0.78;
+    this.g.font = `${small ? 500 : 640} ${f * PX}px ${SANS}`;
+    return wrap(this.g, t, W * 0.97 * PX, 9).length > 3;
   }
   // where everything goes, largest letters first
   lay({ options, ask, detail }, scale) {
@@ -131,7 +143,7 @@ export class Keys {
     const { g } = this,
       c = g.canvas,
       { keys, text, low } = this.lay(what, scale);
-    this.on = { s, sig, keys, rise: Math.max(0.05, 0.11 - low) };
+    this.on = { s, sig, keys, rise: Math.max(0.05, 0.17 - low) };
     this.n = keys.length;
     this.rect.forEach((v, i) => (keys[i] ? v.set(...keys[i]) : v.set(0, 0, 0, 0)));
     this.hit.forEach((v, i) => v.set(0, 0, i === 0 && keys.length > 1 ? 1 : 0, 0));

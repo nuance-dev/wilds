@@ -1284,10 +1284,10 @@ export const bakery = {
       ['Bigger bread', 'Red like the oven', 'Only one button', 'Looks good at 5 am'],
       [
         ['site', '{page}, first', { site: 3, brand: 'Slow Oven', head: 'Bread, when it is ready', sub: 'Order tonight. Collect at seven.' }],
-        ['site', '{page}, louder', { site: 2 }],
         ['dish', 'Photo for it', { dish: 'bread' }],
+        ['site', '{page}, louder', { site: 2, brand: 'Slow Oven', head: 'Bread, when it is ready', sub: 'Order tonight. Collect at seven.' }],
       ],
-      ['Put the site online?', 'Ship', 'One more pass', 'It works on every phone we have. Hours are right.'],
+      ['Put the site online?', 'Put it online', 'One more pass', 'It works on every phone we have. Hours are right.'],
     ],
     words: [
       'writer',

@@ -24,7 +24,7 @@ void main(){
   if(bone>.5){ float hg=.8*smoothstep(0.,.5,t)*(1.-smoothstep(1.,4.,stf(ty))); vec3 a0w=vec4(A,1.)*H; vec3 rp=vec4(p,1.)*H,rq=vec4(q,1.)*H; p=mix(rp,a0w+bodyDir(p-A,ci),hg); q=mix(rq,a0w+bodyDir(q-A,ci),hg); N=nl*mat3(H[0].xyz,H[1].xyz,H[2].xyz); if(s5.y<.999){ float k=smoothstep(0.,1.,clamp(s5.y*2.1-.95-r1*.35,0.,1.)); float an=r2*6.283,rr=sqrt(r3)*(.14+s1.x*.30),bn=r1*6.283; vec3 g=vec3(cos(an)*rr,.03+max(0.,1.-rr/(.16+s1.x*.33))*s1.x*.54*sqrt(r1),sin(an)*rr)+ST(0).xyz,qd=vec3(cos(bn),.06,sin(bn))*len; p=mix(g+qd*(t-.5),p,k); q=mix(g+qd*((t<.5?t+e:t-e)-.5),q,k); } }
   else { float pf=ST(3).w,fl=ST(4).w; pf*=(1.-rig)*(ty==2.?.35:1.); fl*=1.-rig; vec3 o=nl*vec3(1.,.15,1.)*len*(pf*(.30+.35*r1)*pow(t,1.2)-fl*.14*t); vec3 o2=vec3(0,-fl*.12*len*t,0); p=bodyDef(p+o+o2,ci); q=bodyDef(q+o+o2,ci); N=bodyDir(nl,ci); }
   p.y=max(p.y,ST(0).y+.006+r1*.02);
-  if(uPath.w>0.&&abs(float(ci)-uLawn)<.5){ vec2 g=A.xz-uPath.xy,f=vec2(sin(uPath.z),cos(uPath.z)); float u=dot(g,f),w=abs(g.x*f.y-g.y*f.x); float k=smoothstep(uPath.w+.30,uPath.w,w)*smoothstep(-.35,-.05,u)*smoothstep(1.3,.5,u)*.74; p.y-=(p.y-A.y)*k; q.y-=(q.y-A.y)*k; }
+  if(uPath.w>0.&&abs(float(ci)-uLawn)<.5){ vec2 g=A.xz-uPath.xy,f=vec2(sin(uPath.z),cos(uPath.z)); float u=dot(g,f),w=abs(g.x*f.y-g.y*f.x); float k=smoothstep(uPath.w+.30,uPath.w,w)*smoothstep(-.35,-.05,u)*smoothstep(3.4,1.4,u)*.86*min(1.,uPath.w*4.); p.y-=(p.y-A.y)*k; q.y-=(q.y-A.y)*k; }
   // the coat arrives after the body does: two lags, blended by each strand's own weight
   float stiff=ty<.5?1.:ty==1.?.42:ty==2.?.8:ty==3.?.35:ty==4.?1.15:ty==5.?.12:.4; stiff*=1.-rig; vec3 lag=mix(ST(3).xyz,ST(4).xyz,r1*.7)*stiff; float tt=pow(t,1.55);
   float gu=(vn(vec3(p.xz*.55-uWind.xz*uTime*.75,uTime*.11))-.33)*1.6; vec3 wd=uWind.xyz*uWind.w*(gu+.28*sin(uTime*(2.1+r2*1.7)+seed*50.+p.y*2.)*(.3+gu))*stiff*s9.z*min(1.,.42/len);
@@ -72,7 +72,7 @@ ${flat ? /* glsl */`  float d=max(nl,0.); c=alb*(S*(d+.0)+am)+alb*sqrt(alb+.002)
 }`;
 const DFRAG = `precision highp float; out vec4 o; void main(){ o=vec4(1.); }`;
 function strip(cols, segs) { const p = [], ix = []; for (let j = 0; j <= segs; j++) for (let i = 0; i < cols; i++) p.push(i / (cols - 1) * 2 - 1, j / segs); for (let j = 0; j < segs; j++) for (let i = 0; i < cols - 1; i++) { const a = j * cols + i; ix.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols); } return { p: new THREE.BufferAttribute(new Float32Array(p), 2), i: new THREE.BufferAttribute(new Uint16Array(ix), 1) }; }
-const PATH = { value: new THREE.Vector4() };
+export const PATH = { value: new THREE.Vector4() }; // grass that lies down before a stone: x, z, towards whom, half its width
 export const LAWN = { value: -1 }; // the row of whatever grows
 const mk = (flat, depth) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: depth ? VERT(flat, depth) : sinks(VERT(flat, depth)), fragmentShader: depth ? DFRAG : FRAG(flat), side: THREE.DoubleSide, uniforms: pickU({ uFat: { value: 1 }, uPath: PATH, uLawn: LAWN, ...(depth ? { uPix: { value: 0.006 } } : {}) }) });
 let M = null; export const strandMats = () => (M ||= { hair: mk(false, false), flat: mk(true, false), hairD: mk(false, true), flatD: mk(true, true) });

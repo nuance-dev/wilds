@@ -135,8 +135,9 @@ function words(g, w, h, shot) {
       g.fillStyle = '#f5f1e7';
       g.fillRect(0, 0, w, h);
     } else stone(g, w, h);
-    const f = h * clamp(1.9 / Math.sqrt(text.length + 12), 0.066, 0.17);
-    g.font = `550 ${f}px ${SANS}`;
+    let f = h * clamp(1.9 / Math.sqrt(text.length + 12), 0.066, 0.17);
+    const fits = () => ((g.font = `550 ${f}px ${SANS}`), wrap(g, text, w * 0.88, 99).length * f * 1.25 <= h * 0.9);
+    while (!fits() && f > h * 0.05) f *= 0.95;
     const L = wrap(g, text, w * 0.88, Math.floor((h * 0.9) / (f * 1.25)));
     L.forEach((s, i) => chisel(g, s, w * 0.06, h / 2 + (i - (L.length - 1) / 2) * f * 1.25, f));
   }
