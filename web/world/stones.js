@@ -280,7 +280,7 @@ export class Stones {
     s.job = true;
     order(to, shot, s.agent, this.now + s.seed * 40, (ok) => {
       s.job = false;
-      if (!ok) return void (s.here = shot); // then it has to be painted here
+      if (!ok) return void (s.here = shot ?? null); // then it has to be painted here
       const fit = to.every((q) => q.ok());
       if (fit) s.last = this.now;
       if (to[0].i === s.cell && to[0].sheet === this.shelves[0]) s.shown ||= 1e-3;
@@ -366,7 +366,7 @@ export class Stones {
       if (!all) {
         const shot = this.face(s, s.tier);
         if (s.job) continue;
-        if (s.here !== shot && away(shot)) {
+        if (s.here !== (shot ?? null) && away(shot)) {
           if (pending() < 4) this.send(s);
           continue;
         }
