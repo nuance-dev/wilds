@@ -403,8 +403,10 @@ export class Stones {
     });
   }
   // does a ray land on the picture?
-  hit(ray, s) {
-    const [a, b, , d] = this.corners(s).map((p) => new THREE.Vector3(...p)),
+  hit(ray, s, whole = false) {
+    // whole: anywhere on the stone, with its keys and what is asked
+    const h = STONE.h / 2 + 0.04,
+      [a, b, , d] = (whole ? this.spots(s, [0, h - 0.04, STONE.w / 2 + 0.04, h]) : this.corners(s)).map((p) => new THREE.Vector3(...p)),
       X = b.sub(a),
       Y = d.sub(a),
       n = X.clone().cross(Y),

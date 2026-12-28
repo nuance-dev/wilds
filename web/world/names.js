@@ -261,8 +261,8 @@ export class Names {
   }
   // letters that grow would run up their own beach: how far out they have to float to stay whole
   afloat(e, k) {
-    if (this.map || !e.sea) return 0;
-    for (let s = 0; s < 4; s += 0.4) {
+    if (!e.sea || (this.map && e.c)) return 0;
+    for (let s = 0, far = this.map ? 2.5 : 4; s < far; s += 0.4) {
       let dry = 0;
       for (let i = 0; i <= 12 && !dry; i++) for (const j of [0.1, 0.5, 0.9]) if (this.terra.height(e.x + (i / 12 - 0.5) * e.w * k, e.z + s + e.d * k * j) > -0.1) dry++;
       if (!dry) return s;
@@ -270,21 +270,22 @@ export class Names {
     return 0;
   }
   // a name behind a mountain is not a name any more. From high above it is written over the land, as on a map
-  hidden(e, k) {
-    const c = this.cam.position;
+  hidden(e, k, off) {
+    const c = this.cam.position,
+      most = this.map ? this.lax : 1;
     let n = 0;
-    for (let i = 0; i < 9; i++) {
-      const x = e.x + (i / 8 - 0.5) * e.w * k * 0.96,
-        z = e.z + e.d * k * 0.5,
+    for (let i = 0; i < 26; i++) {
+      const x = e.x + ((i % 13) / 12 - 0.5) * e.w * k * 0.96,
+        z = e.z + off + e.d * k * (i < 13 ? 0.7 : 0.3),
         L = Math.hypot(c.x - x, c.z - z),
         up = (c.y - e.y) / L;
-      for (let s = 1.2; s < Math.min(L, 40); s += Math.min(s * 0.32, 1.6))
-        if (this.terra.height(x + ((c.x - x) / L) * s, z + ((c.z - z) / L) * s) > e.y + s * up + (s > 5 ? -0.5 : 0.1)) {
-          n++;
+      for (let s = this.map && !e.c ? 0.3 : 1.2; s < Math.min(L, 40); s += Math.min(s * 0.32, 1.2))
+        if (this.terra.height(x + ((c.x - x) / L) * s, z + ((c.z - z) / L) * s) > e.y + s * up + (s > 5 ? -0.3 : 0.1)) {
+          if (++n > most) return true;
           break;
         }
     }
-    return n > (this.map ? this.lax : 1);
+    return false;
   }
   /** quiet: nobody should be named now, because you are looking at someone or at a work */
   step(dt, cam, W, H, quiet, all) {
@@ -319,7 +320,7 @@ export class Names {
         // it only moves while nobody can see it
         const spots = (e.a < 0.05 || unseen) && e.spots?.length > 1 ? e.spots : [null];
         // first where nothing stands before a single letter, then where a peak may touch one
-        if (![0, 2].some((lax) => ((this.lax = lax), [1, 0.76].some((less) => spots.some((at) => this.fits(e, at, taken, W, H, less)))))) continue;
+        if (![0, 1, 3].some((lax) => ((this.lax = lax), [1, 0.76].some((less) => spots.some((at) => this.fits(e, at, taken, W, H, less)))))) continue;
         room--;
       }
     }
@@ -399,13 +400,17 @@ export class Names {
     if (e.c && px < 7.5) return no();
     const k = e.k * clamp(clamp(px, least, most) / px, 0.3, !e.sea ? 1 : this.many ? 4 : 1.9) * less;
     if ((px * k) / e.k < (e.c ? 7 : 5)) return no();
+    const off = this.afloat(e, k),
+      o0 = e.off;
+    e.off = off;
     R = this.box(e, k);
+    e.off = o0;
     if (R && this.map && !this.lax && (R[0] < 4 || R[2] > W - 4)) return no(); // whole, if there is a place for it
-    if (!R || this.hidden(e, k) || (this.map && !(this.many && this.must.has(e)) && this.over(R, e)) || taken.some((q) => R[0] < q[2] + air && R[2] > q[0] - air && R[1] < q[3] + air / 2 && R[3] > q[1] - air / 2)) return no();
+    if (!R || (this.map && !(this.many && this.must.has(e)) && this.over(R, e)) || taken.some((q) => R[0] < q[2] + air && R[2] > q[0] - air && R[1] < q[3] + air / 2 && R[3] > q[1] - air / 2) || this.hidden(e, k, off)) return no();
     taken.push(R);
     e.want = 1;
     e.aim = k;
-    e.out = this.afloat(e, k);
+    e.out = off;
     if (at && (at[0] !== was[0] || at[1] !== was[1])) this.moved = true;
     return true;
   }
