@@ -9,8 +9,14 @@ export const PROSE = {
     'It was Tuesday when the water went down. A boy saw the handlebars first. He thought it was a goat. Four men and a rope got it out before lunch, and somebody rang the bell. It still rang. The frame is red under the mud, with two letters scratched below the seat. The town keeps it in the library until the owner comes. So far three people have been to look, and one of them cried. The baker has offered a lock.',
   river:
     'Begin with the oldest map you can find. The river will be wider on it, and in another place. Walk that line after rain and you will see it is still there, as a dip in the grass. Mark every bridge, drain and fence. Then talk to whoever mows the field. Willow holds a bank better than stone, and costs less. Leave dead trees where they fall. Fish came back in the second spring. The herons knew before we did.',
+  shop:
+    'We have sold it for three years and it is the one people write to us about. Most orders are for one or two pieces. They come in on Monday and leave the same day. A box has to survive two vans and a doorstep. The old one did not, so we paid for new pieces instead of better boxes. We would like fewer deliveries and larger ones. You get a date for each, a month ahead. If we sell more than we think, we ask before we order.',
+  market:
+    'The market opens at five and closes at eleven, on the nights in the list. Tents, tables and lights are ours. Bring your own kitchen and a cloth that wipes clean. Water is at the wall and power is under the grey lid. Vans leave the square by half past four. The gate counts people, and you see the numbers the next morning. Money is paid out every Monday. If you cannot come, tell us the day before and somebody else can have the night.',
   wheat:
     'May decides most of it. A dry May costs a tonne, whatever July does. We used thirty years of rain and the yields the farm wrote down by hand. Hail is not in the model. It cannot be. The hill field drains fast and should be cut first. The wet corner can wait until the twentieth. The farmer guessed 7.2 without a computer.',
+  contract:
+    'The wheat is weighed at the farm and again at the mill, and the mill’s weight counts. A sample is taken from every load and kept for 60 days. The first load leaves on the ninth of August and the last before the end of the month. If a truck cannot come, both sides agree on a new day within the week. The farm covers the grain until it is loaded. After that it belongs to the mill. Either side may end this in writing before the first load. Changes count only when both have signed them.',
   tenant:
     'The boiler stopped on 4 March. It was reported the same day by phone and again in writing on the ninth. The letter of 14 March promises a repair by the end of the month. Nobody came. The meter shows no gas used for 61 days. During that time the rent was paid in full and on the first. On 20 May it went up. No reason was given.',
 };

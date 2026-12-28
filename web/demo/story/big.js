@@ -1,4 +1,4 @@
-// The six largest projects. A topic is [role, task, log, shots, ask?]; {name} picks from `words`, {n:3-40} a number that
+// Five projects. A topic is [role, task, log, shots, ask?]; {name} picks from `words`, {n:3-40} a number that
 // stays the same for that one agent. A shot is [kind, title, words and numbers for the painter].
 export const game = {
   id: 'dunes',
@@ -15,21 +15,11 @@ export const game = {
   lead: ['Playing everyone’s build', 'Choosing what to cut', 'Making it one game', 'Sending three back'],
   teams: [
     'Game',
-    20,
-    ['glide', 'play', 'story'],
+    14,
+    ['glide', 'play', 'phone', 'level'],
     [
-      [
-        'Levels',
-        90,
-        ['level', 'falls', 'things'],
-        [
-          ['Night', 30, ['night', 'nightfind']],
-          ['Storm', 24, ['storm', 'wind']],
-        ],
-      ],
-      ['Look', 50, ['sand', 'sky', 'level'], [['Scarf', 12, ['scarf']]]],
-      ['Phones', 36, ['phone', 'load']],
-      ['Sound', 24, ['noise', 'tune']],
+      ['Levels', 20, ['level', 'storm', 'sand']],
+      ['Sound', 14, ['noise', 'tune']],
     ],
   ],
   topics: {
@@ -304,17 +294,7 @@ export const film = {
     lang: ['Portuguese', 'Finnish', 'Korean', 'Arabic', 'Polish', 'Welsh', 'Hindi'],
   },
   lead: ['Watching it from the start', 'Choosing the better ending', 'Asking for 4 minutes less', 'Keeping it quiet'],
-  teams: [
-    'Film',
-    20,
-    ['cut', 'script', 'boards'],
-    [
-      ['Edit', 52, ['cut', 'takes', 'ending'], [['Storm scene', 18, ['stormcut', 'takes']]]],
-      ['Grade', 34, ['grade', 'match']],
-      ['Sound', 36, ['sea', 'music', 'subs']],
-      ['Poster', 18, ['poster', 'trailer']],
-    ],
-  ],
+  teams: ['Film', 24, ['cut', 'grade', 'sea', 'poster', 'script']],
   topics: {
     cut: [
       'maker',
@@ -796,16 +776,7 @@ export const sky = {
     thing: ['a slow dot', 'a faint pair', 'something orange', 'a dot with a tail', 'a quick one', 'two dots, or one'],
   },
   lead: ['Deciding what is worth a night', 'Throwing out satellites', 'Comparing three nights', 'Asking for one more look'],
-  teams: [
-    'Sky',
-    12,
-    ['orbit', 'report'],
-    [
-      ['Moving dots', 48, ['dot', 'path', 'skycode']],
-      ['Cleaning', 34, ['clean', 'planet']],
-      ['Names', 16, ['name', 'orbit']],
-    ],
-  ],
+  teams: ['Sky', 20, ['dot', 'clean', 'name', 'path']],
   topics: {
     dot: [
       'scout',

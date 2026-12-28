@@ -191,22 +191,214 @@ export const shop = {
   kind: 'shop',
   work: 'website',
   look: 'shop',
+  src: 'From the shop’s own books',
+  exact: true,
   tint: '#d9543f',
   words: {
-    item: ['the hat lamp', 'the slow kettle', 'the rim cup', 'the kitchen chair', 'the belly vase'],
-    thing: ['lamp', 'kettle', 'cup', 'chair', 'vase'],
+    item: [
+      ...['the hat lamp', 'the slow kettle', 'the rim cup', 'the kitchen chair', 'the belly vase'],
+      ...['the reading lamp', 'the travel kettle', 'the soup cup', 'the desk chair', 'the tall vase'],
+    ],
+    thing: ['lamp', 'kettle', 'cup', 'chair', 'vase', 'lamp', 'kettle', 'cup', 'chair', 'vase'],
+    month: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October'],
   },
   lead: ['Deciding what goes in the window', 'Reading every complaint', 'Setting one price for all'],
   teams: [
     'Shop',
-    14,
-    ['sale', 'stock', 'price'],
+    20,
+    ['price', 'sale', 'orders', 'books'],
     [
-      ['Pages', 20, ['shoot', 'page', 'pay']],
-      ['Customers', 14, ['answer', 'back']],
+      [
+        'Orders',
+        90,
+        ['orders', 'late', 'supplier'],
+        [
+          ['Packing', 30, ['stock', 'orders']],
+          ['Returns', 24, ['answer', 'back']],
+        ],
+      ],
+      ['Pages', 50, ['shoot', 'page', 'pay'], [['Photos', 12, ['shoot']]]],
+      ['Customers', 36, ['answer', 'mail', 'late']],
+      ['Stock', 24, ['supplier', 'stock']],
     ],
   ],
   topics: {
+    orders: [
+      'keeper',
+      'Sending out {n:24-96} orders',
+      ['{n} labels printed', 'Two go to one address', 'One box for both', 'The van leaves at four'],
+      [
+        [
+          'bars',
+          'Orders this week',
+          {
+            say: 'Monday is the big day',
+            rows: [
+              ['Monday', 212],
+              ['Tuesday', 148],
+              ['Wednesday', 131],
+              ['Thursday', 126],
+              ['Friday', 97],
+            ],
+          },
+        ],
+        [
+          'sheet',
+          'Orders today',
+          {
+            cols: ['Order', 'What', 'To', 'Paid', 'Status'],
+            fx: '=COUNTIF(E2:E8, "packed")',
+            rows: [
+              ['1213', 'Hat lamp', 'Leeds', 48, 'sent'],
+              ['1214', 'Rim cup, 6', 'Bristol', 72, 'sent'],
+              ['1215', 'Kitchen chair', 'Cardiff', 129, 'packed'],
+              ['1216', 'Slow kettle', 'York', 64, 'packed'],
+              ['1217', 'Belly vase', 'Glasgow', 55, 'to check'],
+              ['1218', 'Hat lamp, 2', 'Leeds', 96, 'packed'],
+              ['1219', 'Rim cup, 4', 'Norwich', 48, 'new'],
+            ],
+            warn: ['to check'],
+          },
+        ],
+      ],
+      ['Hold the van for 20 minutes?', 'Hold it', 'Let it go', 'Six orders came in after three.'],
+    ],
+    late: [
+      'scout',
+      'Looking for parcel {o:1160-1212}',
+      ['Left us on Monday', 'Sat in Leeds for a day', 'On the van now', 'Told the customer first'],
+      [
+        [
+          'story',
+          'Parcel {o}',
+          {
+            say: 'Parcel {o}, a day late',
+            sub: 'The customer knows, and has a new time',
+            events: [
+              ['Mon 16:00', 'Left the shop'],
+              ['Tue 02:10', 'Leeds, sorted'],
+              ['Wed 02:10', 'Leeds, sorted again', 1],
+              ['Thu 07:40', 'On the van'],
+              ['Thu 14:00', 'At the door'],
+            ],
+          },
+        ],
+        [
+          'lines',
+          'Parcels that come late',
+          {
+            say: 'The new carrier is late half as often',
+            lines: [
+              { name: 'new carrier', from: 9, to: 4 },
+              { name: 'old carrier', from: 8, to: 8 },
+            ],
+            unit: '%',
+            x: ['week 1', 'week 4', 'week 8'],
+          },
+        ],
+      ],
+    ],
+    supplier: [
+      'writer',
+      'Writing an offer to the maker of {item}',
+      ['One price, once', 'Took out “hopefully”', 'Added the boxes', 'Fits one page'],
+      [
+        [
+          'sheet',
+          'Three makers, {item}',
+          {
+            cols: ['Maker', 'Each', 'Weeks', 'Broken'],
+            fx: '=MIN(B2:B4)',
+            rows: [
+              ['Alder & Son', '21.40', 3, '1%'],
+              ['Northlight', '19.90', 7, '4%'],
+              ['Casa Piro', '24.00', 2, '1%'],
+            ],
+            warn: ['4%'],
+          },
+        ],
+        [
+          'doc',
+          'Offer, {item}',
+          {
+            head: '600 pieces in twelve weeks',
+            by: 'Offer to Alder & Son, draft 3',
+            body: [
+              'We would like 50 pieces of {item} a week, for twelve weeks.',
+              '-We hope you can do something about the price.',
+              '+At that number we pay 21.40 each, within 14 days.',
+              '*A stronger box is part of it. Nine of the last 200 came back broken.',
+            ],
+            notes: ['Say the price once', 'Good. Send it'],
+            who: ['Judge', 'Lead'],
+          },
+        ],
+      ],
+      ['Send the offer for {item}?', 'Send', 'One more pass', '21.40 each, 600 pieces, paid in 14 days.'],
+    ],
+    books: [
+      'keeper',
+      'Closing the books for {month}',
+      ['Off by 12', 'It was a refund', 'Adds up', 'A good month'],
+      [
+        [
+          'lines',
+          'Sales and costs',
+          {
+            say: 'Sales grow faster than costs',
+            lines: [
+              { name: 'sales', from: 29, to: 41.3, wob: 0.03 },
+              { name: 'costs', from: 27, to: 35, wob: 0.02 },
+            ],
+            unit: 'k',
+            x: ['6 months ago', '3 months ago', '{month}'],
+          },
+        ],
+        [
+          'sheet',
+          '{month}, closed',
+          {
+            cols: ['What', '{month}', 'Before', 'Change'],
+            rows: [
+              ['Sales', '41,280', '38,110', '+8%'],
+              ['Goods', '-17,900', '-16,700', '+7%'],
+              ['Boxes and post', '-5,140', '-4,930', '+4%'],
+              ['Wages', '-9,600', '-9,600', '0%'],
+              ['Rent', '-2,400', '-2,400', '0%'],
+            ],
+            sum: ['Left', '6,240', '4,480', '+39%'],
+            fx: '=SUM(B2:B6)',
+          },
+        ],
+      ],
+    ],
+    mail: [
+      'writer',
+      'Writing to {r:1800-4200} customers about {item}',
+      ['Shorter first line', 'One picture, one link', 'Read it on a phone', 'Goes out at nine'],
+      [
+        [
+          'heads',
+          'First line of the mail',
+          { list: ['It is back, and there are 200', 'Good news about {item}', 'You asked. It is here again', 'Our biggest sale ever!!'], keep: 0 },
+        ],
+        [
+          'bars',
+          'Who opened it',
+          {
+            say: 'The short one wins',
+            rows: [
+              ['It is back', 47],
+              ['You asked', 41],
+              ['Good news', 29],
+              ['Biggest sale', 12],
+            ],
+            unit: '%',
+          },
+        ],
+      ],
+      ['Send it to {r} people?', 'Send', 'One more pass', 'Sent to 200 first. Nobody left.'],
+    ],
     shoot: [
       'painter',
       'Photographing {item}',
@@ -214,7 +406,7 @@ export const shop = {
       [
         ['packshot', '{item}, first', { thing: '{thing}' }],
         ['packshot', '{item}, warmer', { thing: '{thing}' }],
-        ['product', 'On the page', { thing: '{thing}' }],
+        ['product', 'On the page', { thing: '{thing}', name: '{item}' }],
       ],
     ],
     page: [
@@ -222,15 +414,15 @@ export const shop = {
       'Building the page for {item}',
       ['One photo, one price', 'Cut 6 icons', 'Loads in 0.4 s', 'The button is where thumbs are'],
       [
-        ['product', '{item}', { thing: '{thing}' }],
+        ['product', '{item}', { thing: '{thing}', name: '{item}' }],
         [
           'screen',
           '{item}, on a phone',
           { screen: 'shop', thing: '{thing}', say: 'Price first, then why', points: ['Loads in 0.4 s', 'One button', 'Says when it arrives'] },
         ],
-        ['before', 'Paying for it', { a: 'Pay 48', b: '{item}, with you Thursday' }],
+        ['before', 'Paying for it', {}],
       ],
-      ['Price for {item}: 48 or 55?', '48', '55', 'At 55 we sell a third fewer and earn the same.'],
+      ['Ask 15% more for {item}?', 'Yes, more', 'Leave it', 'We would sell a third fewer and earn the same.'],
     ],
     pay: [
       'maker',
@@ -290,6 +482,7 @@ export const shop = {
           'Returns, {item}',
           {
             cols: ['Order', 'Day', 'Why', 'Kept?'],
+            fx: '=COUNTIF(C2:C6, "broken")',
             rows: [
               ['1187', 2, 'broken', 'no'],
               ['1190', 3, 'broken', 'no'],
@@ -320,9 +513,9 @@ export const shop = {
       'Drawing the sale window for {item}',
       ['Bigger words', 'One thing only', 'Red was too loud', 'Red is fine'],
       [
-        ['sale', 'Window, first', { thing: '{thing}' }],
+        ['sale', 'Window, first', { thing: '{thing}', say: 'Half price, all week' }],
         ['sale', 'Window, louder', { thing: '{thing}', say: 'Half off, whole {thing}' }],
-        ['sale', 'Window, last', { thing: '{thing}' }],
+        ['sale', 'Window, last', { thing: '{thing}', say: 'The last forty' }],
       ],
       ['Put the sale in the window?', 'Ship', 'One more pass', 'It starts at eight tomorrow.'],
     ],
@@ -354,8 +547,8 @@ export const shop = {
           {
             say: 'We run out on the 14th',
             lines: [
-              { name: 'left', from: 210, to: 22, bend: 0.9 },
-              { name: 'sold', from: 10, to: 188 },
+              { name: 'left', from: 210, to: 0, bend: 0.9 },
+              { name: 'sold', from: 0, to: 210 },
             ],
             x: ['1st', '7th', '14th'],
           },
@@ -364,7 +557,7 @@ export const shop = {
     ],
     price: [
       'scout',
-      'Looking at what others ask for {item}',
+      'Looking at what others ask for a lamp',
       ['11 shops', 'We are in the middle', 'Theirs has plastic inside', 'Said so on the page'],
       [
         [
@@ -382,7 +575,7 @@ export const shop = {
             best: 3,
           },
         ],
-        ['product', 'Said it plainly', { thing: '{thing}', words: 'No plastic inside. We opened three others to check.' }],
+        ['product', 'Said it plainly', { thing: 'lamp', words: 'No plastic inside. We opened three others to check.' }],
       ],
     ],
   },
@@ -665,14 +858,175 @@ export const market = {
   name: 'Harbour market',
   kind: 'data',
   work: 'sheet',
+  src: 'From the season’s sheet',
+  exact: true,
   tint: '#3f8f5c',
   words: {
     stall: ['the noodle stall', 'the book table', 'the pottery wheel', 'the band corner', 'the soap maker', 'the second-hand rail'],
     thing: ['chairs', 'cables', 'tents', 'lamps', 'cups', 'buckets'],
+    seller: [
+      ...['Smoke & Salt', 'Bao Bao', 'Two Pans', 'The Pickle Man', 'Oyster Row', 'Little Fire'],
+      ...['Cold Front', 'Green Hour', 'Pepper Street', 'Lantern Tea', 'Crust', 'Sugar Smith'],
+    ],
+    night: ['opening night', 'the first Friday', 'the first Saturday', 'the long weekend', 'the last Friday', 'the last night', 'a rainy night'],
   },
   lead: ['Making the sums agree', 'Leaving room for rain', 'Asking who pays for the tent'],
-  teams: ['Market', 24, ['money', 'need', 'place', 'tell', 'day']],
+  teams: [
+    'Market',
+    20,
+    ['offer', 'day', 'money', 'takings'],
+    [
+      ['Stalls', 52, ['offer', 'place', 'permit'], [['Permits', 18, ['permit']]]],
+      ['Takings', 34, ['money', 'takings']],
+      ['Nights', 36, ['need', 'crew', 'day']],
+      ['Poster', 18, ['need', 'tell']],
+    ],
+  ],
   topics: {
+    takings: [
+      'keeper',
+      'Checking the takings of {seller}',
+      ['Counted twice', 'Off by one bun', 'Same as the bank says', 'Better than last year'],
+      [
+        [
+          'bars',
+          'Takings by stall',
+          {
+            say: 'Pepper Street leads by a fifth',
+            rows: [
+              ['Pepper Street', 29521],
+              ['Smoke & Salt', 24662],
+              ['Bao Bao', 23616],
+              ['Little Fire', 19800],
+              ['Two Pans', 13959],
+              ['Oyster Row', 12432],
+            ],
+            pre: '£',
+          },
+        ],
+        [
+          'sheet',
+          'Takings, this season',
+          {
+            chart: 'Takings',
+            by: 3,
+            cols: ['Stall', 'Nights', 'A night', 'Takings'],
+            rows: [
+              ['Pepper Street', 23, 151, '£29,521'],
+              ['Smoke & Salt', 22, 118, '£24,662'],
+              ['Bao Bao', 24, 164, '£23,616'],
+              ['Little Fire', 20, 132, '£19,800'],
+              ['Two Pans', 18, 141, '£13,959'],
+              ['Oyster Row', 12, 74, '£12,432'],
+            ],
+            sum: ['Together', 119, '', '£123,990'],
+          },
+        ],
+      ],
+    ],
+    offer: [
+      'writer',
+      'Writing the offer for {seller}',
+      ['Rent on the first line', 'One page', 'Took out “synergy”', 'They can sign it standing up'],
+      [
+        [
+          'bars',
+          'What a stall keeps',
+          {
+            say: 'After rent and fee, most of it stays',
+            rows: [
+              ['Pepper Street', 21838],
+              ['Smoke & Salt', 17743],
+              ['Bao Bao', 16462],
+              ['Little Fire', 13824],
+              ['Two Pans', 9044],
+            ],
+            pre: '£',
+          },
+        ],
+        [
+          'doc',
+          'Offer, {seller}',
+          {
+            head: 'A stall by the harbour, for the season',
+            by: 'Offer to {seller}, draft 2',
+            body: [
+              'You get pitch {n:2-24}, with water, light and power.',
+              '-Terms are subject to further discussion.',
+              '+Rent is £180 a night, and 12% of what you sell.',
+              '*If it rains out, you pay nothing for that night.',
+            ],
+            notes: ['Rent first, then the view', 'Ready to send'],
+            who: ['Judge', 'Lead'],
+          },
+        ],
+      ],
+      ['Send the offer to {seller}?', 'Send', 'One more pass', '£180 a night and 12%. Same as the others.'],
+    ],
+    permit: [
+      'writer',
+      'Filling in the permit for {seller}',
+      ['Page 2 wants a map', 'Drew the map', 'Gas is six metres away', 'Signed'],
+      [
+        [
+          'sheet',
+          'Permits',
+          {
+            cols: ['Stall', 'Sent', 'Answer', 'Status'],
+            fx: '=COUNTIF(D2:D7, "waiting")',
+            rows: [
+              ['Smoke & Salt', '2 May', '9 May', 'yes'],
+              ['Bao Bao', '2 May', '9 May', 'yes'],
+              ['Oyster Row', '4 May', '12 May', 'yes'],
+              ['Little Fire', '4 May', '', 'waiting'],
+              ['Crust', '6 May', '', 'waiting'],
+              ['Lantern Tea', '6 May', '11 May', 'yes'],
+            ],
+            warn: ['waiting'],
+          },
+        ],
+        [
+          'doc',
+          'Permit, {seller}',
+          {
+            head: 'Permit to sell food outdoors',
+            by: '{seller}, page 1 of 3',
+            body: [
+              'Pitch {n:2-24}, on the harbour wall, 3 by 3 metres.',
+              'Two gas bottles, fixed, six metres from the crowd.',
+              '-We will try to close on time.',
+              '+Last order at 22:30. Lights out at 23:00.',
+            ],
+            notes: ['They ask for a time, so give one', 'All three pages match'],
+          },
+        ],
+      ],
+      ['Send the permit for {seller}?', 'Send', 'One more pass', 'All three pages checked. Answers take a week.'],
+    ],
+    crew: [
+      'keeper',
+      'Finding the crew for {night}',
+      ['Nine said yes', 'One can only pack up', 'Swapped two', 'Everyone has a break'],
+      [
+        [
+          'sheet',
+          'Crew, {night}',
+          {
+            cols: ['Who', 'From', 'To', 'Does', 'Said yes?'],
+            fx: '=COUNTIF(E2:E7, "yes")',
+            rows: [
+              ['Ines', '14:00', '20:00', 'tents', 'yes'],
+              ['Tomas', '14:00', '20:00', 'power', 'yes'],
+              ['Ruth', '16:30', '23:00', 'gate', 'yes'],
+              ['Dele', '16:30', '23:00', 'gate', 'not yet'],
+              ['Mina', '17:00', '23:30', 'money', 'yes'],
+              ['Oskar', '22:00', '00:30', 'pack up', 'yes'],
+            ],
+            warn: ['not yet'],
+          },
+        ],
+      ],
+    ],
     money: [
       'keeper',
       'Making the money add up for {stall}',
@@ -680,7 +1034,7 @@ export const market = {
       [
         [
           'sheet',
-          'Harbour market, money',
+          'Opening night, money',
           {
             cols: ['What', 'Plan', 'Real', 'Left'],
             rows: [
@@ -740,6 +1094,7 @@ export const market = {
           'Things to find',
           {
             cols: ['Thing', 'Need', 'Have', 'From'],
+            fx: '=B2-C2',
             rows: [
               ['Chairs', 160, 120, 'school'],
               ['Cables', 24, 24, 'theatre'],
@@ -779,8 +1134,8 @@ export const market = {
           'How busy, by hour',
           {
             at: [3, 1.5, 1.3, 2.2],
-            say: 'Lunch is the crush. {stall} needs two people',
-            cols: ['10', '11', '12', '13', '14', '15', '16', '17'],
+            say: 'Supper is the crush, and {stall} needs two people',
+            cols: ['16', '17', '18', '19', '20', '21', '22', '23'],
             rows: ['north end', 'fountain', 'band', 'south end'],
           },
         ],
@@ -788,46 +1143,47 @@ export const market = {
     ],
     tell: [
       'painter',
-      'Drawing the poster',
-      ['One word: Saturday', 'Bigger', 'Reads from a bike'],
+      'Drawing the poster for {night}',
+      ['One word: tonight', 'Bigger', 'Reads from a bike'],
       [
-        ['sale', 'Poster, first', { say: 'Bring a chair', sub: 'Saturday, by the harbour, from ten', thing: 'chair' }],
-        ['sale', 'Poster, second', { say: 'All day, by the water', sub: 'Saturday from ten. Rain or not.', thing: 'vase' }],
+        ['sale', 'Poster, first', { say: 'Bring a chair', sub: 'By the harbour, from five', thing: 'chair' }],
+        ['sale', 'Poster, second', { say: 'Supper by the water', sub: 'From five until eleven. Rain or not.', thing: 'vase' }],
       ],
       ['Print 300 posters?', 'Print it', 'One more pass', '£74, ready tomorrow at nine.'],
     ],
     day: [
       'writer',
-      'Writing the hour-by-hour plan',
-      ['Band at noon', 'No band at noon', 'Children first', 'Fits one page'],
+      'Writing the plan for {night}',
+      ['Band at eight', 'No band at eight', 'Children first', 'Fits one page'],
       [
         [
           'sheet',
-          'Saturday',
+          'Hour by hour',
           {
             cols: ['Hour', 'What', 'Who', 'Ready?'],
+            fx: '=COUNTIF(D2:D6, "no")',
             rows: [
-              ['08:00', 'Tents up', '9 people', 'yes'],
-              ['10:00', 'Open', 'everyone', 'yes'],
-              ['12:30', 'Soup', 'the café', 'yes'],
-              ['15:00', 'Band', 'they say so', 'no'],
-              ['18:00', 'Chairs back', '6 people', 'no'],
+              ['14:00', 'Tents up', '9 people', 'yes'],
+              ['17:00', 'Open', 'everyone', 'yes'],
+              ['18:30', 'Soup', 'the café', 'yes'],
+              ['20:30', 'Band', 'they say so', 'no'],
+              ['23:00', 'Chairs back', '6 people', 'no'],
             ],
             warn: ['no'],
           },
         ],
         [
           'story',
-          'The day',
+          'The night',
           {
-            say: 'Saturday, start to finish',
+            say: 'One night, start to finish',
             sub: 'Two things still open',
             events: [
-              ['08:00', 'Tents'],
-              ['10:00', 'Open'],
-              ['12:30', 'Soup'],
-              ['15:00', 'Band?', 1],
-              ['18:00', 'Chairs back?', 1],
+              ['14:00', 'Tents'],
+              ['17:00', 'Open'],
+              ['18:30', 'Soup'],
+              ['20:30', 'Band?', 1],
+              ['23:00', 'Chairs back?', 1],
             ],
           },
         ],
@@ -839,12 +1195,113 @@ export const wheat = {
   id: 'wheat',
   name: 'Wheat forecast',
   kind: 'data',
-  look: 'fields',
+  src: 'Farm records and the drone',
+  exact: true,
   tint: '#b98a1f',
-  words: { field: ['the north field', 'Long Acre', 'the wet corner', 'the hill field', 'Twelve Oaks', 'the railway strip'] },
+  words: {
+    field: [
+      ...['the north field', 'Long Acre', 'the wet corner', 'the hill field', 'Twelve Oaks', 'the railway strip'],
+      ...['the mill field', 'Church Piece', 'the river field', 'Top Forty', 'the long bank', 'Nine Elms'],
+    ],
+  },
   lead: ['Guessing the harvest', 'Asking the farmer too', 'Choosing the day'],
-  teams: ['Wheat', 20, ['fly', 'guess', 'soil', 'test']],
+  teams: [
+    'Wheat',
+    12,
+    ['test', 'sell', 'trucks', 'guess'],
+    [
+      ['Fields', 48, ['fly', 'soil', 'guess']],
+      ['Harvest', 34, ['guess', 'test', 'trucks']],
+      ['Buyers', 16, ['contract', 'sell']],
+    ],
+  ],
   topics: {
+    trucks: [
+      'keeper',
+      'Booking the combine for {field}',
+      ['Dry enough by nine', 'Two trucks, not three', 'Rain on the twelfth', 'Moved it a day'],
+      [
+        [
+          'sheet',
+          'Harvest days',
+          {
+            cols: ['Field', 'Day', 'Combine', 'Trucks', 'Weather'],
+            fx: '=SUM(D2:D6)',
+            rows: [
+              ['Hill field', '6 Aug', 'ours', 2, 'dry'],
+              ['Twelve Oaks', '8 Aug', 'ours', 3, 'dry'],
+              ['North', '9 Aug', 'ours', 3, 'dry'],
+              ['Long Acre', '11 Aug', 'rented', 3, 'rain near'],
+              ['Wet corner', '20 Aug', 'ours', 1, 'dry'],
+            ],
+            warn: ['rain near'],
+          },
+        ],
+      ],
+      ['Rent a second combine for {field}?', 'Spend it', 'Not now', '£1,900 for a day. It beats the rain by one.'],
+    ],
+    sell: [
+      'scout',
+      'Comparing buyers for {n:40-320} tonnes',
+      ['Asked four mills', 'The nearest pays less', 'It also pays sooner', 'Two are worth a call'],
+      [
+        [
+          'lines',
+          'Price of a tonne',
+          {
+            say: 'Up 9% since June',
+            lines: [
+              { name: 'milling', from: 201, to: 219, wob: 0.02 },
+              { name: 'feed', from: 178, to: 183, wob: 0.02 },
+            ],
+            x: ['June', 'July', 'August'],
+          },
+        ],
+        [
+          'sheet',
+          'Four buyers',
+          {
+            chart: 'A tonne',
+            by: 1,
+            cols: ['Buyer', 'A tonne', 'Pays in', 'Collects'],
+            fx: '=MAX(B2:B5)',
+            rows: [
+              ['Weir Mill', '£219', '30 days', 'yes'],
+              ['Holt', '£214', '7 days', 'yes'],
+              ['Eastport', '£221', '60 days', 'no'],
+              ['Barrow', '£208', '14 days', 'yes'],
+            ],
+            warn: ['no'],
+          },
+        ],
+      ],
+      ['Sell half of it now?', 'Yes, half', 'Wait', '£219 today. It was £201 in June.'],
+    ],
+    contract: [
+      'writer',
+      'Writing the contract for {n:40-320} tonnes',
+      ['Two pages, not nine', 'Put the date in', 'What if it is wet?', 'Now it says'],
+      [
+        [
+          'doc',
+          'Contract, {n} tonnes',
+          {
+            about: 'contract',
+            head: 'Sale of {n} tonnes of milling wheat',
+            by: 'To Weir Mill, draft 4',
+            body: [
+              'The price is £219 a tonne, collected from the farm.',
+              '-Payment shall be made in due course.',
+              '+Weir Mill pays within 30 days of the last load.',
+              '*Above 15% moisture, the price falls by £2 for each point.',
+            ],
+            notes: ['Give the day, not “in due course”', 'Clear now'],
+            who: ['Judge', 'Lead'],
+          },
+        ],
+      ],
+      ['Send the contract to Weir Mill?', 'Send', 'One more pass', '{n} tonnes at £219, paid in 30 days.'],
+    ],
     fly: [
       'scout',
       'Flying over {field}',
@@ -861,7 +1318,7 @@ export const wheat = {
             rows: ['A', 'B', 'C', 'D', 'E', 'F'],
           },
         ],
-        ['fields', '{field}, a week on', { say: '{field}, today', num: '{t:6-9}.{u:0-9} t a hectare' }],
+        ['fields', '{field}, a week on', { say: '{field}, today', num: '{t:6-7}.{u:0-9} t a hectare' }],
       ],
       ['Harvest {field} before the storm?', 'Early', 'Wait', 'Early loses 4%. A storm would lose a third.'],
     ],
@@ -890,6 +1347,7 @@ export const wheat = {
           'All fields',
           {
             cols: ['Field', 'Hectares', 'Tonnes', 'Cut on'],
+            fx: '=SUM(C2:C6)',
             rows: [
               ['North', 42, 311, '9 Aug'],
               ['Long Acre', 31, 220, '11 Aug'],
@@ -914,17 +1372,17 @@ export const wheat = {
           {
             say: '{field} needs water first',
             rows: [
-              ['wet corner', 34],
-              ['Long Acre', 21],
-              ['north', 19],
-              ['railway', 14],
-              ['hill', 9],
+              ['the orchard', 34],
+              ['the paddock', 21],
+              ['the low meadow', 19],
+              ['the lane', 14],
+              ['{field}', 9],
             ],
             best: 4,
             unit: '%',
           },
         ],
-        ['rain', 'Rain this week', { say: 'None before Tuesday' }],
+        ['rain', 'Rain this week', { say: 'Rain on Tuesday', sub: '46 mm, then dry until the weekend' }],
       ],
     ],
     test: [
@@ -932,7 +1390,22 @@ export const wheat = {
       'Testing last year’s guess for {field}',
       ['Off by 11%', 'It forgot the hail', 'Off by 3%', 'Told the farmer'],
       [
-        ['dose', 'Guess and truth', { say: 'Close, except after hail', mark: 'the hail', x: ['3', '4', '5', '6', '7 t'] }],
+        [
+          'bars',
+          'How far off we were',
+          {
+            say: 'Close, except in the year of the hail',
+            rows: [
+              ['2021', 4],
+              ['2022', 3],
+              ['2023, hail', 11],
+              ['2024', 4],
+              ['2025', 3],
+            ],
+            best: 2,
+            unit: '%',
+          },
+        ],
         [
           'doc',
           'What we got wrong',

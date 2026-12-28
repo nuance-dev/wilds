@@ -244,7 +244,7 @@ export const data = {
     const row = (r, j, o = {}) => {
       if (j > 0 && j % 2 && j < 99) p.fill(mix(g, '#ffffff', 0.93), 64, y, W - chart - 64, rh);
       r.forEach((v, i) => {
-        const num = i > 0 && (typeof v === 'number' || /^[-+£€$]?[\d.,]+\s?[a-z%°]*$/i.test(v)),
+        const num = i > 0 && (typeof v === 'number' || /^[-+]?[£€$]?[\d.,]+\s?[a-z%°]*$/i.test(v)),
           s = typeof v === 'number' ? v.toLocaleString('en') : v;
         if (d.warn && i === r.length - 1 && d.warn.includes(s)) p.box(mix('#e2603a', '#ffffff', 0.78), X(i) + 6, y + 6, cw - 12, rh - 12, 6);
         p.text(s, num ? X(i) + cw - 20 : X(i) + 18, y + rh * 0.66, Math.min(34, rh * 0.46), o.col || (i ? '#2b302d' : '#111513'), {

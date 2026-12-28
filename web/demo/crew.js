@@ -129,7 +129,8 @@ function mingle(log, more, r) {
   return L;
 }
 // two people measuring the same thing never get quite the same numbers
-function own(demo, d, r) {
+function own(demo, d, r, exact) {
+  if (exact) return d; // everybody works from the same books
   const near = (v) => (v === 0 ? 0 : +(v * (0.95 + r() * 0.1)).toPrecision(v % 1 ? 2 : 3));
   if (demo === 'bars' && d.rows) return { ...d, rows: d.rows.map(([a, v]) => [a, near(v)]) };
   if (demo === 'lines' && d.lines) return { ...d, lines: d.lines.map((l) => ({ ...l, from: near(l.from), to: near(l.to) })) };
@@ -149,7 +150,7 @@ export function plan(story, key, r, given) {
       HABITS[T[0]],
       r,
     ),
-    shots: T[3].map(([demo, alt, d]) => ({ demo, alt: cap(fill(alt)), d: { tint: story.tint, about: story.id, ...own(demo, fill(d || {}), r) } })),
+    shots: T[3].map(([demo, alt, d]) => ({ demo, alt: cap(fill(alt)), d: { tint: story.tint, about: story.id, ...(story.src && { src: story.src }), ...own(demo, fill(d || {}), r, story.exact) } })),
     ask: T[4] && { q: cap(fill(T[4][0])), options: [T[4][1], T[4][2]], detail: fill(T[4][3] || ''), kind: T[4][4] || 'choice' },
   };
 }
@@ -256,11 +257,14 @@ export function makeCrew({ seed, size, now }) {
     };
     const add = ([label, size0, keys, kids = [], opens], up, boss) => {
       const id = up
-          ? `${up.id}.${label
-              .toLowerCase()
-              .replace(/[^a-z]+/g, '-')
-              .replace(/^-|-$/g, '')}`
-          : S.id,
+          ? `${up.id}.${
+              S.seats?.[label] ??
+              label
+                .toLowerCase()
+                .replace(/[^a-z]+/g, '-')
+                .replace(/^-|-$/g, '')
+            }`
+          : (S.seat ?? S.id),
         inside = kids.filter((t) => fit(t[1]) > 2),
         n = fit(size0),
         P = {
@@ -335,7 +339,7 @@ export function makeCrew({ seed, size, now }) {
 
   // the few who need you, many of them with the same kind of question
   const want =
-    'hand.fingers:bolt hand.fingers.printing:bed hand.fingers.printing:bed hand.colours:vote compiler:bug compiler:bug compiler:fastcode bus.rider-app.tickets:ticket shop.pages:pay bakery:site shop.customers:back film:grade film:grade flood:warn dunes:glide letter:solo';
+    'hand.fingers:bolt hand.fingers.printing:bed hand.fingers.printing:bed hand.colours:vote shop:supplier compiler:bug market:permit bus.rider-app.tickets:ticket shop:pay wheat:contract shop:back bakery:site market:offer flood:warn tide:grade letter:solo';
   let open = Math.max(2, Math.round(Math.min(1, 0.35 + k) * 14));
   for (const w of want.split(' ')) {
     if (!open) break;
@@ -345,7 +349,7 @@ export function makeCrew({ seed, size, now }) {
           q.state !== 'ask' &&
           (q.role !== 'lead' || key === 'solo') &&
           work.get(q.id)?.plan.key === key &&
-          (work.get(q.id).team + '.').startsWith(where === 'film' ? 'tide' : where),
+          (work.get(q.id).story.id === where || `${work.get(q.id).team}.`.startsWith(`${where}.`)),
       );
     if (!a) continue;
     const W = work.get(a.id);

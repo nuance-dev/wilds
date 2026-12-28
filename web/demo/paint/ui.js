@@ -329,6 +329,14 @@ export const SCREENS = {
     p.text('Buy with one tap', 200, 803, 24, '#fff', { a: 'center', w: 650 });
   },
 };
+const PRICE = { lamp: '48', kettle: '64', cup: '12', chair: '129', vase: '55' };
+const WHY = {
+  lamp: 'One sheet of steel, bent twice. It has no screws to lose.',
+  kettle: 'Boils a litre in four minutes, and the handle stays cool.',
+  cup: 'Thick at the bottom, thin at the rim. Survives the dishwasher.',
+  chair: 'Bent beech and four bolts. You can sit in it all evening.',
+  vase: 'Heavy enough for tall flowers. Thrown and glazed by hand.',
+};
 export const ui = {
   app(p, d) {
     const c = d.back || [mix(d.tint, '#ffffff', 0.72), '#16202c', '#f1e9d8'][p.seed % 3],
@@ -381,8 +389,8 @@ export const ui = {
       THINGS[k](p, 480, 850, 1.22, d.tint);
     });
     p.text(d.name || NAMES[k], 1030, 300, 74, '#1d1c1a', { f: F.young, max: 520 });
-    p.text(d.price || String(38 + (p.seed % 40)), 1030, 376, 48, '#1d1c1a', { w: 500 });
-    p.para(d.words || 'One sheet of steel, bent twice. It has no screws to lose.', 1030, 450, 460, 31, 44, '#6b675f');
+    p.text(d.price || PRICE[k], 1030, 376, 48, '#1d1c1a', { w: 500 });
+    p.para(d.words || WHY[k], 1030, 450, 460, 31, 44, '#6b675f');
     [d.tint, '#4d6b5c', '#e3b04b', '#2f3033'].forEach((c, i) => {
       p.dot(c, 1054 + i * 74, 650, 24);
       if (!i) p.ring('#1d1c1a', 1054, 650, 34, 3);
@@ -435,7 +443,7 @@ export const ui = {
     p.text(d.title, 34, 72, 32, '#1d1c1a', { w: 700, max: 410 });
     for (let i = 0; i < 6; i++) {
       const y = 110 + i * 144,
-        on = i === 1;
+        on = (i + p.seed) % 6 === 1; // the one whose words stand on the right
       if (on) p.box('#fff', 16, y, 440, 132, 16);
       p.dot([d.tint, '#4d6b5c', '#e3b04b', '#7f95a3'][(i + p.seed) % 4], 66, y + 64, 30);
       p.text(N[(i + p.seed) % 6], 114, y + 54, 27, '#1d1c1a', { w: 650 });
