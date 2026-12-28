@@ -37,7 +37,8 @@ export function mountWhisper({ S, w, work, tag }) {
     busy = false;
     who = a;
     waits = null;
-    S.listen(a.id, at);
+    if (a.hears) (S.hush(), S.ink.open(Object.assign(at.clone(), { wet: 1 })));
+    else S.listen(a.id, at);
     const d = drafts.get(a.id);
     field.value = d?.text ?? '';
     files = d?.files ?? [];
@@ -73,7 +74,7 @@ export function mountWhisper({ S, w, work, tag }) {
     const a = who,
       t = Date.now();
     S.ink.send();
-    const [r] = await Promise.all([w.act(a.id, 'say', { text: text || 'Look at this', files: files.map((f) => f.file) }).catch(() => null), new Promise((k) => setTimeout(k, 1050))]);
+    const [r] = await Promise.all([(a.hears ? a.hears(text || 'Look at this', files.map((f) => f.file)) : w.act(a.id, 'say', { text: text || 'Look at this', files: files.map((f) => f.file) })).catch(() => null), new Promise((k) => setTimeout(k, 1050))]);
     if (who !== a) return;
     if (!r?.ok) {
       busy = false;
@@ -84,6 +85,7 @@ export function mountWhisper({ S, w, work, tag }) {
     drafts.delete(a.id);
     field.value = '';
     files = [];
+    if (a.hears) return close();
     S.nod();
     waits = { id: a.id, t };
     end(r.say ?? 'Heard', 1500);
@@ -161,6 +163,14 @@ export function mountWhisper({ S, w, work, tag }) {
   });
   return {
     open,
+    /** somebody who is not one of the crowd: { id, name, hears(text, files) }, and the water their words lie on */
+    to(ear, at, list) {
+      if (who !== ear) begin(ear, at);
+      if (list?.length) take(list);
+    },
+    get ear() {
+      return who;
+    },
     close,
     get on() {
       return !!who;

@@ -1,8 +1,6 @@
 // Talking to the god: the one who hears you wherever you are, and helps you run all of it.
 // It has no mouth. The clouds close, the sun falls on what it means, and a few words lie on the water.
 // What the world already knows it answers at once. Everything else is the Chief's, and goes to it word for word.
-import { mountReply } from './reply.js';
-import { stoneTile } from './work-kinds.js';
 
 const el = (tag, cls, more) => Object.assign(document.createElement(tag), { className: cls ?? '' }, more);
 const typing = (e) => !!(e.composedPath?.()[0] ?? e.target)?.matches?.('input,textarea,select,[contenteditable]');
@@ -45,12 +43,13 @@ export function mentions(text, { projects, agents }) {
   return out.sort((a, b) => a.i - b.i);
 }
 
-export function mountGod({ S, w, work, root }) {
+export function mountGod({ S, w, work, root, whisper }) {
   const words = el('div', 'godsay', { hidden: true }), line = el('p'), places = el('nav'), picks = el('div', 'picks'); line.setAttribute('role', 'status'); words.append(line, places, picks); root.append(words);
-  const box = el('div', 'wk tag-say'); box.style.setProperty('--stone', `url(${stoneTile()})`); document.body.append(box);
   let turn = 0, god = null, coming = null, on = false, L = [], at = -1, away = 0, wait = null, asked = '';
   const chief = () => w.world.agents.find((a) => a.role === 'chief');
-  const reply = mountReply({ w: { get world() { return w.world; }, agent: w.agent, project: w.project, tell: heard }, host: box, now: () => (on && !work.on ? { shot: { id: 'to the god', kind: 'story' }, ref: {}, face: words, live: null } : null), talk: (t) => { box.classList.toggle('on', t); if (t) hush(); } });
+  // your words lie on the open water before the first island, wherever the eye is by now
+  const ear = { id: 'chief', name: 'Chief', hears: heard }, water = () => S.water(.5, innerWidth < innerHeight ? .84 : .82);
+  const reply = { get on() { return whisper.ear === ear; }, open(files) { if (!on || work.on) return; hush(); whisper.to(ear, water() ?? S.ink.at, files); }, close() { if (reply.on) whisper.close(); } };
   const hush = () => { words.classList.remove('in'); words.hidden = true; };
 
   // ---------- light: an island for each project, or the very place when it is about one spirit
@@ -78,9 +77,9 @@ export function mountGod({ S, w, work, root }) {
   const think = (began) => { wait = { began, c: chief()?.id }; god.light([]); };
   async function heard(text, files) {
     await coming; const mine = ++turn;
-    asked = text; const seen = files?.length ? null : look(text, w.world); if (seen) { setTimeout(() => mine === turn && (reply.close(), answer(seen)), 60); return { ok: true, when: 'now', say: '' }; }
+    asked = text; const seen = files?.length ? null : look(text, w.world); if (seen) { setTimeout(() => mine === turn && answer(seen), 900); return { ok: true, when: 'now', say: '' }; }
     const began = Date.now(), r = await w.tell(text, files); if (!r?.ok) return r;
-    if (w.world.mode !== 'live') setTimeout(() => { reply.close(); think(began); setTimeout(() => mine === turn && (wait = null, answer(r)), 1500); }, 60); else setTimeout(() => (reply.close(), think(began), listen()), 60);
+    if (w.world.mode !== 'live') setTimeout(() => { think(began); setTimeout(() => mine === turn && (wait = null, answer(r)), 1500); }, 60); else setTimeout(() => (think(began), listen()), 60);
     return { ...r, say: '' };
   }
   const listen = () => { const c = wait && w.world.mode === 'live' && chief(); if (!c) return; if (c.state === 'ask') { wait = null; return answer({ say: c.ask?.q ?? '' }); } if (c.state === 'work') return; const last = c.log.findLast((l) => l.t >= wait.began && /^(say|done|fail)$/.test(l.kind)); if (!last) return; const mine = wait; Promise.resolve(w.history?.(c.id)).then((H) => { if (wait !== mine) return; const full = H?.findLast?.((l) => l.t >= mine.began && /^(say|done|fail)$/.test(l.kind)); wait = null; answer({ say: short(full?.text ?? full?.say ?? last.say) }); }); };
@@ -98,7 +97,8 @@ export function mountGod({ S, w, work, root }) {
   addEventListener('keydown', keys, true);
   S.onGod = () => (on ? reply.open() : call());
   S.onSea ??= () => call();
-  const file = (e) => { if (!on || !S.court || box.contains(e.target) || ![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); if (e.type === 'drop') box.dispatchEvent(new DragEvent('drop', { dataTransfer: e.dataTransfer })); }; addEventListener('dragover', file); addEventListener('drop', file);
+  const file = (e) => { if (!on || !S.court || reply.on || ![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); e.stopPropagation(); if (e.type === 'drop') reply.open(e.dataTransfer.files); }; addEventListener('dragover', file, true); addEventListener('drop', file, true);
+  const paste = (e) => { if (!on || !S.court || reply.on || typing(e)) return; const text = e.clipboardData.getData('text'); reply.open(e.clipboardData.files); if (text) document.execCommand('insertText', false, text); e.preventDefault(); }; addEventListener('paste', paste);
 
-  return { call, leave, look: (t) => look(t, w.world), get on() { return on; }, get answered() { return L; }, step(dt) { if (!on) return; if (S.court) { away = 0; return; } if (reply.on) reply.close(); hush(); if ((away += dt) > (L.length ? 5 : .1)) leave(); }, end() { stop(); leave(); reply.end(); box.remove(); words.remove(); removeEventListener('keydown', keys, true); removeEventListener('dragover', file); removeEventListener('drop', file); } };
+  return { call, leave, look: (t) => look(t, w.world), get on() { return on; }, get answered() { return L; }, step(dt) { if (!on) return; if (S.court) { away = 0; const p = reply.on && water(); if (p) S.ink.at.copy(p); return; } if (reply.on) reply.close(); hush(); if ((away += dt) > (L.length ? 5 : .1)) leave(); }, end() { stop(); leave(); words.remove(); removeEventListener('keydown', keys, true); removeEventListener('dragover', file, true); removeEventListener('drop', file, true); removeEventListener('paste', paste); } };
 }

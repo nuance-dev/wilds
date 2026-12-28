@@ -9,7 +9,7 @@ export function mount({ S, w }) {
   document.body.append(root);
   const tag = mountTag({ S, w, work, root }),
     whisper = mountWhisper({ S, w, work, tag }),
-    god = mountGod({ S, w, work, root });
+    god = mountGod({ S, w, work, root, whisper });
   // the Chief is not one of the crowd: whoever asks for it gets the god
   const open = S.open;
   S.open = (id) => (w.agent(id)?.role === 'chief' ? god.call() : open(id));
