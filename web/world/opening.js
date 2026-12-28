@@ -1,0 +1,192 @@
+// The opening. The sea was there first (sea-worker.js); each island comes up out of it, streams, dries, and its spirits stand.
+// It only ever covers loading: the world is live from the first moment, and any touch, key or scroll ends it.
+import * as THREE from 'three';
+import { U, COLS } from './gl.js';
+import { Tide, heave } from './tide.js';
+const clamp = (x) => Math.max(0, Math.min(1, x)),
+  smooth = (a, b, x) => {
+    const t = clamp((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  };
+
+const KEY = 'wilds:eye',
+  EV = ['pointerdown', 'wheel', 'keydown', 'touchstart'];
+
+/** The low view over open water that the first opening starts from, given the view it ends on. */
+export const low = (home, far) => ({ x: home.x, y: 4, z: home.z, d: home.d * 1.04, pitch: 0.13, yaw: 0, sx: 0, sy: -0.12, home: far });
+/** Later openings start where they end. */
+export const same = (home, far) => ({ x: home.x, y: home.y, z: home.z, d: home.d, pitch: home.pitch, yaw: 0, sx: home.sx || 0, sy: home.sy || 0, home: far });
+const keep = (S) => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(same(S.home(), S.homeD)));
+  } catch {}
+};
+
+const FINE = 160;
+/** Where there will be land, for the light in the water: n by n bytes over box [x, z, width, depth]. */
+export function lands({ map, terra }) {
+  const { box: B } = map,
+    w = B.x1 - B.x0,
+    d = B.z1 - B.z0,
+    n = FINE;
+  let a = new Float32Array(n * n);
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) a[j * n + i] = smooth(-2.6, 0.6, terra.height(B.x0 + ((i + 0.5) / n) * w, B.z0 + ((j + 0.5) / n) * d));
+  // soft shores
+  for (const step of [1, n, 1, n, 1, n]) {
+    const b = new Float32Array(n * n);
+    for (let k = 0; k < a.length; k++) {
+      let s = 0;
+      for (let q = -3; q <= 3; q++) s += a[k + q * step] ?? 0;
+      b[k] = s / 7;
+    }
+    a = b;
+  }
+  return { px: Uint8Array.from(a, (v) => v * 255), n, box: [B.x0, B.z0, w, d] };
+}
+
+/** Lets the graphics chip prepare everything that will be drawn, without holding the page up. told(0..1) as it gets on. */
+export async function warm(S, told) {
+  const { renderer: r, scene, cam } = S,
+    all = scene.children.map((o) => o.material);
+  r.setRenderTarget(S.hdr);
+  r.compile(scene, cam);
+  scene.children.forEach((o) => o.userData.depth && (o.material = o.userData.depth));
+  r.compile(scene, cam);
+  scene.children.forEach((o, i) => (o.material = all[i]));
+  r.setRenderTarget(null);
+  const L = [...r.info.programs];
+  if (!r.extensions.has('KHR_parallel_shader_compile') || !L.length) return told(1);
+  for (const t0 = performance.now(); performance.now() - t0 < 8000; ) {
+    const done = L.filter((p) => p.isReady()).length;
+    told(done / L.length);
+    if (done === L.length) return;
+    await new Promise((f) => setTimeout(f, 16));
+  }
+}
+
+/** Takes S.step over until everything stands. full: the whole of it, otherwise under a second. */
+export function opening(S, { full, still, land, lit = 0 }) {
+  const { map, terra, actors, crowd } = S,
+    state = S.world.state,
+    tide = new Tide(S),
+    { isles } = tide,
+    n = isles.length;
+  // the light that was gathering in the water while it loaded, until the shallows are really there
+  if (lit > 0.01 && land) {
+    const l = new THREE.DataTexture(land.px, land.n, land.n, THREE.RedFormat);
+    l.minFilter = l.magFilter = THREE.LinearFilter;
+    l.unpackAlignment = 1;
+    l.needsUpdate = true;
+    U.tLight.value = l;
+    U.uLand.value.set(land.box[0], land.box[1], 1 / land.box[2], 1 / land.box[3]);
+  } else lit = 0;
+
+  // the greatest first, the others close behind it. With many islands they come faster one after another, never longer in all
+  const span = full ? 1.3 : 0.16,
+    long = full ? 2.8 : 0.85;
+  [...isles]
+    .sort((a, b) => b.I.size - a.I.size)
+    .forEach((s, i) => {
+      s.t0 = (full ? -0.25 : -0.1) + (n > 1 ? span * (i / (n - 1)) ** 0.8 : 0);
+      s.len = long * (i ? 0.92 + 0.12 * ((i * 0.618) % 1) : 1.12);
+    });
+  // a spirit stands once its ground is out of the water, from the middle of the island to its shores
+  const stand = (a) => {
+    const s = tide.of(a.spot.cell.isle);
+    if (!s) return 0;
+    const far = Math.hypot(a.home.x - s.I.x, a.home.z - s.I.z) / Math.hypot(s.I.rx, s.I.rz);
+    return s.t0 + s.len * 0.56 + far * 0.55 + 0.4 * (a.seed ?? 0.5);
+  };
+  const when = new WeakMap(),
+    rises = 1.15,
+    settled = Math.max(0, ...isles.map((s) => s.t0 + s.len)),
+    end = full && actors.length ? Math.max(settled, ...actors.map((a) => stand(a) + rises)) : settled,
+    last = end + (full ? 1.6 : 0.2);
+  let t = 0,
+    rush = 1,
+    over = false,
+    rest;
+  S.calm = new Promise((r) => (rest = r)); // what is heavy waits for this
+
+  // smoke and kites wait for the ground they belong to
+  const { plumes, kites, tools } = crowd,
+    puts = [plumes.put, kites.put],
+    set = tools.set;
+  plumes.put = function (k, x, y, z, h, seed, a, ...more) {
+    const u = smooth(0.93, 1, tide.at(x, z));
+    if (u > 0) puts[0].call(this, k, x, y, z, h * (0.4 + 0.6 * u), seed, a * u, ...more);
+  };
+  kites.put = function (x, y, z, h, seed, s, a, ...more) {
+    const u = smooth(0.95, 1, tide.at(x, z));
+    if (u > 0) puts[1].call(this, x, y, z, h * u, seed, s, a * u, ...more);
+  };
+  // hands are empty until there is somebody to hold something
+  tools.set = (L) => set.call(tools, L.filter((a) => state[(a.i * COLS + 5) * 4 + 1] > 0.97));
+
+  const pose = (dt) => {
+    for (const s of isles) tide.set(s, heave((t - s.t0) / s.len), dt, 1 - smooth(0, full ? 2.2 : 0.5, t - s.t0 - s.len * 0.62));
+    tide.show();
+    U.uLight.value = lit * smooth(full ? 2.4 : 0.7, full ? 0.7 : 0.1, t);
+    if (full)
+      for (const a of actors) {
+        if (a.act === 'hire' || a.gone) continue;
+        if (!when.has(a)) when.set(a, stand(a));
+        const u = clamp((t - when.get(a)) / rises),
+          o = (a.i * COLS + 5) * 4 + 1;
+        state[o] = u < 1 ? u : Math.max(state[o], 1); // it is only asked now and then how it stands
+      }
+    if (t > settled * 0.75) document.documentElement.classList.remove('opening');
+    terra.u.uNameOn.value *= smooth(end - 0.55, end + 0.15, t);
+    // the eye lifts once there is something to look at
+    if (full && rush === 1) S.pace = 0.45 + 1.05 * smooth(0.1, 2.1, t);
+  };
+  const finish = () => {
+    if (over) return;
+    over = true;
+    document.documentElement.classList.remove('opening');
+    tide.off();
+    U.uLight.value = 0;
+    U.tLight.value?.dispose();
+    plumes.put = puts[0];
+    kites.put = puts[1];
+    tools.set = set;
+    S.step = step;
+    S.pace = 0;
+    EV.forEach((e) => removeEventListener(e, skip, true));
+    rest();
+    setTimeout(() => keep(S), 50);
+  };
+  const skip = () => {
+    if (rush > 1) return;
+    rush = Math.max(1, (last - t) / 0.4);
+    S.pace = 4.5;
+    document.documentElement.classList.remove('opening');
+  };
+  const step = S.step;
+  S.step = function (dt) {
+    step.call(S, dt);
+    t += dt * rush;
+    pose(dt * rush);
+    if (t >= last) finish();
+  };
+  pose(1);
+  EV.forEach((e) => addEventListener(e, skip, { capture: true, passive: true }));
+  keep(S);
+  if (still || !n) finish();
+  return {
+    end,
+    last,
+    skip,
+    finish,
+    isles,
+    // how bright the water was when the sea handed over
+    set lit(v) {
+      lit = land ? v : 0;
+      if (!over) U.uLight.value = lit;
+    },
+    get t() {
+      return t;
+    },
+  };
+}

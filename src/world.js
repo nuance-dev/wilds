@@ -63,6 +63,8 @@ export const inside = (child, parent) => {
   return way !== '' && !way.startsWith('..') && !isAbsolute(way)
 }
 
+const breathe = () => new Promise((done) => setImmediate(done))
+
 export class World {
   constructor({ file = at('people.json'), now = Date.now, passing = isPassing } = {}) {
     this.passing = passing
@@ -76,11 +78,28 @@ export class World {
     this.there = new Map()     // folder to whether it still exists
     this.finds = new Map()     // project id to what was found in its folder
     this.apps = []
+    this.reading = null        // { done, total } files while the history is read for the first time
     this.listeners = new Set()
     this.dirty = new Set()
     this.dirtyProjects = new Set()
     this.gone = new Set()
     this.put(chiefId, { app: null, phase: 'done', task: 'Ready when you are', can: ['say'], started: this.now(), moved: this.now() })
+  }
+
+  // ---- the first read of the history
+
+  // The page is open while this happens and shows how far it is.
+  // Each app says how many files it has, and then counts them off, letting others speak between.
+  async read(files, open) {
+    if (this.reading) { this.reading.total += files.length; this.schedule() }
+    let since = performance.now()
+    for (const file of files) {
+      try { open(file) } catch (error) { if (process.env.WILDS_DEBUG) console.error(error) }
+      if (this.reading) { this.reading.done += 1; this.schedule() }
+      if (performance.now() - since < 20) continue
+      await breathe()
+      since = performance.now()
+    }
   }
 
   // ---- facts from the apps
@@ -325,8 +344,11 @@ export class World {
     const projects = this.settleProjects()
     const gone = [...this.gone]
     this.gone.clear()
-    if (!changed.size && !projects.size && !gone.length) return
+    const reading = this.reading?.done !== this.readBefore?.done || this.reading?.total !== this.readBefore?.total
+    this.readBefore = this.reading && { ...this.reading }
+    if (!changed.size && !projects.size && !gone.length && !reading) return
     const news = {
+      ...(reading && { reading: this.readBefore ?? null }),
       agents: [...changed].map((id) => this.agents.get(id)).filter(Boolean),
       projects: [...projects].map((id) => this.projects.get(id)).filter(Boolean),
       gone,
@@ -405,6 +427,6 @@ export class World {
 
   all() {
     if (this.dirty.size) this.flush()
-    return { v: 1, mode: 'live', apps: this.apps, projects: [...this.projects.values()], agents: [...this.agents.values()] }
+    return { v: 1, mode: 'live', reading: this.reading && { ...this.reading }, apps: this.apps, projects: [...this.projects.values()], agents: [...this.agents.values()] }
   }
 }

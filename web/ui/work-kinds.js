@@ -176,9 +176,11 @@ function drawn(face, shot, { project }) {
 const KINDS = { image, video, sound, page, text, table, code, diff, file, log }
 
 // The slab's own stone: pale, fine grained, a few darker flecks. Drawn once, repeats without a seam.
+let tile = null
 export function stoneTile(n = 192) {
+  if (tile) return tile
   const c = Object.assign(document.createElement('canvas'), { width: n, height: n }), g = c.getContext('2d'), im = g.createImageData(n, n), R = (x, y, s) => { const v = Math.sin((((x % s) + s) % s) * 127.1 + (((y % s) + s) % s) * 311.7 + s) * 43758.5453; return v - Math.floor(v) }
   const noise = (x, y, s) => { const u = x / n * s, v = y / n * s, i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, p = a * a * (3 - 2 * a), q = b * b * (3 - 2 * b); return (R(i, j, s) * (1 - p) + R(i + 1, j, s) * p) * (1 - q) + (R(i, j + 1, s) * (1 - p) + R(i + 1, j + 1, s) * p) * q }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const a = noise(x, y, 5) * .5 + noise(x, y, 13) * .3 + noise(x, y, 41) * .2, f = noise(x, y, 96), k = .92 + a * .08 + (f - .5) * .1 - (f > .93 ? .12 : 0), o = (y * n + x) * 4; im.data[o] = 214 * k; im.data[o + 1] = 200 * k; im.data[o + 2] = 176 * k; im.data[o + 3] = 255 }
-  g.putImageData(im, 0, 0); return c.toDataURL('image/png')
+  g.putImageData(im, 0, 0); return tile = c.toDataURL('image/png')
 }

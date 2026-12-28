@@ -77,6 +77,8 @@ When there is no `src`, draw `text`. Text is written by agents: use textContent,
 ```js
 import { connect } from './live.js'      // served beside the world
 const w = await connect({ demo })         // demo: a World to use when nobody is connected
+                                          // connect({ demo, reading }): reading({ done, total, agents, projects })
+                                          // is called while the history is read; connect() resolves after it
 w.world                                   // current World; w.agent(id), w.project(id)
 w.on('change', ({ agents, projects }) => {}) // Sets of changed ids; missing ids left the world
 await w.act(agentId, 'praise')            // see verbs
