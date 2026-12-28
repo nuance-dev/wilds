@@ -10,8 +10,9 @@ export class Pictures {
     this.map = map;
     this.team = team;
     const k = phone ? 0.6 : 1,
-      many = map.isles.length;
-    const rows = Math.max(3, Math.min(12, Math.ceil((many + 4 * Math.min(many, 14)) / 8)));
+      many = map.isles.length,
+      tribes = map.cells.reduce((n, c) => n + (c.stone ? 1 : 0), 0);
+    const rows = Math.max(3, Math.min(phone ? 16 : 22, Math.ceil((many + tribes) / 8)));
     this.isles = new Sheet(renderer, { cols: 8, rows, w: 320 * k, h: 184 * k });
     this.agents = new Sheet(renderer, { cols: COLS, rows: COLS, w: 320 * k, h: 200 * k });
     this.big = new Sheet(renderer, { cols: 1, rows: 1, w: phone ? 960 : 1280, h: phone ? 544 : 720, live: true });
@@ -27,8 +28,8 @@ export class Pictures {
     let n = many;
     this.L = map.isles.map((I, i) => {
       const e = { I, i, id: I.id, small: [], shot: null, t: -9, was: -1e9 };
-      // the smaller stones around a giant hold the pieces before the newest one
-      if (I.size > 3) for (let q = 0; q < (I.size < 10 ? 2 : 4) && n < this.isles.n; q++) e.small.push({ i: n++, shot: null });
+      // the stone of each tribe holds what that tribe made last
+      for (const c of I.cells) if (c.stone && n < this.isles.n) e.small.push({ i: n++, id: team.groups[c.g].key, shot: null });
       return e;
     });
     this.held = null; // the island whose picture is large and alive
@@ -37,59 +38,63 @@ export class Pictures {
     await openShots();
     for (const e of this.L) this.isle(e, 0);
   }
-  shows(e) {
-    const p = this.w.project(e.id);
+  // what a project has to show, best first: what is new, then what stands for it, then the last things its people made
+  shows(id) {
+    const p = this.w.project(id);
     if (!p) return [];
     const fresh = (p.works || []).filter((s) => s.t > this.first && s.kind !== 'file'),
       had = new Set(),
-      out = [];
-    const all = [...fresh, p.preview, ...(p.works || [])];
-    if (!p.works?.length) for (const a of this.people(e.id)) if (out.length + had.size < 12) all.push(a.shots.at(-1));
+      out = [],
+      all = [...fresh, p.preview, ...(p.works || [])];
+    if (!p.works?.length) all.push(...this.people(id).map((a) => a.shots.at(-1)));
     for (const s of all) {
       const k = s && (s.src || s.id);
       if (!s || had.has(k) || s.kind === 'file' || s.kind === 'sound') continue;
       had.add(k);
       out.push(s);
-      if (out.length > 4) break;
+      if (out.length > 6) break;
     }
     return out;
   }
+  inside(at, id) {
+    for (let p = this.w.project(at); p; p = this.w.project(p.parent)) if (p.id === id) return true;
+    return false;
+  }
   people(id) {
-    const root = (p) => {
-      while (p?.parent) p = this.w.project(p.parent);
-      return p?.id;
-    };
-    return this.w.world.agents.filter((a) => a.shots.length && a.project && root(this.w.project(a.project)) === id).slice(0, 24);
+    return this.w.world.agents
+      .filter((a) => a.shots.length && a.project && this.inside(a.project, id))
+      .sort((a, b) => b.shots.at(-1).t - a.shots.at(-1).t)
+      .slice(0, 12);
   }
   // an island with nothing to show says what is going on there
   says(id) {
-    const p = this.w.project(id),
-      root = (q) => {
-        while (q?.parent) q = this.w.project(q.parent);
-        return q;
-      };
+    const p = this.w.project(id);
     const log = this.w.world.agents
-      .filter((a) => a.project && root(this.w.project(a.project)) === p)
+      .filter((a) => a.project && this.inside(a.project, id))
       .flatMap((a) => a.log.slice(-2))
       .sort((a, b) => a.t - b.t)
       .slice(-5);
     return { name: p?.name || '', task: p?.name || '', log };
   }
   isle(e, time) {
-    const L = this.shows(e),
+    const L = this.shows(e.id),
       key = (s) => (s ? s.id + ' ' + s.t + ' ' + (s.src || '') : 'none');
     const ok = this.isles.put(e.i, (g, w, h) => paintShot(g, w, h, L[0], L[0] ? {} : this.says(e.id), time));
     if (ok === false) this.todo.add(e.id);
     e.shot = L[0] || null;
     e.key = key(L[0]);
-    e.small.forEach((q, i) => {
-      const s = L[i + 1],
-        k = key(s);
-      if (q.key === k || !s) return void (q.shot = s || null);
-      if (this.isles.put(q.i, (g, w, h) => paintShot(g, w, h, s, {}, time)) === false) this.todo.add(e.id);
-      else q.key = k;
+    const had = new Set(L[0] ? [L[0].src || L[0].id] : []);
+    for (const q of e.small) {
+      const S = this.shows(q.id),
+        s = S.find((x) => !had.has(x.src || x.id)) || S[0] || null,
+        k = s ? key(s) : 'none';
+      if (s) had.add(s.src || s.id);
       q.shot = s;
-    });
+      if (q.key === k && s) continue;
+      if (this.isles.put(q.i, (g, w, h) => paintShot(g, w, h, s, s ? {} : this.says(q.id), time)) === false) this.todo.add(e.id);
+      else q.key = k;
+      q.ok = true;
+    }
     if (this.stages) this.lay(e);
     if (this.held === e) this.hold(e, time);
   }
@@ -98,7 +103,7 @@ export class Pictures {
     if (!S) return;
     S.young.forEach((q, i) => {
       const c = e.small[i];
-      q.show = c?.shot ? 1 : 0;
+      q.show = c?.ok ? 1 : 0;
       if (c) q.cell = this.isles.at(c.i);
     });
     this.stages.show();
@@ -127,7 +132,7 @@ export class Pictures {
     for (const id of ids) {
       const e = this.L.find((q) => q.id === id);
       if (!e) continue;
-      const s = this.shows(e)[0],
+      const s = this.shows(e.id)[0],
         key = s ? s.id + ' ' + s.t + ' ' + (s.src || '') : 'none';
       if (key === e.key) {
         if (!s) this.todo.add(id);

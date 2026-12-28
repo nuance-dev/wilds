@@ -1,7 +1,7 @@
 // From the list of projects to a map: every project a small cluster of isles, every project inside it an isle of its own, every handful of agents a level place on it.
 import { rng, hash } from './util.js';
 import { makeLand, noise, formsFor, tinyFor } from './land.js';
-import { FEW, stoneOf, roomOf } from './size.js';
+import { FEW, TRIBE, stoneOf, roomOf, tribeOf } from './size.js';
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 // rock: two beds, a rust, a dark, a lichen. stone: which blocks it is built of. grow: what stands there
 export const CLIMATES = [
@@ -33,7 +33,7 @@ function plan(P, team, chief) {
   const topOf = (g) => { let k = g; while (G[k].parent >= 0 && G[G[k].parent].parent >= 0) k = G[k].parent; return k; }, total = (g) => G[g].members.length + G[g].kids.reduce((s, k) => s + total(k), 0);
   const land = (key, up) => { const L = { key, up, cells: [], seed: salt + hash(String(key)) % 7919, main: !up, isle }; isle.lands.push(L); return L; };
   const settle = (gid, L, boss) => { const g = G[gid], n = g.members.length, k = Math.max(1, Math.round(n / 11)), own = []; let here = L, load = 0;
-    for (let i = 0; i < k; i++) { if (load >= 6) { here = land((g.key ?? gid) + '#' + i, L); load = 0; } const m = g.members.filter((_, j) => (j === 0 ? 0 : (j - 1) % k) === i), c = { i: -1, g: gid, top: topOf(gid), depth: g.depth, members: m, r: Math.max(1.75, Math.sqrt(step(m.length) * ROOM / Math.PI) + (i === 0 && g.depth > 0 ? .3 : 0)), hall: own[0], isle, k: i, land: here }; own.push(c); here.cells.push(c); load++; }
+    for (let i = 0; i < k; i++) { if (load >= 6) { here = land((g.key ?? gid) + '#' + i, L); load = 0; } const m = g.members.filter((_, j) => (j === 0 ? 0 : (j - 1) % k) === i), c = { i: -1, g: gid, top: topOf(gid), depth: g.depth, members: m, tribe: i === 0 && g.depth > 0 && total(gid) >= TRIBE ? total(gid) : 0, r: Math.max(1.75, Math.sqrt((step(m.length) * ROOM + (i === 0 && g.depth > 0 && total(gid) >= TRIBE ? 7 : 0)) / Math.PI) + (i === 0 && g.depth > 0 ? .3 : 0)), hall: own[0], isle, k: i, land: here }; own.push(c); here.cells.push(c); load++; }
     own[0].boss = boss; for (const kid of g.kids) settle(kid, total(kid) >= 7 ? land(G[kid].key ?? kid, L) : L, own[0]); return own; };
   const main = land(P.key ?? P.id, null), root = settle(P.root, main, null)[0];
   isle.stone = stoneOf(P.size); isle.court = { few: P.size <= FEW, i: -1, g: -2, top: -2, depth: 0, members: [], r: roomOf(P.size), isle, k: 0, boss: root, court: 1, land: main }; main.cells.unshift(isle.court);
@@ -83,7 +83,9 @@ function place(c, team, spots, r) {
   if (c.court) return;
   const L = c.members.map((id) => team.agents[id]); if (c.chief) { spots[L[0].id] = { p: [c.x, c.y, c.z + .3], yaw: .05, cell: c, wind: 1.1 }; return; }
   const P = L.map((a, i) => { const lead = a.role === 'lead', tall = { scout: 1, judge: .9, writer: .9, painter: .6, lead: 1, maker: -.3, keeper: -.9 }[a.role] + (a.rank - 1) * .5; return { a, lead, x: lead ? 0 : (r() - .5) * c.r, z: lead ? -c.r * .45 : -tall * c.r * .35 + (r() - .5) * c.r * .8, tall, q: .60 + (a.rank === 0 ? -.12 : 0), arc: r() }; });
-  for (let it = 0; it < 160; it++) { for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const a = P[i], b = P[j], dx = b.x - a.x, dz = (b.z - a.z), d = Math.hypot(dx, dz) || .01, m = (a.q + b.q) * 1.30; if (d < m) { const q = (m - d) / d * .4; a.x -= dx * q; a.z -= dz * q; b.x += dx * q; b.z += dz * q; } } for (const p of P) { const d = Math.hypot(p.x, p.z), m = c.r - .62; if (d > m) { p.x *= m / d; p.z *= m / d; } if (c.k === 0 && c.depth > 0) p.z = Math.min(p.z, c.r * .74 - (/scout|keeper|writer/.test(p.a.role) ? 1.75 : 1.0)); if (p.lead) { p.x *= .9; p.z += (-c.r * .5 - p.z) * .1; } } }
+  // the tribe's own stone stands behind its people, to one side, with a clear view of its face. whoever leads stands on the other
+  let keep = []; if (c.tribe) { const w = tribeOf(c.tribe), sd = r() < .5 ? -1 : 1, x = sd * c.r * .36, z = -c.r + .55 * w + .1, a = -x / c.r * .7; c.stone = { x: c.x + x, z: c.z + z, a, w, n: c.tribe }; keep = [[x, z, .62 * w], [x + Math.sin(a) * w * .8, z + Math.cos(a) * w * .8, .5 * w], [x + Math.sin(a) * w * 1.45, z + Math.cos(a) * w * 1.45, .34 * w]]; for (const p of P) if (p.lead) p.x = -sd * c.r * .4; }
+  for (let it = 0; it < 160; it++) { for (const p of P) for (const [X, Z, R] of keep) { const dx = p.x - X || .01, dz = p.z - Z, d = Math.hypot(dx, dz) || .01, m = R + p.q * .8; if (d < m) { p.x += dx / d * (m - d) * .5; p.z += dz / d * (m - d) * .5; } } for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const a = P[i], b = P[j], dx = b.x - a.x, dz = (b.z - a.z), d = Math.hypot(dx, dz) || .01, m = (a.q + b.q) * 1.30; if (d < m) { const q = (m - d) / d * .4; a.x -= dx * q; a.z -= dz * q; b.x += dx * q; b.z += dz * q; } } for (const p of P) { const d = Math.hypot(p.x, p.z), m = c.r - .62; if (d > m) { p.x *= m / d; p.z *= m / d; } if (c.k === 0 && c.depth > 0) p.z = Math.min(p.z, c.r * .74 - (/scout|keeper|writer/.test(p.a.role) ? 1.75 : 1.0)); if (p.lead) { if (!keep.length) p.x *= .9; p.z += (-c.r * .5 - p.z) * .1; } } }
   P.forEach((p) => { spots[p.a.id] = spot(c, p.x, p.z, p.a.role, r); });
 }
 // a body, the way it faces, and the big thing it works at
