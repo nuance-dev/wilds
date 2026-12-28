@@ -45,7 +45,7 @@ export function mentions(text, { projects, agents }) {
 
 export function mountGod({ S, w, work, root, whisper }) {
   const words = el('div', 'godsay', { hidden: true }), line = el('p'), places = el('nav'), picks = el('div', 'picks'); line.setAttribute('role', 'status'); words.append(line, places, picks); root.append(words);
-  let turn = 0, god = null, coming = null, on = false, L = [], at = -1, away = 0, wait = null, asked = '';
+  let turn = 0, shown = '', god = null, coming = null, on = false, L = [], at = -1, away = 0, wait = null, asked = '';
   const chief = () => w.world.agents.find((a) => a.role === 'chief');
   // your words lie on the open water before the first island, wherever the eye is by now
   const ear = { id: 'chief', name: 'Chief', hears: heard }, water = () => S.water(.5, innerWidth < innerHeight ? .84 : .82);
@@ -62,9 +62,9 @@ export function mountGod({ S, w, work, root, whisper }) {
   const visit = (p) => { at = L.indexOf(p); away = 0; if (p.agents.length === 1) S.open(p.agents[0]); else S.go(p.project); };
   const link = (name, run) => { const b = el('button', '', { type: 'button', textContent: name }); b.onclick = run; return b; };
 
-  function answer({ say = '', agents = [], projects = [], go }) {
-    if (!on) return; const M = say ? mentions(say, w.world) : []; if (!agents.length && !projects.length) { agents = M.filter((m) => m.agent).map((m) => m.agent); projects = M.filter((m) => m.project).map((m) => m.project); }
-    L = spots({ agents, projects }); at = -1; god.light(L.length ? L.slice(0, 12) : null); god.nod();
+  function answer({ say = '', agents = [], projects = [], go }, again) {
+    if (!on) return; shown = say; const M = say ? mentions(say, w.world) : []; if (!agents.length && !projects.length) { agents = M.filter((m) => m.agent).map((m) => m.agent); projects = M.filter((m) => m.project).map((m) => m.project); }
+    L = spots({ agents, projects }); at = -1; god.light(L.length ? L.slice(0, 12) : null); if (!again) god.nod();
     if (go) { const p = L[0]; setTimeout(() => on && p && visit(p), 1500); return hush(); }
     // its own words, with every name in them a way there
     line.replaceChildren(); let i = 0; for (const m of M) { line.append(say.slice(i, m.i), link(m.name, () => (m.agent ? S.open(m.agent) : S.go(m.project)))); i = m.j; } line.append(say.slice(i));
@@ -84,7 +84,9 @@ export function mountGod({ S, w, work, root, whisper }) {
   }
   const listen = () => { const c = wait && w.world.mode === 'live' && chief(); if (!c) return; if (c.state === 'ask') { wait = null; return answer({ say: c.ask?.q ?? '' }); } if (c.state === 'work') return; const last = c.log.findLast((l) => l.t >= wait.began && /^(say|done|fail)$/.test(l.kind)); if (!last) return; const mine = wait; Promise.resolve(w.history?.(c.id)).then((H) => { if (wait !== mine) return; const full = H?.findLast?.((l) => l.t >= mine.began && /^(say|done|fail)$/.test(l.kind)); wait = null; answer({ say: short(full?.text ?? full?.say ?? last.say) }); }); };
   const short = (s) => { s = s.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim(); if (s.length <= 170) return s; const cut = s.slice(0, 170), dot = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? ')); return dot > 60 ? cut.slice(0, dot + 1) : cut.replace(/\s+\S*$/, '') + '…'; };
-  const stop = w.on('change', ({ agents }) => { if (wait && agents.has(wait.c)) listen(); });
+  // what it said stays true while it stands there
+  const still = () => { if (!on || wait || !S.court || words.hidden || reply.on) return; const n = look(asked, w.world); if (n?.say && shown && n.say !== shown) answer(n, true); };
+  const stop = w.on('change', ({ agents }) => { still(); if (wait && agents.has(wait.c)) listen(); });
 
   // ---------- calling and letting go
   async function call(then) { if (work.on) return; const first = !on; on = true; away = 0; S.audience(); if (first) reply.open(); coming = S.call().catch((e) => (console.error(e), { rise() {}, light() {}, nod() {} })); god = await coming; if (!on) return; god.rise(); if (typeof then === 'string') heard(then); else reply.open(); }

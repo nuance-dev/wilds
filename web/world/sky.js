@@ -7,9 +7,9 @@ export const air = (d) => { const k = Math.max(0, Math.min(1, (d - 20) / 60)); r
 export const SKY = /* glsl */`
 vec3 skyCol(vec3 d){ float y=max(d.y,0.); float s=max(dot(d,uSunDir),0.); vec3 c=mix(vec3(1.02,.90,.74),vec3(.30,.50,.80),pow(y,.42)); c+=vec3(1.0,.62,.30)*pow(s,6.)*.55+vec3(1.,.8,.5)*pow(s,60.)*1.6; return c*1.0; }`;
 // clouds nobody sees but by their shadow: how much of the sun reaches this point of the sea.
-// When the god answers they close, and open again only over what it means: uPool holds those places, uGod.y how far, uGod.x how heavy the sky is, uGod.z how far the shade has come (god.js)
+// When the god answers they close, and open again only over what it means: uPool holds those places, uGod.y how far, uGod.x how heavy the sky is, uGod.z how far the shade has come, uGod.w where it begins (god.js)
 export const CLOUD = /* glsl */`uniform highp vec4 uPool[12]; uniform highp vec4 uGod;
-float shut(float z){ return uGod.y*smoothstep(uGod.z+16.,uGod.z-16.,z); } // the shade comes over the water from where it sleeps
+float shut(float z){ return uGod.y*smoothstep(uGod.z+16.,uGod.z-16.,z)*smoothstep(uGod.w,uGod.w+24.,z); } // the shade comes over the water from where it sleeps
 uniform sampler2D tAwake; uniform highp vec4 uAwake;
 float ch(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); } float cn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(ch(i),ch(i+vec2(1,0)),f.x),mix(ch(i+vec2(0,1)),ch(i+vec2(1,1)),f.x),f.y); }
 float pool(vec2 p){ float b=0.; for(int i=0;i<12;i++){ vec4 q=uPool[i]; if(q.w>0.) b=max(b,q.w*smoothstep(1.45,.72,length(p-q.xy)/q.z)); } return b; }
