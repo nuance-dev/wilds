@@ -23,7 +23,7 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 #ui .mark{--logo:url(../logos/claude.svg);display:inline-block;width:17px;height:17px;vertical-align:-3.5px;background:var(--logo) center/contain no-repeat;pointer-events:auto;filter:drop-shadow(0 0 .7px #0d0a06) drop-shadow(0 1px 2px #0d0a06d9)}
 #ui .mark[data-app=codex]{--logo:url(../logos/openai-dark.svg)}#ui .mark[data-app=opencode]{--logo:url(../logos/opencode-dark.svg);width:16px;height:20px;vertical-align:-5px}
 #ui .pale .mark{filter:drop-shadow(0 0 1px #fffaf0) drop-shadow(0 0 3px #fffaf0b3)}#ui .pale .mark[data-app=codex]{--logo:url(../logos/openai-light.svg)}#ui .pale .mark[data-app=opencode]{--logo:url(../logos/opencode-light.svg)}
-#ui .mark+.time:not(:empty){margin-left:6px}
+#ui .mark+.time:not(:empty){margin-left:6px}#ui .mark[data-app=opencode]+.time:not(:empty){margin-left:8px}
 #ui .more{position:absolute;margin-top:3px;width:264px;translate:-50% 0;opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .16s,transform .16s,visibility 0s .16s}
 #ui .tag.up .more{bottom:calc(100% + 5px);margin:0;transform:translateY(6px)}
 #ui .out .more{opacity:1;visibility:visible;transform:none;transition:opacity .22s,transform .3s var(--ease)}
