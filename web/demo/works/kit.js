@@ -1,5 +1,4 @@
 // What every finished piece shares: a shadow root to live in, a clock, fonts, small WebGL shaders and a sound desk.
-import { quiet, lull } from '../../world/quiet.js';
 const FONTS = {
   Alegreya: ['alegreya', '400'],
   'Alegreya ': ['alegreya-bold', '700'],
@@ -71,6 +70,16 @@ export function stage(el, css, html) {
     app,
     host,
     open: true,
+    awake: Promise.resolve(),
+    asleep: false,
+    // nothing is drawn until what the chip needs for it is there. The page goes on meanwhile
+    sleep(get) {
+      if (window.__still) return;
+      st.asleep = true;
+      st.awake = get()
+        .catch((e) => st.open && console.error(e))
+        .then(() => (st.asleep = false));
+    },
     $: (s) => root.querySelector(s),
     $$: (s) => [...root.querySelectorAll(s)],
     undo: (f) => undo.push(f),
@@ -89,7 +98,7 @@ export function stage(el, css, html) {
         id = requestAnimationFrame(tick);
         const dt = Math.min(0.05, (now - last) / 1000);
         last = now;
-        if (!document.hidden) fn(dt, (t += dt));
+        if (!document.hidden && !st.asleep) fn(dt, (t += dt));
       };
       id = requestAnimationFrame(tick);
       undo.push(() => cancelAnimationFrame(id));
@@ -139,6 +148,15 @@ float ns(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return textureLod(N,(i+f+
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*ns(p);p=mat2(1.6,1.2,-1.2,1.6)*p;a*=.5;}return s;}
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 `;
+
+// Resolves when the chip has done all that was asked of it so far.
+export async function through(g) {
+  const f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  g.flush();
+  do await new Promise((r) => setTimeout(r, 16));
+  while (g.clientWaitSync(f, 0, 0) === g.TIMEOUT_EXPIRED);
+  g.deleteSync(f);
+}
 
 // A picture made by one fragment shader. draw({name: number | [2..4 numbers] | canvas}) paints it.
 export function shader(canvas, frag) {
@@ -224,6 +242,14 @@ export function shader(canvas, frag) {
       for (const [k, v] of pics) g.uniform1i(g.getUniformLocation(q.p, k), v.unit);
       g.drawArrays(g.TRIANGLES, 0, 3);
     },
+    // the shader, made without the page waiting for it and used once on a few points
+    async ready() {
+      while (!done(main)) await new Promise((r) => setTimeout(r, 40));
+      g.viewport(0, 0, 8, 8);
+      g.useProgram(main.p);
+      g.drawArrays(g.TRIANGLES, 0, 3);
+      await through(g);
+    },
     dispose() {
       g.getExtension('WEBGL_lose_context')?.loseContext();
       canvas.width = canvas.height = 1;
@@ -256,14 +282,8 @@ export async function stillReady(key, frag) {
   small.canvas.width = small.canvas.height = 8;
   small.draw({}, q);
 }
-// Resolves when the world has come up and nobody is touching it: what is heavy and can wait, waits for this.
-export const risen = async () => {
-  if (window.__still) return;
-  while (['opening', 'rising'].some((c) => document.documentElement.classList.contains(c))) await new Promise((r) => setTimeout(r, 200));
-  await quiet(1500);
-};
-// between two pieces of it
-export const breath = () => window.__still || lull();
+// lets the page go on between two pieces of heavy work
+export const breath = () => window.__still || new Promise((r) => setTimeout(r, 34));
 // Keeps the last picture of a slow still and paints it again until it is `every` seconds old or too small.
 export function keep(ctx, w, h, t, key, every, most, make) {
   const k = Math.min(1, most / Math.max(w, h)),

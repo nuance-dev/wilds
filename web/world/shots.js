@@ -7,13 +7,20 @@ const INK = '#e9e2d3',
   SANS = '"Host Grotesk", system-ui, sans-serif',
   MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 let demo = null,
+  turns = () => true, // which of the demo's pictures change by themselves
+  whole = false,
   works = null;
-export async function openShots() {
+// works: also the pieces that can be opened. They need the page itself
+export async function openShots(pieces = true) {
   const get = (f) => import(f).catch(() => null);
-  const [a, b] = await Promise.all([get('../demo/shots.js'), get('../demo/works/index.js')]);
+  const [a, b] = await Promise.all([get('../demo/shots.js'), pieces && get('../demo/works/index.js')]);
   demo = a?.paint;
   works = b?.works || null;
-  if (demo) return;
+  if (demo) {
+    whole = true;
+    turns = a.moving || turns;
+    return;
+  }
   const [s, p] = await Promise.all([get('../demo/screens.js'), get('../demo/projects.js')]);
   if (s?.drawScreen && p?.PROJECTS)
     demo = (g, w, h, shot, t) => {
@@ -48,8 +55,10 @@ function media(shot) {
   }
   return m;
 }
-const moves = (shot) => !!shot && (!!shot.demo || !!shot.work || shot.kind === 'video');
+const moves = (shot) => !!shot && (workOf(shot) ? workOf(shot).moves !== false : shot.demo ? turns(shot) : !!shot.work || shot.kind === 'video');
 export { moves };
+// can a worker paint it, without the page?
+export const portable = (shot) => !shot || (!workOf(shot) && (shot.demo ? whole && shot.demo !== 'look' : !shot.src || shot.kind === 'text'));
 
 function cover(g, el, w, h) {
   const W = el.videoWidth || el.naturalWidth || 1,

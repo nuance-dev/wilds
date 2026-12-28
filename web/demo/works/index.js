@@ -1,10 +1,9 @@
 // Finished pieces that a project can open, play and use. Each one is loaded the first time somebody needs it.
 //   works[name].title, .kind
 //   works[name].still(ctx, w, h, t)  paints a living picture; returns false until its code and fonts have arrived.
-//                                    What takes the chip long to prepare is a photograph until it has been opened once
+//                                    What takes the chip long to prepare is a photograph here, and alive once you open it
 //   works[name].open(el, { seed })   mounts the real thing in `el` and returns { close() }
 //   works[name].ready()              resolves when still() can paint
-import { risen } from './kit.js';
 
 const list = {
   hand: ['A new hand', 'object'],
@@ -31,11 +30,12 @@ export const works = Object.fromEntries(
       alive = !PHOTOS.includes(name),
       photo = null;
     const load = () => (wait ||= import(`./${name}.js`).then(async (m) => (await m.ready?.(), (mod = m))));
-    // once it has been opened its picture may come alive too, when nobody is busy
+    // films take their time: there the picture itself is alive
     const wake = () =>
-      (warm ||= Promise.all([load(), risen()])
-        .then(([m]) => m.warm?.())
-        .then(() => (alive = true)));
+      (warm ||= load().then(async (m) => {
+        await m.warm?.();
+        alive = true;
+      }));
     const shown = () => {
       if (!photo) (photo = new Image()).src = new URL(`first/${name}.webp`, import.meta.url).href;
       return photo;
@@ -45,13 +45,19 @@ export const works = Object.fromEntries(
       {
         title,
         kind,
-        ready: () => (alive ? load() : Promise.all([load(), shown().decode()])),
+        // a photograph does not have to be painted twice
+        get moves() {
+          return alive;
+        },
+        ready: () => (alive ? load() : (load(), shown().decode())),
         still(ctx, w, h, t = 0) {
           if (!alive) {
             if (window.__still) wake();
             const p = shown();
             if (!p.naturalWidth) return false;
-            const k = Math.max(w / p.naturalWidth, h / p.naturalHeight),
+            // looked at from close by, it comes a little nearer while the piece itself gets ready
+            const near = w < 900 ? 1 : 1.03 - 0.03 * Math.exp(-t / 3),
+              k = Math.max(w / p.naturalWidth, h / p.naturalHeight) * near,
               [a, b] = [p.naturalWidth * k, p.naturalHeight * k];
             ctx.imageSmoothingQuality = 'high';
             ctx.drawImage(p, (w - a) / 2, (h - b) / 2, a, b);
@@ -66,15 +72,19 @@ export const works = Object.fromEntries(
           ctx.restore();
           return true;
         },
+        // alive: resolves when it can be seen
         open(el, opts = {}) {
           let piece = null,
             shut = false;
-          load().then((m) => shut || (piece = m.open(el, opts)));
+          const alive = load().then((m) => {
+            if (!shut) piece = m.open(el, opts);
+            return piece?.awake;
+          });
           return {
+            alive,
             close() {
               shut = true;
               piece?.close();
-              if (!alive) wake();
             },
           };
         },

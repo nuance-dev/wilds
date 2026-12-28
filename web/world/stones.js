@@ -6,6 +6,7 @@ import { soon, LIGHT, NOISE } from './gl.js';
 import { raw } from './terra.js';
 import { ib, SHQ } from './crowd.js';
 import { paintShot, paintLine, moves } from './shots.js';
+import { away, order, land, pending } from './painter.js';
 import { UNFILM } from './altar.js';
 import { Keys, KEYS_U, KEYS } from './keys.js';
 
@@ -119,6 +120,15 @@ class Shelf {
       else gl.texSubImage3D(this.T, l, 0, 0, i, c.width, c.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, c);
     }
     this.used++;
+  }
+  // a picture that was painted elsewhere, in pieces: see painter.js
+  land(i, l, y, w, rows, h, px) {
+    const { gl } = this;
+    this.bind();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    if (this.flat) gl.texSubImage2D(this.T, l, (i % FAR.cols) * w, Math.floor(i / FAR.cols) * h + y, w, rows, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    else gl.texSubImage3D(this.T, l, 0, y, i, w, rows, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   }
   // the place that was looked at longest ago
   take(who, now) {
@@ -245,12 +255,45 @@ export class Stones {
     s.tier = 0;
     s.fade = 0;
   }
+  face(s, tier) {
+    return tier > 2 && s.asks ? { kind: 'text', text: s.asks } : s.shot();
+  }
+  // have it painted while the world goes on
+  send(s) {
+    const shot = this.face(s, s.tier),
+      sig = () => {
+        const q = this.face(s, s.tier),
+          a = s.agent;
+        return [q?.id, q?.t, q?.text, a?.line, a?.log?.length, a?.state, a?.shots?.length].join('|');
+      },
+      was = sig(),
+      to = [];
+    for (const tier of new Set([(!s.shown || (s.dirty && s.tier < 2)) && s.cell >= 0 ? 0 : -1, s.tier || -1])) {
+      if (tier < 0) continue;
+      const S = this.shelves[tier],
+        { width: w, height } = S.g.canvas,
+        i = tier ? s.slot : s.cell,
+        h = tier > 1 ? Math.round(height * this.cut) : height;
+      to.push({ sheet: S, i, w, h, line: height - h, levels: S.levels, ok: () => (tier ? s.tier === tier && s.slot === i : s.cell === i) });
+    }
+    if (!to.length) return void (s.dirty = false);
+    s.job = true;
+    order(to, shot, s.agent, this.now + s.seed * 40, (ok) => {
+      s.job = false;
+      if (!ok) return void (s.here = shot); // then it has to be painted here
+      const fit = to.every((q) => q.ok());
+      if (fit) s.last = this.now;
+      if (to[0].i === s.cell && to[0].sheet === this.shelves[0]) s.shown ||= 1e-3;
+      if (fit && was === sig()) s.dirty = false;
+      this.painted++;
+    });
+  }
   paint(s, tier) {
     if (!tier && s.cell < 0) return true;
     const S = this.shelves[tier],
       c = S.g.canvas,
       h = tier > 1 ? Math.round(c.height * this.cut) : c.height;
-    if (!paintShot(S.g, c.width, h, tier > 2 && s.asks ? { kind: 'text', text: s.asks } : s.shot(), s.agent, this.now + s.seed * 40)) return false;
+    if (!paintShot(S.g, c.width, h, this.face(s, tier), s.agent, this.now + s.seed * 40)) return false;
     if (tier > 1) paintLine(S.g, h, c.width, c.height - h, s.agent);
     S.put(tier ? s.slot : s.cell);
     s.last = this.now;
@@ -273,7 +316,7 @@ export class Stones {
     return out;
   }
   // which picture everyone should have, then as much painting as a frame can bear
-  step(dt, frustum, eye, px, { held = null, all = false, dpr = 1, hush = false } = {}) {
+  step(dt, frustum, eye, px, { held = null, all = false, dpr = 1, hush = false, fly = false } = {}) {
     this.now += dt;
     const now = this.now,
       Q = this.queue;
@@ -316,10 +359,20 @@ export class Stones {
     }
     if (poor) this.room(poor);
     Q.sort((a, b) => b.asked - a.asked);
-    const t0 = performance.now();
-    for (let i = 0; i < Q.length && (all || i === 0 || (!hush && performance.now() - t0 < 3)); i++) {
-      const s = Q[i];
+    land(hush ? 6e5 : fly ? 1.2e6 : 2.5e6);
+    let mine = 0; // what only the page can paint: one in a frame, and nothing large while the camera flies
+    for (const s of Q) {
       if (all && !s.dirty) break;
+      if (!all) {
+        const shot = this.face(s, s.tier);
+        if (s.job) continue;
+        if (s.here !== shot && away(shot)) {
+          if (pending() < 4) this.send(s);
+          continue;
+        }
+        if (mine || (fly && s.tier > 1 && s.shown)) continue;
+        mine++;
+      }
       if ((!s.shown || (s.dirty && s.tier < 2)) && !this.paint(s, 0)) continue;
       s.shown ||= 1e-3;
       if (s.tier && !this.paint(s, s.tier)) continue;

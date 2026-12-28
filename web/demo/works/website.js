@@ -225,6 +225,7 @@ export function open(el) {
     shown = -1,
     orders = 0;
   st.undo(() => gl?.dispose());
+  if (gl) st.sleep(gl.ready);
   const fit = () => {
     const k = Math.min(1, 1500 / (Math.max(W, H) * D)) * D * q;
     cv.width = W * k;
@@ -284,5 +285,5 @@ export function open(el) {
     if (W < 760) m.aim[1] -= 0.62 * ease(at - 4); // the order form needs the lower half
     gl?.draw({ t: time, ...send(m, { glass: tint, shift: 0 }) });
   });
-  return { close: st.close };
+  return st;
 }

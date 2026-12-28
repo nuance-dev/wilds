@@ -21,7 +21,7 @@ export async function loadFonts() {
   const list = Object.entries(files).map(([n, f]) => new FontFace('Demo ' + n, at(`../fonts/${f}.woff2`), { weight: '200 800' }));
   list.push(new FontFace('Demo Serif', at('../fonts/serif-italic.woff2'), { style: 'italic', weight: '200 800' }));
   list.push(new FontFace('Host Grotesk', at('../../fonts/host.woff2'), { weight: '300 800' }));
-  const all = Promise.allSettled(list.map((f) => f.load().then(() => document.fonts.add(f))));
+  const all = Promise.allSettled(list.map((f) => f.load().then(() => (globalThis.document || self).fonts.add(f))));
   await Promise.race([all, new Promise((done) => setTimeout(done, 2500))]);
 }
 

@@ -1,6 +1,7 @@
 // A small studio for things on a table: many soft shadows added up over a few frames, so that a still picture
 // settles into the light of a real room. While something moves it shows the first few samples, always the same ones.
 import * as THREE from 'three';
+import { through } from './kit.js';
 
 const AIM = new THREE.Vector3(),
   P = new THREE.Vector3(),
@@ -97,9 +98,17 @@ export class Studio {
   // makes the shaders in the background, where the browser can
   async ask() {
     this.renderer.setRenderTarget(this.one);
-    const all = this.renderer.compileAsync(this.scene, this.camera);
+    const all = [this.renderer.compileAsync(this.scene, this.camera)];
+    for (const [m, to] of [
+      [this.add, this.sum[1]],
+      [this.out, null],
+    ]) {
+      this.flat.material = m;
+      this.renderer.setRenderTarget(to);
+      all.push(this.renderer.compileAsync(this.fs, this.fc));
+    }
     this.renderer.setRenderTarget(null);
-    await all;
+    await Promise.all(all);
   }
   // uses everything once, one thing at a time and with a pause between them, so that the first picture asks nothing new of the chip
   async rehearse(rest) {
@@ -107,18 +116,20 @@ export class Studio {
       g = r.getContext(),
       L = [];
     scene.traverse((o) => o.isMesh && L.push([o, o.layers.mask]));
-    for (const [it] of L) {
+    // one of each kind is enough
+    const seen = new Set(),
+      kinds = L.filter(([o]) => {
+        const k = [o.material].flat().map((m) => m.uuid) + ' ' + o.castShadow + !!o.isInstancedMesh + Object.keys(o.geometry.attributes);
+        return !seen.has(k) && seen.add(k);
+      });
+    for (const [it] of kinds) {
       for (const [o, mask] of L) o.layers.mask = o === it ? mask : 0;
       r.setRenderTarget(this.one);
       r.render(scene, c);
       r.setRenderTarget(null);
       for (const [o, mask] of L) o.layers.mask = mask;
-      const f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      g.flush();
-      do await new Promise((k) => setTimeout(k, 16));
-      while (g.clientWaitSync(f, 0, 0) === g.TIMEOUT_EXPIRED);
-      g.deleteSync(f);
-      await rest();
+      await through(g);
+      await rest?.();
     }
   }
   // adds k samples and shows the sum

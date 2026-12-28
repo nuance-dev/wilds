@@ -1,6 +1,7 @@
 // What everyone here has made, on the stones of the world. Always their own work: without any, the stone tells what they are doing.
 import { Sheet } from './sheet.js';
 import { openShots, paintShot, moves } from './shots.js';
+import { away, order } from './painter.js';
 
 const LIVE = 1 / 15;
 export const COLS = 8; // the sheet of the agents, eight by eight. Picture 0 is an empty stone
@@ -128,6 +129,17 @@ export class Pictures {
     this.held = e;
     this.when = time;
     if (this.stages?.get(e.id)?.t >= 0) return; // it is changing: the small one is shown until the light has gone through
+    if (away(e.shot)) {
+      if (this.coming) return void (this.wait = this.coming !== e);
+      this.coming = e;
+      const { w, h } = this.big,
+        to = { sheet: this.big, i: 0, w, h, line: 0, levels: 1, ok: () => this.held === e };
+      return order([to], e.shot, e.shot ? {} : this.says(e.id), time, (ok) => {
+        this.coming = null;
+        if (ok && this.held === e) this.stages?.big(e.id);
+        else if (this.held) this.wait = 1;
+      });
+    }
     if (this.big.put(0, (g, w, h) => paintShot(g, w, h, e.shot, e.shot ? {} : this.says(e.id), time)) !== false) this.stages?.big(e.id);
     else this.wait = 1;
   }
@@ -221,6 +233,17 @@ export class Pictures {
   }
   paint(c, q, s, id, time) {
     c.t = time;
+    if (away(s)) {
+      if (c.job) return;
+      c.job = true;
+      const { w, h, levels } = this.agents,
+        i = c.i,
+        to = { sheet: this.agents, i, w, h, line: 0, levels, ok: () => this.at.get(q.id) === c && c.i === i };
+      return order([to], s, q, time, (ok) => {
+        c.job = false;
+        if (ok) Object.assign(c, { ok: true, id });
+      });
+    }
     if (this.agents.put(c.i, (g, w, h) => paintShot(g, w, h, s, q, time)) === false) return;
     c.ok = true;
     c.id = id;

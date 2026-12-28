@@ -358,6 +358,7 @@ export function open(el) {
     scale = 0.8,
     slow = 0;
   st.undo(() => gl?.dispose());
+  if (gl) st.sleep(gl.ready);
   const fit = () => {
     const k = Math.min(1, 1500 / W) * dpr * scale;
     cv.width = Math.max(2, Math.round(W * k));
@@ -491,5 +492,5 @@ export function open(el) {
       }
     }
   });
-  return { close: st.close };
+  return st;
 }

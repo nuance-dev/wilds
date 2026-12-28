@@ -766,7 +766,8 @@ const make = (canvas, opts) => {
   s.fill.groundColor.set('#ffc2c6');
   s.fill.intensity = 0.42;
   s.out.uniforms.ex.value = 1.8;
-  s.scene.environment = softboxes(s.renderer);
+  s.room = () => (s.scene.environment ||= softboxes(s.renderer));
+  if (!canvas) s.room();
   s.scene.fog = new THREE.Fog(s.scene.background, 90, 190);
   const ground = new THREE.Mesh(
     plain(new THREE.PlaneGeometry(500, 500)),
@@ -874,7 +875,7 @@ export function open(el) {
   let s = null,
     W = 1,
     H = 1,
-    ms = 16,
+    ms = 40,
     age = 1,
     ink = 0,
     next = null,
@@ -890,10 +891,19 @@ export function open(el) {
     $('h1').textContent = 'This model needs WebGL';
     return st;
   }
+  st.sleep(async () => {
+    await breath();
+    s.room();
+    await breath();
+    frame(s, view, W, H);
+    await s.ask();
+    await s.rehearse();
+  });
+  if (!st.asleep) s.room();
   const { hand } = s,
     size = [AGES[1][1], AGES[1][2]];
   st.undo(() => {
-    s.scene.environment.dispose();
+    s.scene.environment?.dispose();
     s.dispose();
   });
   st.size(st.app, (w, h, d) => {

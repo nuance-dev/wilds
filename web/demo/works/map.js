@@ -334,6 +334,7 @@ export function open(el) {
     counts = null,
     clock = 0;
   st.undo(() => gl?.dispose());
+  if (gl) st.sleep(gl.ready);
   wc.width = wc.height = PIX;
   wg.fillRect(0, 0, PIX, PIX);
   const index = (x, y) => clamp(Math.floor(x * N), 0, N - 1) + clamp(Math.floor(y * N), 0, N - 1) * N;
@@ -622,5 +623,5 @@ export function open(el) {
         d > 0.02 ? `${(d * 4).toFixed(1)} m of water` : first < 0 ? 'Stays dry' : hour < first ? `Water from ${when(first).join(' ')}` : 'Dry again';
     }
   });
-  return { close: st.close };
+  return st;
 }

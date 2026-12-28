@@ -465,7 +465,7 @@ export function open(el) {
     studio = null,
     W = 1,
     H = 1,
-    ms = 16;
+    ms = 40;
   try {
     studio = make($('canvas'), { map: matchMedia('(pointer:coarse)').matches ? 1024 : 2048 });
   } catch {
@@ -473,6 +473,12 @@ export function open(el) {
     return st;
   }
   st.undo(() => studio.dispose());
+  st.sleep(async () => {
+    await breath();
+    setup(studio, hour, tilt, view, 0, H > W);
+    await studio.ask();
+    await studio.rehearse();
+  });
   st.size(st.app, (w, h, d) => {
     W = w;
     H = h;
@@ -570,5 +576,5 @@ export function open(el) {
       studio.draw(ms > 30 ? 2 : 5);
     } else studio.draw(ms > 30 ? 2 : 4, 220);
   });
-  return { close: st.close };
+  return st;
 }

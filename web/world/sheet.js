@@ -52,12 +52,30 @@ export class Sheet {
       }
       gl.texSubImage2D(gl.TEXTURE_2D, l, (i % this.cols) * W, (this.rows - 1 - Math.floor(i / this.cols)) * H, gl.RGBA, gl.UNSIGNED_BYTE, c[l].canvas);
     }
-    const s = c[this.levels - 1].canvas,
-      d = c[this.levels - 1].getImageData(0, 0, s.width, s.height).data;
+    const s = c[this.levels - 1].canvas;
+    this.weigh(i, c[this.levels - 1].getImageData(0, 0, s.width, s.height).data);
+    return true;
+  }
+  // a picture that was painted elsewhere, in pieces: see painter.js
+  land(i, l, y, w, rows, h, px) {
+    const { gl } = this;
+    this.bind();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texSubImage2D(gl.TEXTURE_2D, l, (i % this.cols) * w, (this.rows - 1 - Math.floor(i / this.cols)) * h + h - y - rows, w, rows, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  }
+  landed(i, d) {
+    if (this.live) {
+      this.bind();
+      return this.gl.generateMipmap(this.gl.TEXTURE_2D);
+    }
+    this.weigh(i, d);
+  }
+  // how bright it is: a bright picture lights whoever stands before it
+  weigh(i, d) {
     let bright = 0;
     for (let k = 0; k < d.length; k += 16) bright += Math.max(d[k], d[k + 1], d[k + 2]) > 150 ? 1 : 0;
     this.lum[i] = bright / (d.length / 16);
-    return true;
   }
   // where picture i lies: x, y, width, height from the lower left corner
   at(i) {
