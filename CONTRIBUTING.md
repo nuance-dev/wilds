@@ -1,5 +1,13 @@
 # Contributing
 
+## Where to start
+
+- Pick a [good first issue](https://github.com/nuance-dev/wilds/labels/good%20first%20issue).
+- Add an agent app. Each one is a file in `src/apps/`; `opencode.js` is the shortest full example.
+- Fix a translation, or tell us what's wrong on your computer.
+
+AI-written code is welcome if you ran it and can explain it. Run `npm test` before you send it.
+
 ## Set up your clone
 
 You need git and Node 22 or newer. Run these once in your clone:

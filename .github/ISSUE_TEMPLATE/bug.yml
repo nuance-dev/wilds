@@ -1,0 +1,32 @@
+name: Something is wrong
+description: It doesn't start, doesn't show an agent, or shows it wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Issues are public. Leave out project names, paths and anything private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect? A picture helps.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Mac with Apple silicon, Mac with Intel, Windows, Linux, Only the online demo]
+    validations:
+      required: true
+  - type: dropdown
+    id: apps
+    attributes:
+      label: Agent apps
+      multiple: true
+      options: [Claude Code, Codex, OpenCode, Another one]
+  - type: input
+    id: more
+    attributes:
+      label: Browser and Wilds version
+      description: "`~/.wilds/bin/wilds --version` prints the version."

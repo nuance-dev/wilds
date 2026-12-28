@@ -1,12 +1,12 @@
-<img src="icons/wilds.png" width="96" alt="">
+# <img src="icons/wilds.png" width="40" alt=""> Wilds
 
-# Wilds
+**See what your AI agents are doing, what they made, and which one needs you.**
 
-**Your AI agents, on islands.**
+[![Nala, a Claude Code agent, asks whether to merge its work. The buttons are on the stone beside it.](docs/wilds.jpg)](https://nuance-dev.github.io/wilds)
 
 Every project is an island. Every agent is a masked spirit. When one needs you, it stands up.
 
-**[Play the demo](https://nuance-dev.github.io/wilds)**
+**[Open the demo](https://nuance-dev.github.io/wilds)** in your browser. Its agents and companies are made up.
 
 ## Install
 
