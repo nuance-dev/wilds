@@ -48,6 +48,7 @@ function flags(args) {
   return { words, on }
 }
 
+const alive = (pid) => { try { return !!pid && process.kill(pid, 0) } catch { return false } }
 const closed = () => fail('Wilds is closed.')
 const session = () => process.env.CLAUDE_CODE_SESSION_ID || process.env.CLAUDE_SESSION_ID || process.env.CODEX_THREAD_ID || process.env.OPENCODE_SESSION_ID
 
@@ -149,7 +150,10 @@ export async function cli(command, args) {
     case 'uninstall': {
       const code = await cli('disconnect', [])
       if (code && Object.keys(readJson(at('connections.json'), {})).length) return fail('Something could not be disconnected, so Wilds stays for now.')
+      // It writes down names once more while it closes, so its files go after it has.
+      const pid = running()?.pid
       await call('/api/quit', {})
+      for (let i = 0; i < 50 && alive(pid); i++) await wait(100)
       const { removeIcons } = await import('./icons.js')
       removeIcons()
       for (const name of on.keep ? ['app', 'bin', 'files', 'seen', 'plugins', 'run.json', 'wilds.log'] : ['']) {
