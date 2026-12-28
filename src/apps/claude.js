@@ -157,7 +157,7 @@ export class Claude {
     const boss = file.helper ? `claude:${file.session}` : null
     if (boss && this.world.has(boss)) this.world.put(boss, { helpers: (this.world.get(boss).helpers ?? 0) + 1 })
     return this.world.put(file.id, {
-      app: 'claude', cwd, root, ...(now !== root && { cameFrom: now }), boss, phase: 'done', started: file.began ?? (Date.parse(entry.timestamp) || Date.now()),
+      app: 'claude', cwd, root, ...(now !== root && { cameFrom: now }), ...(file.first && { first: file.first }), boss, phase: 'done', started: file.began ?? (Date.parse(entry.timestamp) || Date.now()),
       kind: about.agentType && !/general/.test(about.agentType) ? about.agentType : '', can: this.can(file.helper, file.session),
       ...(about.description ? { task: short(about.description, 56) } : file.first && { task: file.first, taskFromPrompt: true }),
     })

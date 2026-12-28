@@ -20,7 +20,7 @@ window.sea = (() => {
   const full = asked ? asked === 'full' : !still && !eye,
     view = first ? down : full || !eye ? low : eye,
     none = () => {},
-    nothing = { born, full, still, to: none, light: none, found: none, land: none, rise: none, lit: async () => 0, leave: none };
+    nothing = { born, full, still, to: none, light: none, found: none, land: none, rise: none, lit: async () => 0, leave: none, up: null };
   document.documentElement.classList.add(view === low ? 'low' : 'high');
   if (full && !first) document.documentElement.classList.add('opening'); // the controls wait until there is something to control
   if (window.__still || !window.Worker || !HTMLCanvasElement.prototype.transferControlToOffscreen) return nothing;
@@ -33,9 +33,13 @@ window.sea = (() => {
   const canvas = c.transferControlToOffscreen();
   w.postMessage(['sea', { canvas, ...size(), view, born, still }], [canvas]);
   if (!still && !first) w.postMessage(['light', 0.2]);
-  let tell = none;
+  let tell = none,
+    seen;
+  // up: once the sea is really on the glass. Nothing long may begin before, or it would keep the sea from getting there
+  const up = Promise.race([new Promise((r) => (seen = r)), new Promise((r) => setTimeout(r, 700))]);
   w.onmessage = ({ data }) => {
-    if (data === 'ready') requestAnimationFrame(() => c.classList.add('on'));
+    if (data === 'ready') requestAnimationFrame(() => (c.classList.add('on'), requestAnimationFrame(() => setTimeout(seen))));
+    else if (data === 'none') seen();
     else if (data >= 0) tell(data);
   };
   addEventListener('resize', fit);
@@ -43,6 +47,7 @@ window.sea = (() => {
     born,
     full,
     still,
+    up,
     to: (v) => w.postMessage(['to', v]),
     rise: () => w.postMessage(['to', eye || low]),
     // while there is something to wait for, light gathers in the water where land is about to rise
@@ -51,13 +56,13 @@ window.sea = (() => {
     land: (o) => w.postMessage(['land', o]),
     lit: () => new Promise((r) => ((tell = r), w.postMessage(['lit']), setTimeout(r, 200, 0))),
     // the world is there, in the same place, behind it
-    leave() {
+    leave(calm) {
       removeEventListener('resize', fit);
       c.classList.add('off');
-      setTimeout(() => {
-        w.terminate();
-        c.remove();
-      }, 700);
+      // it stands still while it fades, so that the chip has only one sea to draw, and is cleared away when nothing else is going on
+      w.postMessage(['rest']);
+      setTimeout(() => (c.style.display = 'none'), 450);
+      Promise.resolve(calm).then(() => setTimeout(() => (w.terminate(), c.remove()), 500));
     },
   };
 })();

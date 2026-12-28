@@ -70,6 +70,8 @@ test('a project is called something that tells', () => {
   assert.equal(projectName(make('harbour/option-2')), 'Harbour option 2')
   assert.equal(projectName(make('projects/pier-lights-20261201')), 'Pier lights')
   assert.equal(projectName(make('projects/area-51')), 'Area 51')
+  assert.equal(projectName(make('projects/2026-12-20-can-you-make-me-a-landing-page')), 'Landing page')
+  assert.equal(projectName(make('projects/make-waves')), 'Make waves')
   const { world } = fresh('called')
   world.put('a:1', { app: 'claude', cwd: make('projects/zq'), task: 'please draw it', turns: 3 })
   const name = () => world.all().projects[0].name
@@ -77,6 +79,16 @@ test('a project is called something that tells', () => {
   world.put('a:1', { title: 'Draw the tide map' })
   world.flush()
   assert.equal(name(), 'Draw the tide map')
+})
+test('two islands never share a name, and work from a copy that is gone comes home', () => {
+  const { world, see } = fresh('twins')
+  const place = (path, owner) => { const root = join(dir, 'twins', path); mkdirSync(join(root, '.git'), { recursive: true }); writeFileSync(join(root, '.git', 'config'), `\turl = https://github.com/${owner}/x.git\n`); return root }
+  for (const [i, root] of [place('old/reef', 'ann'), place('new/reef', 'ben'), place('work/tides', 'ann')].entries()) world.put(`a:${i}`, { app: 'claude', cwd: root, can: ['say'] })
+  world.put('a:gone', { app: 'codex', cwd: join(dir, 'twins', 'worktrees', '1f3a', 'tides'), can: ['say'] })
+  world.put('a:lost', { app: 'codex', cwd: join(dir, 'twins', 'nowhere') })
+  const { projects } = world.all()
+  assert.deepEqual(projects.map((one) => one.name).sort(), ['New reef', 'Old reef', 'Tides'])
+  assert.deepEqual([see('a:gone').project, see('a:gone').can, see('a:lost')], [see('a:2').project, [], undefined])
 })
 test('a folder of results belongs to the work around it', () => {
   const film = join(dir, 'reef-film'), out = join(film, 'renders', 'frames-2')

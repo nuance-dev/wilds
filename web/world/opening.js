@@ -59,6 +59,11 @@ export async function warm(S, told) {
   r.compile(scene, cam);
   scene.children.forEach((o, i) => (o.material = all[i]));
   r.setRenderTarget(null);
+  // the film it is all seen on
+  const film = new THREE.Scene(),
+    glass = new THREE.PlaneGeometry(2, 2);
+  for (const m of Object.values(S.post)) if (m?.isMaterial) film.add(new THREE.Mesh(glass, m));
+  r.compile(film, cam);
   const L = [...r.info.programs];
   if (!r.extensions.has('KHR_parallel_shader_compile') || !L.length) return told(1);
   for (const t0 = performance.now(); performance.now() - t0 < 8000; ) {
@@ -67,6 +72,55 @@ export async function warm(S, told) {
     if (done === L.length) return;
     await new Promise((f) => setTimeout(f, 16));
   }
+}
+
+/** Resolves when the graphics chip has done all it was asked so far. */
+export async function drawn(S) {
+  const g = S.renderer.getContext(),
+    f = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  g.flush();
+  while (g.clientWaitSync(f, 0, 0) === g.TIMEOUT_EXPIRED) await new Promise((r) => setTimeout(r, 2));
+  g.deleteSync(f);
+}
+
+/**
+ * Behind the sea, before anything rises: the world as it will stand, a few things at a time on a few points of the picture. Every
+ * mesh and texture is on the chip after it, and every way of drawing has been used once, so the rise has nothing left to wait for.
+ */
+export async function prime(S) {
+  const { renderer: r, scene, cam, view, hdr, dark } = S,
+    was = { ...view },
+    t0 = performance.now();
+  Object.assign(view, S.home());
+  // the pictures that can be read from there
+  do {
+    S.step(1e-4);
+    S.shown.hush = true;
+    await new Promise((f) => setTimeout(f));
+  } while (S.stones.queue.length && performance.now() - t0 < 350);
+  const L = scene.children.filter((o) => o.visible),
+    all = [...scene.children],
+    seen = all.map((o) => o.visible),
+    look = async (part, to, depth) => {
+      for (const o of all) o.visible = part.includes(o);
+      if (depth) for (const o of part) o.material = o.userData.depth;
+      to.scissor.set(0, 0, 8, 8);
+      to.scissorTest = true;
+      r.setRenderTarget(to);
+      r.render(scene, cam);
+      to.scissorTest = false;
+      if (depth) for (const o of part) o.material = o.userData.lit;
+      all.forEach((o, i) => (o.visible = seen[i]));
+      r.setRenderTarget(null);
+      await drawn(S);
+    };
+  for (let i = 0; i < L.length; i += 5) {
+    const part = L.slice(i, i + 5),
+      dim = part.filter((o) => o.userData.depth && o.userData.lit);
+    await look(part, hdr);
+    if (dim.length) await look(dim, dark, true);
+  }
+  Object.assign(view, was);
 }
 
 /** Takes S.step over until everything stands. full: the whole of it, otherwise under a second. */
@@ -121,6 +175,7 @@ export function opening(S, { full, still, land, lit = 0 }) {
   let t = 0,
     rush = 1,
     over = false,
+    out = false,
     rest;
   S.calm = new Promise((r) => (rest = r)); // what is heavy waits for this
 
@@ -152,15 +207,24 @@ export function opening(S, { full, still, land, lit = 0 }) {
           o = (a.i * COLS + 5) * 4 + 1;
         state[o] = u < 1 ? u : Math.max(state[o], 1); // it is only asked now and then how it stands
       }
-    if (t > settled * 0.75) document.documentElement.classList.remove('opening');
+    if (t > settled * 0.75) free();
     if (!news.length) terra.u.uNameOn.value *= smooth(end - 0.55, end + 0.15, t);
     // the eye lifts once there is something to look at
-    if (full && rush === 1) S.pace = 0.45 + 1.05 * smooth(0.1, 2.1, t);
+    if (full && rush === 1 && !out) S.pace = 0.45 + 1.05 * smooth(0.1, 2.1, t);
+  };
+  // the land is up: the world is theirs, while the last water runs off and the last ones stand up
+  const free = () => {
+    if (out) return;
+    out = true;
+    S.pace = 0;
+    document.documentElement.classList.remove('opening');
+    EV.forEach((e) => removeEventListener(e, skip, true));
   };
   const finish = () => {
     if (over) return;
     over = true;
-    document.documentElement.classList.remove('opening');
+    free();
+    S.shown.hush = false;
     tide.off();
     U.uLight.value = 0;
     U.tLight.value?.dispose();
@@ -170,7 +234,6 @@ export function opening(S, { full, still, land, lit = 0 }) {
     tools.set = set;
     S.step = step;
     S.pace = 0;
-    EV.forEach((e) => removeEventListener(e, skip, true));
     rest();
     setTimeout(() => keep(S), 50);
   };

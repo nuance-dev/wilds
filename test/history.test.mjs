@@ -168,7 +168,7 @@ test('those who finished long ago wait out of sight, and come back when asked', 
 test('tests in a passing folder leave after an hour', () => assert.deepEqual([!!agent(early), !!agent(now1)], [false, true]))
 test('names tell things apart', () => {
   assert.equal(agent(coded).task, "It's too dark & cold")
-  assert.deepEqual([moon, star].map((id) => projects.find((one) => one.id === agent(id).project).name), ['Moon game', 'Star game'])
+  assert.deepEqual([moon, star].map((id) => projects.find((one) => one.id === agent(id).project).name), ['Moon game 2', 'Star game'])
   const taken = {}
   const many = Array.from({ length: 1200 }, (_, i) => nameFor(`x${i}`, taken))
   assert.equal(new Set(many).size, 1200)
