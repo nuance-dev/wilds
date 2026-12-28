@@ -322,7 +322,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
   const TN = new Map(); const DY = [[.42, .05, .028], [.030, .085, .21], [.62, .36, .03], [.10, .16, .045], [.55, .12, .09], [.045, .17, .19]]; const tints = (a) => { let t = TN.get(a); if (!t) { const r = a.cellAt?.isle.cl.rock; t = a.spot.prop === 'mast' ? DY[(a.agent.group * 5 + 1) % DY.length] : [0, 1, 2].map((i) => lerp(r[0][i], r[1][i], .55) * 1.05 + .02); TN.set(a, t); } return t; };
 
   // the fine things come one at a time, so that no single frame has to take them all
-  const close = still ? null : { scene: kit({ ...team.agents[0], role: 'lead', rank: 2, seed: .4 }, GI, shown.agents.texture), go(rest) { const k = close.scene; S.near = null; return rehearse({ r: renderer, scene: k, cam, lit: post.worlds.near, dark: shL.rt, rest }); } }; close?.scene.add(stages.near());
+  const close = still ? null : { scene: kit({ ...team.agents[0], role: 'lead', rank: 2, seed: .4 }, GI, shown.agents.texture), go(rest) { const k = close.scene; S.near = null; return rehearse({ r: renderer, scene: k, cam, lit: post.hdr, dark: shL.rt, rest }); } }; close?.scene.add(stages.near());
   const detail = async ([pb, rh, fh, ph, pj]) => {
     const rest = () => still || next(); if (!still) await S.near?.go(next);
     parts = new Parts(pb, pj, shown.agents.texture, scene); dirty = true; if (!still) await rest();

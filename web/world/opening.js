@@ -113,9 +113,10 @@ export async function prime(S) {
   for (let i = 0; i < L.length; i += 5) {
     const part = L.slice(i, i + 5),
       dim = part.filter((o) => o.userData.depth && o.userData.lit);
-    for (const to of post.targets) await look(part, to); // with the lens and without
+    await look(part, post.hdr);
     if (dim.length) await look(dim, dark, true);
   }
+  await post.rehearse(() => drawn(S));
   Object.assign(view, was);
   // what a close look needs, if there is still time for it. otherwise it follows when everything stands
   while (S.near && performance.now() < 2600) {

@@ -54,18 +54,14 @@ export class Post {
       L = { ...LIGHT, depthBuffer: false },
       make = (o) => new THREE.WebGLRenderTarget(4, 4, o),
       world = (o) => make({ ...o, samples, resolveDepthBuffer: false });
-    // how far away things are travels beside their light, and only the lens needs it: from further up there is no lens
-    const fits = [...(this.gl.getInternalformatParameter(this.gl.RENDERBUFFER, this.gl.R11F_G11F_B10F, this.gl.SAMPLES) || [])].includes(samples);
-    this.worlds = { near: world({ type: THREE.HalfFloatType }), far: world(fits ? LIGHT : { type: THREE.HalfFloatType }) };
-    this.targets = [this.worlds.near, this.worlds.far];
-    this.hdr = this.worlds.far;
+    // one kind of target for near and far: a second would have the chip make every way of drawing twice
+    this.hdr = world({ type: THREE.HalfFloatType });
     this.half = make(T);
     this.b = [0, 1, 2, 3].map(() => [make(L), make(L)]);
     this.tone = make(FINE);
     this.kept = [make(FINE), make(FINE)];
     this.tone.texture.minFilter = this.tone.texture.magFilter = THREE.NearestFilter;
     this.n = 0; // frames that have added up
-    this.idle = 0;
     this.aside = new THREE.Vector2();
     this.W = this.H = this.w = this.h = 4;
     this.q = 1;
@@ -128,16 +124,19 @@ export class Post {
       p.forEach((x) => x.setSize(a, c));
     }
   }
-  open() {
-    const { near, far } = this.worlds,
-      to = this.focus.value.y > 0 ? near : far,
-      other = to === near ? far : near;
-    // the one that is not wanted gives its memory back after a while
-    if (to !== this.hdr) this.idle = 0;
-    else if (++this.idle === 300) other.dispose();
-    this.hdr = to;
-    to.setSize(this.w, this.h);
-    return to;
+  /** Uses each pass that comes with a resting or a softened picture once, so that the first rest is not a stop. rest: a pause */
+  async rehearse(rest) {
+    const { fine, stay, over, lift, tone, kept } = this;
+    for (const [m, to] of [
+      [fine, tone],
+      [stay, kept[0]],
+      [over, null],
+      [lift, null],
+    ]) {
+      this.pass(m, to);
+      this.r.setRenderTarget(null);
+      await rest();
+    }
   }
   moved({ px, x, y }) {
     this.speed = px;
@@ -162,7 +161,7 @@ export class Post {
         gl.invalidateFramebuffer(gl.DRAW_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
       };
     this.moved(way || { px: 9, x: 0, y: 0 });
-    const to = this.open();
+    const to = this.hdr;
     e[8] -= (2 * this.aside.x) / this.w;
     e[9] -= (2 * this.aside.y) / this.h;
     draw(to);
@@ -220,6 +219,6 @@ export class Post {
     this.n++;
   }
   dispose() {
-    [this.worlds.near, this.worlds.far, this.half, this.tone, ...this.kept, ...this.b.flat()].forEach((x) => x.dispose());
+    [this.hdr, this.half, this.tone, ...this.kept, ...this.b.flat()].forEach((x) => x.dispose());
   }
 }
