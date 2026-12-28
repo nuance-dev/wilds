@@ -257,6 +257,19 @@ export class World {
     if (one && size.w) { Object.assign(one, size); this.touch(id) }
   }
 
+  // A piece of work that is gone or empty now leaves. If someone makes it again, it comes back.
+  lost(shot) {
+    if (!shot) return
+    for (const raw of this.raw.values()) {
+      const left = raw.shots.filter((one) => one.id !== shot)
+      if (left.length < raw.shots.length) { raw.shots = left; this.touch(raw.id) }
+    }
+    for (const [project, shots] of this.finds) {
+      const left = shots.filter((one) => one.id !== shot)
+      if (left.length < shots.length) { this.finds.set(project, left); this.dirtyProjects.add(project); this.schedule() }
+    }
+  }
+
   // A small file of a project has been read: it may have a better name now, or turn out to be a copy.
   heard(path) {
     const root = basename(path) === 'config' ? dirname(dirname(path)) : dirname(path)

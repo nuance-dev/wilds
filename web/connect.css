@@ -24,14 +24,17 @@ input:checked{background:var(--dark)}
 input:checked::after{transform:translateX(18px)}
 #go{display:block;width:100%;height:56px;margin:28px 0 14px;border:0;border-radius:28px;background:var(--ink);color:var(--dark);font:600 18px Host,system-ui,sans-serif;cursor:pointer;transition:transform .12s,opacity .2s}
 #go:active{transform:scale(.98)}
-#go:disabled{opacity:.6;cursor:default}
+#go:disabled,#look:disabled{opacity:.6;cursor:default}
+#look{display:block;width:100%;height:56px;margin:0 0 14px;border:1.5px solid #fffaf0a6;border-radius:28px;background:none;color:inherit;font:600 18px Host,system-ui,sans-serif;cursor:pointer;transition:transform .12s,background .18s}
+#look:hover{background:#fffaf01f}
+#look:active{transform:scale(.98)}
 #note{min-height:24px;font-size:15px}
 details{margin-top:10px;font-size:15px;color:var(--dim)}
 summary{cursor:pointer;padding:10px 0}
 details p{margin:0 0 10px}
 code{font:14px ui-monospace,Menlo,Consolas,monospace;user-select:all;overflow-wrap:anywhere}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:6px}
-#go:focus-visible{border-radius:28px}
+#go:focus-visible,#look:focus-visible{border-radius:28px}
 #repo{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));padding:12px;line-height:0}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

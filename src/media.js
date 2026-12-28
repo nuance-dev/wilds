@@ -1,7 +1,7 @@
 // Pictures, videos and pages the world may show. Only files listed here can ever be
 // asked for, by a made-up key, so the page can't be used to read other files.
 import { randomBytes } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { at, folder } from './home.js'
 import { look } from './outside.js'
@@ -24,6 +24,8 @@ const endings = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.web
 // How many folders up a page takes its parts from, or -1 if it has to be built first.
 const reach = (text) => (/\bsrc=["'][^"']+\.(tsx?|jsx|vue|svelte)["']/i.test(text) ? -1 : Math.max(0, ...[...text.matchAll(/(?:src|href)=["']((?:\.\.\/)+)/gi)].map(([, dots]) => dots.length / 3)))
 export const pageReach = (path, size, later) => look(path, 4_000_000, (bytes) => (bytes ? reach(bytes.toString('utf8')) : -1), later, size)
+
+const hasBytes = (path) => { try { return statSync(path).size > 0 } catch { return false } }
 
 export class Media {
   constructor(dir = at('seen')) {
@@ -75,13 +77,18 @@ export class Media {
     const ending = endings[type]
     if (!ending || !data || data.length > 14_000_000) return null
     const path = join(this.dir, hash(data.slice(0, 200_000) + data.length) + ending)
-    if (!existsSync(path)) writeFileSync(path, Buffer.from(data, 'base64'), { mode: 0o600 })
+    // Nothing, or a copy cut short by a full disk, is not a picture.
+    if (!hasBytes(path)) {
+      const bytes = Buffer.from(data, 'base64')
+      if (!bytes.length) return null
+      try { writeFileSync(path, bytes, { mode: 0o600 }) } catch { return null }
+    }
     return this.keep(path)
   }
 
   find(key) {
     const path = this.files.get(key)
-    return path && { path, type: types[extname(path).toLowerCase()] ?? 'application/octet-stream' }
+    return path && { key, path, type: types[extname(path).toLowerCase()] ?? 'application/octet-stream' }
   }
 
   // Is this local address answering right now? Remembered for a while.

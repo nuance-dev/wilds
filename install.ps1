@@ -46,6 +46,7 @@
   } finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }
 
   & (Join-Path $app 'wilds.exe') icons
-  Write-Host "Installed. Open it from the Start menu, or with: $place\bin\wilds.cmd"
+  $shown = if ($place.StartsWith("$HOME\")) { '~' + $place.Substring($HOME.Length) } else { $place }
+  Write-Host "Installed. Open it from the Start menu, or with: $shown\bin\wilds.cmd"
   if (-not $env:WILDS_NO_OPEN) { & (Join-Path $app 'wilds.exe') open }
 }

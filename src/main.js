@@ -1,7 +1,7 @@
 // Starts everything and ties it together.
 import { command, writeCommand } from './chief.js'
 import { connect, connectable, connections, disconnect, explain, freshen } from './connect.js'
-import { at, folder, readJson, version, writeJson } from './home.js'
+import { at, folder, readJson, shown, version, writeJson } from './home.js'
 import { Hub } from './hub.js'
 import { askShell } from './run.js'
 import { serve } from './server.js'
@@ -30,7 +30,7 @@ export async function main({ port } = {}) {
       hub.world.all()
       const on = connections()
       const count = (id) => [...hub.world.agents.values()].filter((agent) => agent.app === id).length
-      return { version, reading: hub.world.reading, met: settings.met, tidy: settings.tidy, undo: `${command()} disconnect`, apps: hub.describe().filter((app) => connectable.includes(app.id)).map((app) => ({ ...app, agents: count(app.id), says: explain(app.id), since: on[app.id]?.at })) }
+      return { version, reading: hub.world.reading, met: settings.met, tidy: settings.tidy, undo: `${shown(command())} disconnect`, apps: hub.describe().filter((app) => connectable.includes(app.id)).map((app) => ({ ...app, agents: count(app.id), says: explain(app.id), since: on[app.id]?.at })) }
     },
     // The page asks for one thing at a time: { connect }, { disconnect }, { tidy } or { met }.
     change: async (want) => {

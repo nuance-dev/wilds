@@ -1,12 +1,14 @@
 // Where Wilds keeps its own files, and small helpers to read and write them.
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const user = homedir()
 export const home = process.env.WILDS_HOME || join(user, '.wilds')
 export const at = (...parts) => join(home, ...parts)
+// A path the way a person sees it, without the name of their account.
+export const shown = (path) => (path.startsWith(user + sep) ? `~${path.slice(user.length)}` : path)
 
 // In the packaged app the code is one program with its folders beside it.
 export const packaged = !/^(node|bun)(\.exe)?$/i.test(basename(process.execPath))

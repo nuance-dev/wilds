@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { test } from 'node:test'
 import { Gallery, tooWide } from '../src/gallery.js'
+import { shown } from '../src/home.js'
 import { Media } from '../src/media.js'
 import { answered } from '../src/outside.js'
 import { projectName, projectRoot, World } from '../src/world.js'
@@ -112,6 +113,18 @@ test('pictures and pages an agent made keep their order, however long they take 
   for (const [i, name] of ['boat.html', 'unbuilt.html', 'boat.png'].entries()) work.file('a:1', name, clock.now + i)
   await answered(5000)
   assert.deepEqual(world.get('a:1').shots.map(({ kind, w, h }) => [kind, w, h]), [['page', undefined, undefined], ['image', 1280, 720]])
+})
+test('empty and lost work leaves, and nobody sees the name of the account', () => {
+  const { world } = fresh('empty'), media = new Media(join(dir, 'seen-empty')), work = new Work(world, media)
+  world.put('a:1', { app: 'claude', cwd: dir })
+  work.image('a:1', '====', 'image/png')
+  assert.equal(world.get('a:1').shots.length, 0)
+  work.image('a:1', Buffer.from('a picture').toString('base64'), 'image/png')
+  const [{ id }] = world.get('a:1').shots
+  world.lost(id)
+  assert.equal(world.get('a:1').shots.length, 0)
+  assert.equal(shown(join(homedir(), '.wilds', 'bin')), ['~', '.wilds', 'bin'].join(sep))
+  assert.equal(shown(join(`${homedir()}x`, 'a')), join(`${homedir()}x`, 'a'))
 })
 test('a file that never answers holds nobody up', { skip: process.platform === 'win32' }, async () => {
   const { world } = fresh('stuck'), place = (name) => { const root = join(dir, 'stuck', 'projects', name); mkdirSync(root, { recursive: true }); return root }

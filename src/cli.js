@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process'
 import { existsSync, openSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { at, folder, packaged, readJson, remove, running, self, version, writeJson } from './home.js'
+import { at, folder, packaged, readJson, remove, running, self, shown, version, writeJson } from './home.js'
 import { openFile } from './run.js'
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -85,7 +85,7 @@ export async function cli(command, args) {
   const { words, on } = flags(args)
   switch (command) {
     case undefined: case 'open': case '--no-open': {
-      if (!await wake()) return fail(`Wilds did not start. See ${at('wilds.log')}`)
+      if (!await wake()) return fail(`Wilds did not start. See ${shown(at('wilds.log'))}`)
       const reply = await call('/api/ticket', {})
       if (on['no-open'] || command === '--no-open') say(reply.url)
       else show(reply.url)
@@ -106,7 +106,7 @@ export async function cli(command, args) {
       if (!list.length) return fail(command === 'connect' ? 'No agent app found yet. Wilds works with Claude Code, Codex and OpenCode.' : 'Nothing is connected.')
       if (on.plan) {
         for (const id of list) say(`${id}: ${connections()[id] ? 'already connected' : explain(id)}`)
-        say(`\nWilds can then message, start and stop agents in these apps.\nNothing has changed yet. Undo it any time: ${at('bin', 'wilds')} disconnect`)
+        say(`\nWilds can then message, start and stop agents in these apps.\nNothing has changed yet. Undo it any time: ${shown(at('bin', process.platform === 'win32' ? 'wilds.cmd' : 'wilds'))} disconnect`)
         return 0
       }
       let bad = 0
@@ -161,7 +161,7 @@ export async function cli(command, args) {
       say('Wilds is gone.')
       return 0
     }
-    case 'icons': { const { addIcons } = await import('./icons.js'); const place = addIcons(); say(place ? `Its icon is here: ${place}` : 'The icon could not be made.'); return place ? 0 : 1 }
+    case 'icons': { const { addIcons } = await import('./icons.js'); const place = addIcons(); say(place ? `Its icon is here: ${shown(place)}` : 'The icon could not be made.'); return place ? 0 : 1 }
 
     case 'log': case 'show': {
       const image = command === 'show' ? resolve(words[0] ?? '') : undefined

@@ -3,7 +3,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { readFileSync, realpathSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { open } from 'node:fs/promises'
+import { open, stat } from 'node:fs/promises'
 import { extname, join, sep } from 'node:path'
 import { at, remove, root, version, writeJson } from './home.js'
 
@@ -150,6 +150,12 @@ export async function serve(hub, { port = 4747, tools } = {}) {
     response.end(text)
   }
 
+  // Gone or empty for a moment means someone is writing it. If it stays that way, it isn't work any more.
+  function doubt({ key, path }) {
+    if (!key) return
+    setTimeout(() => stat(path).then(({ size }) => size, (error) => (error.code === 'ENOENT' ? 0 : 1)).then((size) => { if (!size) hub.world.lost(key) }), 5000).unref()
+  }
+
   // An agent may be writing the file right now. It is opened once, and small ones are read whole
   // before their length is told, so the length is always true.
   async function media(request, response, found, more = { 'cross-origin-resource-policy': 'same-origin' }) {
@@ -158,7 +164,12 @@ export async function serve(hub, { port = 4747, tools } = {}) {
       handle = await open(found.path)
       size = (await handle.stat()).size
       if (size <= 16_000_000) { whole = await handle.readFile(); size = whole.length }
-    } catch { await handle?.close().catch(() => {}); return page(response, 404, 'It is gone.') }
+    } catch (error) {
+      await handle?.close().catch(() => {})
+      if (error.code === 'ENOENT') doubt(found)
+      return page(response, 404, 'It is gone.')
+    }
+    if (!size) doubt(found)
     if (whole) await handle.close()
     const head = {
       ...alone, ...more, 'content-type': found.type, 'accept-ranges': 'bytes',

@@ -61,7 +61,8 @@ main() {
   rm -rf "$home/app"
   mv "$home/app.new" "$home/app"
   "$home/app/wilds" icons
-  echo "Installed. Open it from its icon, or with: $home/bin/wilds"
+  case "$home" in "$HOME"/*) shown="~${home#"$HOME"}" ;; *) shown="$home" ;; esac
+  echo "Installed. Open it from its icon, or with: $shown/bin/wilds"
   if [ "$open" = yes ]; then "$home/bin/wilds"; fi
 }
 

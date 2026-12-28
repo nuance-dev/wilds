@@ -57,6 +57,9 @@ jobs:
           $env:WILDS_NO_OPEN = 1
           Get-Content install.ps1 -Raw | Invoke-Expression
           & "$HOME\.wilds\bin\wilds.cmd" --no-open
+          # The short way Wilds itself shows it.
+          ~\.wilds\bin\wilds.cmd status
+          if ($LASTEXITCODE) { exit 1 }
           & "$HOME\.wilds\bin\wilds.cmd" status | Tee-Object -Variable said
           if (-not ($said -match '^Open')) { exit 1 }
           if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Wilds.lnk")) { Write-Host 'No icon'; exit 1 }

@@ -42,7 +42,12 @@ function draw() {
   const undo = make('p', 'To undo it all: ')
   undo.append(make('code', setup.undo))
   $('what').querySelector('div').replaceChildren(...here.map((app) => { const line = make('p'); line.append(make('b', app.name), app.says); return line }), undo)
-  const label = () => { $('go').textContent = !here.length ? 'See the demo' : fresh.some((app) => !off.has(app.id)) ? 'Bring them in' : setup.met ? 'Back to the islands' : 'Just look' }
+  const label = () => {
+    const joins = fresh.some((app) => !off.has(app.id))
+    $('go').textContent = !here.length ? 'See the demo' : joins ? 'Bring them in' : setup.met ? 'Back to the islands' : 'Just look'
+    $('look').textContent = setup.met ? 'Back to the islands' : 'Just look'
+    $('look').hidden = !joins
+  }
   label()
 }
 
@@ -57,10 +62,17 @@ async function change(want, words) {
   } catch { $('note').textContent = 'Wilds is closed. Open it again.'; return false }
 }
 
+// In without connecting anything: the agents are there to see, and no app is changed.
+$('look').onclick = async () => {
+  $('go').disabled = $('look').disabled = true
+  if (setup.met || await change({ met: true, tidy: false })) return enter()
+  $('go').disabled = $('look').disabled = false
+}
+
 $('go').onclick = async () => {
   const here = setup.apps.filter((app) => app.state !== 'missing')
   if (!here.length) { enter('/index.html?demo'); return }
-  $('go').disabled = true
+  $('go').disabled = $('look').disabled = true
   const trouble = []
   for (const app of here.filter((one) => one.state === 'off' && !off.has(one.id))) {
     $('go').textContent = `Connecting ${app.name}`
@@ -70,7 +82,7 @@ $('go').onclick = async () => {
   await change({ met: true, tidy: tidy.checked })
   // Tidying takes a while. The names change in front of them.
   if (tidy.checked) post('/api/sort', {}).catch(() => {})
-  $('go').disabled = false
+  $('go').disabled = $('look').disabled = false
   if (!trouble.length) return enter()
   $('note').textContent = trouble.join(' ')
   $('go').textContent = 'Enter'
@@ -92,5 +104,5 @@ try {
   if (setup.met) tidy.checked = setup.tidy
   tidy.onchange = () => { if (setup.met) change({ tidy: tidy.checked }) }
   draw()
-} catch { $('lead').textContent = 'Wilds is closed. Open it from its icon.'; $('apps').hidden = $('tidy').hidden = $('go').hidden = $('what').hidden = true }
+} catch { $('lead').textContent = 'Wilds is closed. Open it from its icon.'; $('apps').hidden = $('tidy').hidden = $('go').hidden = $('look').hidden = $('what').hidden = true }
 document.querySelector('main').hidden = false
