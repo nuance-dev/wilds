@@ -4,7 +4,7 @@
 import { coarse } from './coarse.js';
 import * as THREE from 'three';
 import { soon, LIGHT, NOISE, SKY, V3, U } from './gl.js';
-import { raw, PALS } from './terra.js';
+import { raw, PALS, SHADE } from './terra.js';
 import { GROUNDS } from './layout.js';
 import { FEW, REACH, stoneOf, roomOf } from './size.js';
 export { FEW, REACH, stoneOf, roomOf };
@@ -25,11 +25,13 @@ out vec3 vW,vL; out vec2 vU; flat out float vM; flat out vec4 vT,vS,vWk; flat ou
 void main(){ vec3 p=position.xyz/32767.*(abs(position.w)>24000.?uS.x:uS.y); vM=position.w<0.?-1.:1.; vL=p; vU=uv; vT=iT; vS=iS; vWk=iW; vA=iA.rgb; vB=iB.rgb; vC=iC.rgb;
   float c=cos(iT.w),s=sin(iT.w); p*=iS.x; p.xz=mat2(c,-s,s,c)*p.xz; vW=p+iT.xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const STONEF = (np, far) => /* glsl */`precision highp float; precision highp int; precision highp sampler2D; in vec3 vW,vL; in vec2 vU; flat in float vM; flat in vec4 vT,vS,vWk; flat in vec3 vA,vB,vC; out vec4 o;
-uniform sampler2D tNor,tInk,tMat,tRock,tNoise; uniform vec3 uPal[${np}]; uniform float uYoung; ${LIGHT}
-vec4 grain(vec3 p,vec3 n,float s){ vec3 w=abs(n); w*=w*w; w/=w.x+w.y+w.z; vec3 a=texture(tRock,p.zy*s).xyz,b=texture(tRock,p.xz*s).xyz,c=texture(tRock,p.xy*s).xyz; return vec4(0,a.y*2.-1.,a.x*2.-1.,a.z)*w.x+vec4(b.x*2.-1.,0,b.y*2.-1.,b.z)*w.y+vec4(c.x*2.-1.,c.y*2.-1.,0,c.z)*w.z; }
+uniform sampler2D tNor,tInk,tMat,tRock,tNoise; uniform vec3 uPal[${np}]; uniform float uYoung; ${LIGHT}${SHADE}
+// from the three sides, without those that hardly count
+vec4 grain(vec3 p,vec3 n,float s){ vec3 w=abs(n); w*=w*w; w/=w.x+w.y+w.z; w*=step(.05,w); w/=w.x+w.y+w.z; vec4 g=vec4(0);
+  if(w.x>0.){ vec3 a=texture(tRock,p.zy*s).xyz; g+=vec4(0,a.y*2.-1.,a.x*2.-1.,a.z)*w.x; } if(w.y>0.){ vec3 a=texture(tRock,p.xz*s).xyz; g+=vec4(a.x*2.-1.,0,a.y*2.-1.,a.z)*w.y; } if(w.z>0.){ vec3 a=texture(tRock,p.xy*s).xyz; g+=vec4(a.x*2.-1.,a.y*2.-1.,0,a.z)*w.z; } return g; }
 #define P5(i) uPal[int(vS.y+.5)*5+i]
 void main(){ vec3 V=uCam-vW; float dist=length(V); V/=dist; vec3 Ng=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(Ng,V)<0.) Ng=-Ng; float near=smoothstep(30.,8.,dist);
-  vec3 n=texture(tNor,vU).xyz*2.-1.; n.x*=vM; vec4 ink=texture(tInk,vU),mt=texture(tMat,vU); vec3 p=vL+vS.z*vec3(3.1,0.,5.7); ${far ? 'vec4 g1=vec4(0,0,0,.5),g2=g1; vec3 n1=texture(tNoise,(p.xz+p.y*vec2(.41,.67))*.11).rgb,n2=n1.brg;' : 'vec4 g1=grain(p,n,.55),g2=grain(p,n,2.1); vec3 n1=texture(tNoise,(p.xz+p.y*vec2(.41,.67))*.11).rgb,n2=texture(tNoise,(p.zx*vec2(1.,.8)+p.y*vec2(.73,-.52))*.47).rgb;'}
+  vec3 n=texture(tNor,vU).xyz*2.-1.; n.x*=vM; vec4 ink=texture(tInk,vU),mt=texture(tMat,vU); vec3 p=vL+vS.z*vec3(3.1,0.,5.7); ${far ? 'vec4 g1=vec4(0,0,0,.5),g2=g1; vec3 n1=texture(tNoise,(p.xz+p.y*vec2(.41,.67))*.11).rgb,n2=n1.brg;' : 'vec4 g1=grain(p,n,.55),g2=vec4(0,0,0,.5); float fine=smoothstep(70.,50.,dist); if(fine>0.) g2=mix(g2,grain(p,n,2.1),fine); vec3 n1=texture(tNoise,(p.xz+p.y*vec2(.41,.67))*.11).rgb,n2=texture(tNoise,(p.zx*vec2(1.,.8)+p.y*vec2(.73,-.52))*.47).rgb;'}
   float ao=ink.r,high=ink.g; n=normalize(n+g1.xyz*.16+g2.xyz*.16*near); float c0=cos(vT.w),s0=sin(vT.w); vec3 N=n; N.xz=mat2(c0,-s0,s0,c0)*N.xz;
   // the island's own rock, worn pale where hands and rain have been, dark in the cuts
   vec3 rk=mix(P5(0),P5(1),.62+.5*(n1.r-.5)+.3*(g1.w-.5)); rk=mix(rk,P5(2),smoothstep(.56,.74,n1.b)*.45); rk*=.72+.42*g1.w+.22*(g2.w-.5)*near; rk*=mix(.40,1.22,smoothstep(.22,.72,high))*mix(.72,1.,smoothstep(.15,.6,ao)); float li=smoothstep(.60,.70,n2.r*.7+g1.w*.3); rk=mix(rk,P5(4)*(.8+.4*n2.g),li*.35);
@@ -38,7 +40,7 @@ void main(){ vec3 V=uCam-vW; float dist=length(V); V/=dist; vec3 Ng=normalize(cr
   // what has settled on it
   float up=n.y,held=smoothstep(.62,.92,up+(n2.r-.5)*.55+(.5-high)*.7+(n1.g-.5)*.5)*vS.w*(1.-.8*max(mk,m.g))*(1.-.75*smoothstep(.75,.35,abs(vL.x))*step(1.,vL.z)*(1.-uYoung)); held=max(held,smoothstep(.44,.26,high)*smoothstep(.35,.8,up)*vS.w*.9); vec3 cov=mix(vA,vB,clamp(n2.b*1.3-.2,0.,1.))*(.75+.5*g2.w); col=mix(col,cov,held);
   float foot=smoothstep(.55,.0,vL.y+(n2.b-.5)*.5); col*=mix(1.,.80,foot);
-  ${far ? 'float sh=shLand(vW+Ng*uShL2.x*1.5,.02);' : `float sh=shBodies(vW+Ng*.02,.02,0.); vec3 g=(uShL*vec4(vW+Ng*uShL2.x*1.5,1)).xyz*.5+.5; if(all(greaterThan(g.xy,vec2(.003)))&&all(lessThan(g.xy,vec2(.997)))){ float a=ign(gl_FragCoord.xy)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float D=uShInfo.w,z=g.z*D-uShL2.x*1.1,bs=0.,bn=0.; for(int i=0;i<4;i++){ float d=texture(tShL,g.xy+R*VG[i*3]*uShL2.y*.34).r*D; if(d<z){ bs+=d; bn+=1.; } } float r=bn>0.?clamp((z-bs/bn)*.024,uShL2.x*.7,.24)*uShL2.y:uShL2.x*uShL2.y,s=0.; for(int i=0;i<9;i++) s+=step(z,texture(tShL,g.xy+R*VG[i]*r).r*D); sh*=s/9.; } sh*=cloud(vW.xz);`}
+  ${far ? 'float sh=shLand(vW+Ng*uShL2.x*1.5,.02);' : `float sh=dot(Ng,uSunDir)<-.12?0.:sunBody(vW+Ng*.02,.02,dist)*sunLand(vW,Ng,vec2(1.5,1.1),vec3(.024,.7,.24)); sh*=cloud(vW.xz);`}
   float nl=max(dot(N,uSunDir),0.)*smoothstep(-.12,.08,dot(Ng,uSunDir)); vec3 S=uSunCol*sh; vec3 am=irr(normalize(N+vec3(0,.1,0)))*ao*1.05+uSunCol*uSunDir.y*mix(P5(1),vA,.4)*(.10+.10*max(0.,-n.y))*ao; vec3 H=normalize(uSunDir+V); vec3 c=col*(S*nl+am)+S*nl*.035*pow(max(dot(N,H),0.),14.);
   // the light that runs through the cuts when work arrives: out from the hearth, then down to embers
   float t=vWk.x,s=length((vL-vec3(0.,1.05,.6))*vec3(1.,.82,.9))*(1.-uYoung)+uYoung*mix(4.2-vL.y*.5,length(vL-vec3(0.,.25,.3))*2.,vWk.w)+(n2.r-.5)*.5; float w=t*2.35-s; float run=t>=0.?smoothstep(0.,.35,w)*exp(-max(w,0.)*.62)*smoothstep(${(WAKE + 1.2).toFixed(1)},${(WAKE - .6).toFixed(1)},t):0.; float eye=smoothstep(4.05,4.15,vL.y)*step(abs(vL.x),.75)*smoothstep(4.95,4.85,vL.y)*(1.-uYoung)+uYoung*step(1.2,vL.y); float fl=.85+.15*sin(uTime*1.3+vS.z*20.+vL.x); float e=ink.b*(run*1.5+vWk.y*fl*mix(.10,.62,eye)); c*=1.-.75*clamp(e*1.6,0.,1.); c+=vec3(11.,2.9,.16)*e*(.6+.6*n2.g); c+=col*vec3(4.2,1.15,.12)*run*(.10+.55*(1.-high))*ao;

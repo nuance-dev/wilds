@@ -84,7 +84,7 @@ export async function drawn(S) {
  * mesh and texture is on the chip after it, and every way of drawing has been used once, so the rise has nothing left to wait for.
  */
 export async function prime(S) {
-  const { renderer: r, scene, cam, view, hdr, dark } = S,
+  const { renderer: r, scene, cam, view, post, dark } = S,
     was = { ...view },
     t0 = performance.now();
   Object.assign(view, S.home());
@@ -113,7 +113,7 @@ export async function prime(S) {
   for (let i = 0; i < L.length; i += 5) {
     const part = L.slice(i, i + 5),
       dim = part.filter((o) => o.userData.depth && o.userData.lit);
-    await look(part, hdr);
+    for (const to of post.targets) await look(part, to); // with the lens and without
     if (dim.length) await look(dim, dark, true);
   }
   Object.assign(view, was);

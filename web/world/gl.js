@@ -9,7 +9,7 @@ export const U = {                            // uniforms shared by reference
   uSunDir: { value: new V3(...SUN).normalize() }, uSunCol: { value: new V3(...SUNCOL) },
   uSH: { value: Array.from({ length: 9 }, () => new V3()) },
   tShC: { value: null }, tShL: { value: null }, uShC: { value: new THREE.Matrix4() }, uShL: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector4(1 / 2048, 10, 30, 0) },
-  uCam: { value: new V3() }, uPix: { value: 0.001 }, tWood: { value: null }, tRock: { value: null }, tEnv: { value: null }, uHaze: { value: new THREE.Vector4(26, .0125, 1, 0) }, uShL2: { value: new THREE.Vector4(.06, .02, 0, 0) },
+  uCam: { value: new V3() }, uPix: { value: 0.001 }, uBias: { value: 0 }, tWood: { value: null }, tRock: { value: null }, tEnv: { value: null }, uHaze: { value: new THREE.Vector4(26, .0125, 1, 0) }, uShL2: { value: new THREE.Vector4(.06, .02, 0, 0) },
   tSink: { value: null }, tRise: { value: null }, uSink: { value: new THREE.Vector4(0, 0, 0, 0) }, tLight: { value: null }, uLand: { value: new THREE.Vector4() }, uPool: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uGod: { value: new THREE.Vector4() }, uLight: { value: 0 }, uStage: { value: new THREE.Vector4() }, tAwake: { value: null }, uAwake: { value: new THREE.Vector4() }, // how far each island is still under the sea (opening.js)
 };
 // r: metres under. g: still wet, 0 to 1. b: rising, 0 to 1. Everything on an island keeps its own place and light; only where it is drawn goes down.
@@ -22,7 +22,7 @@ float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.
 float vn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float fbm(vec3 p){ return vn(p)*.5+vn(p*2.03+7.1)*.27+vn(p*4.1+3.7)*.15+vn(p*8.3)*.08; }`;
 export const LIGHT = /* glsl */`
-uniform vec3 uSunDir,uSunCol,uCam; uniform vec3 uSH[9]; uniform highp sampler2D tShC,tShL; uniform mat4 uShC,uShL; uniform vec4 uShInfo,uShL2,uHaze; uniform float uTime;
+uniform vec3 uSunDir,uSunCol,uCam; uniform float uBias; uniform vec3 uSH[9]; uniform highp sampler2D tShC,tShL; uniform mat4 uShC,uShL; uniform vec4 uShInfo,uShL2,uHaze; uniform float uTime;
 vec3 irr(vec3 n){ return max(vec3(0),uSH[0]+uSH[1]*n.y+uSH[2]*n.z+uSH[3]*n.x+uSH[4]*(n.x*n.y)+uSH[5]*(n.y*n.z)+uSH[6]*(3.*n.z*n.z-1.)+uSH[7]*(n.x*n.z)+uSH[8]*(n.x*n.x-n.y*n.y)); }
 const vec2 VG[12]=vec2[12](vec2(.204,0),vec2(-.26,.239),vec2(.0427,-.4545),vec2(.333,.4247),vec2(-.6028,-.1067),vec2(.5712,-.3633),vec2(-.1903,.7118),vec2(-.3816,-.6924),vec2(.8159,.2478),vec2(-.8379,.3533),vec2(.3752,-.8707),vec2(.4043,.8923));
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
@@ -47,7 +47,7 @@ mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
 vec3 bodyDef(vec3 p,int ci){ vec4 a=ST(0),b=ST(1),c=ST(2),t=ST(9); float h=clamp(p.y/b.x,0.,1.3); float k=1.-h*.55; p.xz*=mix(1.,b.z,k); p.y*=b.y;
   p.xz=rot(t.x*h*h+c.z*sin(c.w-h*2.6)*(.25+h))*p.xz; vec2 L=c.xy*h; p.y-=dot(L,L)*p.y*.33+dot(L,p.xz)*.75; p.xz+=L*p.y*.62; p.xz=rot(-a.w)*p.xz; return p+a.xyz; }
 vec3 bodyDir(vec3 d,int ci){ vec4 a=ST(0); d.xz=rot(-a.w)*d.xz; return d; }`;
-export const COMMON_U = ['uSunDir', 'uSunCol', 'uCam', 'uSH', 'tShC', 'tShL', 'uShC', 'uShL', 'uShInfo', 'uTime', 'tChar', 'uWind', 'uPix', 'tWood', 'tRock', 'tEnv', 'uShL2', 'uHaze', 'tSink', 'tRise', 'uSink', 'tLight', 'uLand', 'uPool', 'uGod', 'uLight', 'uStage', 'tAwake', 'uAwake'];
+export const COMMON_U = ['uSunDir', 'uSunCol', 'uCam', 'uSH', 'tShC', 'tShL', 'uShC', 'uShL', 'uShInfo', 'uTime', 'tChar', 'uWind', 'uPix', 'uBias', 'tWood', 'tRock', 'tEnv', 'uShL2', 'uHaze', 'tSink', 'tRise', 'uSink', 'tLight', 'uLand', 'uPool', 'uGod', 'uLight', 'uStage', 'tAwake', 'uAwake'];
 export const pickU = (extra = {}) => { const o = {}; for (const k of COMMON_U) o[k] = U[k]; return Object.assign(o, extra); };
 
 export function setAmbient(fn, bounce) { // project a radiance function on nine cosine-convolved harmonics
@@ -59,7 +59,9 @@ export function setAmbient(fn, bounce) { // project a radiance function on nine 
 export function skyJS(d) { const y = Math.max(d.y, 0), s = Math.max(d.dot(U.uSunDir.value), 0), k = y ** 0.42, p6 = s ** 6 * 0.55, m = (a, b) => a + (b - a) * k; return [m(1.02, .30) + p6, m(.90, .50) + p6 * .62, m(.74, .80) + p6 * .30]; }
 
 export class Shadow { // one sun depth map, fitted round what is looked at
-  constructor(size, uni, mat) { this.size = size; this.rt = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); const dt = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter; this.rt.depthTexture = dt; uni.value = dt; this.mat = mat; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); }
+  constructor(size, uni, mat) { this.size = size; this.rt = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); const dt = new THREE.DepthTexture(size, size, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter; this.rt.depthTexture = dt; uni.value = dt; this.mat = mat; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); }
+  // only the depth is kept: the colour is never read, so it need not leave the chip
+  draw(r, scene) { const g = r.getContext(); r.setRenderTarget(this.rt); r.clear(); r.render(scene, this.cam); g.invalidateFramebuffer(g.FRAMEBUFFER, [g.COLOR_ATTACHMENT0]); }
   fit(c, w, depth) { const s = U.uSunDir.value, cam = this.cam; cam.left = cam.bottom = -w / 2; cam.right = cam.top = w / 2; cam.near = 0; cam.far = depth; cam.up.set(0, 1, 0); cam.position.set(0, 0, 0); cam.lookAt(-s.x, -s.y, -s.z); cam.updateMatrixWorld();
     const p = c.clone().applyMatrix4(cam.matrixWorld.clone().invert()), t = w / this.size; p.x = Math.round(p.x / t) * t; p.y = Math.round(p.y / t) * t; p.applyMatrix4(cam.matrixWorld); cam.position.copy(p).addScaledVector(s, depth / 2); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); this.mat.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); }
 }

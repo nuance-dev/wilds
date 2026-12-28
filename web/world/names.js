@@ -16,7 +16,7 @@ void main(){ vec2 q=position; vA=iD.y*(iC.x<.5?uNameOn:1.); vK=iC.xy; vL=iD.z; v
   vW=p; v=iB.xy+q*iB.zw; gl_Position=vA<.01?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(p,1.); }`;
 const FS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in float vA; flat in vec2 vK; flat in float vL; out vec4 o; uniform sampler2D tName,tNoise; ${LIGHT}${NOISE}${SHQ}
 void main(){ float ground=vK.x; vec2 w=vW.xz; vec3 n=texture(tNoise,w*.55).rgb,n2=texture(tNoise,w.yx*1.9+uTime*.006*(1.-ground)).rgb; vec2 q=v+(n.rg-.5)*.0011*(1.-ground);
-  float t=texture(tName,q).r,a=smoothstep(.32,.60,t+(n.r-.5)*.30+(n2.g-.5)*.34)*vA; if(a<.004) discard;
+  float t=texture(tName,q,uBias).r,a=smoothstep(.32,.60,t+(n.r-.5)*.30+(n2.g-.5)*.34)*vA; if(a<.004) discard;
   vec3 N=vec3(0,1,0); float sh=mix(1.,shQ(vW,N,.05),mix(.25,1.,ground)); vec3 c=mix(vec3(.86,.88,.84),vec3(.30,.035,.018),vK.y)*(uSunCol*sh*uSunDir.y+irr(N)); c=mix(c,vec3(3.4,1.25,.34)*(.75+.5*n2.b),vL); a*=.94; o=vec4(haze(c,vW)*a,a); }`;
 
 soon(2, VS, FS, { side: THREE.DoubleSide, transparent: true });

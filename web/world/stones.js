@@ -38,7 +38,7 @@ vec3 lin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 vec3 film(vec3 t){ ${UNFILM} }
 vec3 picture(vec2 u,int tier,float at){ u=clamp(u,.004,.996);
   if(tier==0){ vec2 c=vec2(mod(at,${FAR.cols}.),floor(at/${FAR.cols}.)); vec2 q=(c+clamp(u,vec2(.02,.03),vec2(.98,.97)))*vec2(${FAR.w}.,${FAR.h}.)/2048.; return texture(tFar,q).rgb; }
-  if(tier==1) return texture(tMid,vec3(u,at)).rgb; u.y*=uCut.x; return tier==2?texture(tNear,vec3(u,at)).rgb:texture(tHeld,vec3(u,at)).rgb; }
+  if(tier==1) return texture(tMid,vec3(u,at),uBias).rgb; u.y*=uCut.x; return tier==2?texture(tNear,vec3(u,at),uBias).rgb:texture(tHeld,vec3(u,at),uBias).rgb; }
 void main(){
   if(vAir>0.&&vL.y<vAir*.375+(texture(tNoise,vL.xy*.9+vSeed*3.).g-.5)*.05) discard; // hanging in the air it has left its foot in the ground
   vec3 V=uCam-vW; float dist=length(V); V/=dist; vec3 N=normalize(vN); float front=smoothstep(.02,.05,vL.z);
