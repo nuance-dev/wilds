@@ -1,6 +1,7 @@
 // The controls: a stone tag for whoever you look at, names you can change, and the work itself.
 import { mountWork } from './work.js';
 import { mountTag, edit } from './tag.js';
+import { mountGod } from './god.js';
 import { mountWhisper } from './whisper.js';
 import { mountKeys } from './keys.js';
 export function mount({ S, w }) {
@@ -9,7 +10,11 @@ export function mount({ S, w }) {
   document.body.append(root);
   const tag = mountTag({ S, w, work, root }),
     whisper = mountWhisper({ S, w, work, tag }),
-    keys = mountKeys({ S, w, work, tag, whisper });
+    keys = mountKeys({ S, w, work, tag, whisper }),
+    god = mountGod({ S, w, work, root, whisper });
+  // the Chief is not one of the crowd: whoever asks for it gets the god
+  const open = S.open;
+  S.open = (id) => (w.agent(id)?.role === 'chief' ? god.call() : open(id));
   // a name that is painted on the world becomes a field in the same place
   S.onName = ({ project, x, y, size }) => {
     const at = Object.assign(document.createElement('b'), { className: 'land' });
@@ -21,5 +26,5 @@ export function mount({ S, w }) {
     });
     new MutationObserver((_, o) => at.isConnected && (at.remove(), o.disconnect())).observe(root, { childList: true });
   };
-  return { work, tag, whisper, keys, step: (dt) => tag.step(dt) };
+  return { work, tag, whisper, keys, god, step: (dt) => (tag.step(dt), god.step(dt)) };
 }

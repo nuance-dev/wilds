@@ -212,7 +212,7 @@ export class Names {
   fill() {
     const { iA, iB, iC, iD } = this.at;
     this.L.forEach((e, i) => {
-      iA.setXYZW(i, e.x, e.z, e.w, e.d);
+      iA.setXYZW(i, e.x, e.z + (e.off || 0), e.w, e.d);
       iB.setXYZW(i, ...e.uv);
       iC.setXYZW(i, e.sea ? 0 : 1, !e.sea && /snow|salt|sand/.test(e.c.ground) ? 1 : 0, e.y, 0);
       e.size ??= e.k;
@@ -240,12 +240,13 @@ export class Names {
     const p = this.p,
       H = this.H,
       x0 = e.x - (e.w * k) / 2,
+      Z = e.z + (e.off || 0),
       R = [1e9, 1e9, -1e9, -1e9];
     for (const [x, z] of [
-      [x0, e.z],
-      [x0 + e.w * k, e.z],
-      [x0, e.z + e.d * k],
-      [x0 + e.w * k, e.z + e.d * k],
+      [x0, Z],
+      [x0 + e.w * k, Z],
+      [x0, Z + e.d * k],
+      [x0 + e.w * k, Z + e.d * k],
     ]) {
       p.set(x, e.y + 0.05, z).project(this.cam);
       if (p.z > 1) return null;
@@ -257,6 +258,16 @@ export class Names {
       R[3] = Math.max(R[3], Y);
     }
     return R;
+  }
+  // letters that grow would run up their own beach: how far out they have to float to stay whole
+  afloat(e, k) {
+    if (this.map || !e.sea) return 0;
+    for (let s = 0; s < 4; s += 0.4) {
+      let dry = 0;
+      for (let i = 0; i <= 12 && !dry; i++) for (const j of [0.1, 0.5, 0.9]) if (this.terra.height(e.x + (i / 12 - 0.5) * e.w * k, e.z + s + e.d * k * j) > -0.1) dry++;
+      if (!dry) return s;
+    }
+    return 0;
   }
   // a name behind a mountain is not a name any more. From high above it is written over the land, as on a map
   hidden(e, k) {
@@ -320,7 +331,13 @@ export class Names {
       const a = e.a + (e.want - e.a) * f,
         s = e.a < 0.02 ? (e.aim ?? e.k) : e.size + ((e.aim ?? e.k) - e.size) * f;
       const lit = e.g.key === this.hot ? 1 : 0,
+        off = e.a < 0.02 ? e.out || 0 : (e.off || 0) + ((e.out || 0) - (e.off || 0)) * f,
         l = (e.l || 0) + (lit - (e.l || 0)) * (all ? 1 : 1 - Math.exp(-dt * 10));
+      if (Math.abs(off - (e.off || 0)) > 1e-3) {
+        e.off = off;
+        this.at.iA.setXYZW(i, e.x, e.z + off, e.w, e.d);
+        this.at.iA.needsUpdate = true;
+      }
       if (Math.abs(a - e.a) + Math.abs(s - e.size) + Math.abs(l - (e.l || 0)) < 1e-4) return;
       e.l = l;
       e.a = a;
@@ -388,6 +405,7 @@ export class Names {
     taken.push(R);
     e.want = 1;
     e.aim = k;
+    e.out = this.afloat(e, k);
     if (at && (at[0] !== was[0] || at[1] !== was[1])) this.moved = true;
     return true;
   }
