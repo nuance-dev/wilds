@@ -107,7 +107,7 @@ async function all(views = VIEWS, sweep = ask.has('sweep')) {
     go[v](); hide();
     if (first || num('fly', 1) === 0) { for (let i = 0; i < 5; i++) S.step(1e-4); S.cut(); await run(2); } // be there at once
     else { const l = await run(Math.max(12, Math.min(180, FRAMES * 3))); add({ view: `flying to ${v}`, ...sum(l), sharp: Q }); for (let i = 0; i < 90; i++) S.step(1 / 30); }
-    first = false; await run(Math.min(12, FRAMES));
+    await run(first ? FRAMES : Math.min(12, FRAMES)); first = false; // the first view pays for what is made only once: that is not measured
     const base = await measure(v); add(base);
     if (sweep) { const was = hidden; for (const p of PARTS) if (!was.has(p)) { hidden = new Set([...was, p]); const m = await measure(`  without ${p}`); add({ ...m, saves: +(base.ms - m.ms).toFixed(2) }); } hidden = was; hide(); }
   }
