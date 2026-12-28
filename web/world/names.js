@@ -1,0 +1,306 @@
+// The names: foam on the water before every island, lime on the ground where a tribe has no shore of its own.
+// Each lies in the world where there is room for it, grows a little when you are far away so that it can be read,
+// and gives way when another would touch it: the larger place keeps its name.
+import * as THREE from 'three';
+import { LIGHT, NOISE } from './gl.js';
+import { FIELD } from './terra.js';
+import { add, SHQ } from './crowd.js';
+
+const FONT = (s) => `600 ${s}px "Host Grotesk", Host, system-ui, sans-serif`,
+  LINE = 1.02, // from one line to the next, in letters
+  clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+
+const VS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 position; in vec4 iA,iB,iC; in vec3 iD; uniform mat4 viewMatrix,projectionMatrix; uniform float uNameOn; ${FIELD}
+out vec2 v; out vec3 vW; flat out float vA; flat out vec2 vK;
+void main(){ vec2 q=position; vA=iD.y*(iC.x<.5?uNameOn:1.); vK=iC.xy; vec3 p=vec3(iA.x+(q.x-.5)*iA.z*iD.x,.10,iA.y+(1.-q.y)*iA.w*iD.x); if(iC.x>.5) p.y=max(landH(p.xz),iC.z-.05)+.05;
+  vW=p; v=iB.xy+q*iB.zw; gl_Position=vA<.01?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(p,1.); }`;
+const FS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in float vA; flat in vec2 vK; out vec4 o; uniform sampler2D tName,tNoise; ${LIGHT}${NOISE}${SHQ}
+void main(){ float ground=vK.x; vec2 w=vW.xz; vec3 n=texture(tNoise,w*.55).rgb,n2=texture(tNoise,w.yx*1.9+uTime*.006*(1.-ground)).rgb; vec2 q=v+(n.rg-.5)*.0011*(1.-ground);
+  float t=texture(tName,q).r,a=smoothstep(.32,.60,t+(n.r-.5)*.30+(n2.g-.5)*.34)*vA; if(a<.004) discard;
+  vec3 N=vec3(0,1,0); float sh=mix(1.,shQ(vW,N,.05),mix(.25,1.,ground)); vec3 c=mix(vec3(.86,.88,.84),vec3(.30,.035,.018),vK.y)*(uSunCol*sh*uSunDir.y+irr(N)); a*=.94; o=vec4(haze(c,vW)*a,a); }`;
+
+export class Names {
+  constructor(scene, terra, team, { stones = [] } = {}) {
+    this.team = team;
+    this.terra = terra;
+    const map = terra.map,
+      B = map.box,
+      span = Math.max(B.x1 - B.x0, (B.z1 - B.z0) * 1.4);
+    this.L = [];
+    for (const I of map.isles) {
+      const g = team.groups[I.root];
+      this.L.push({ I, g, rank: 1e6 + g.size, h: clamp(span / 85, 1.9, 2.6) * (0.86 + 0.32 * clamp(Math.sqrt(g.size) / 12)), max: Math.max(11, I.rx * 2) });
+    }
+    for (const g of team.groups) {
+      const c = g.parent >= 0 && map.cells.find((q) => q.g === g.id && q.k === 0);
+      if (c) this.L.push({ I: c.isle, g, c, rank: g.size - g.depth * 1e3, h: g.depth === 1 ? 1.15 : 0.95, max: c.r * 1.9 });
+    }
+    this.busy = stones.map((s) => [s.x, s.z, s.w * 0.7, s.w * 0.7]);
+    const n = this.L.length,
+      G = (this.geo = new THREE.InstancedBufferGeometry()),
+      P = [],
+      X = [],
+      nx = 14,
+      ny = 3;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) P.push(i / nx, j / ny);
+    for (let j = 0; j < ny; j++)
+      for (let i = 0; i < nx; i++) {
+        const a = j * (nx + 1) + i;
+        X.push(a, a + 1, a + nx + 1, a + 1, a + nx + 2, a + nx + 1);
+      }
+    G.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 2));
+    G.setIndex(X);
+    this.at = { iA: 4, iB: 4, iC: 4, iD: 3 };
+    for (const k in this.at) G.setAttribute(k, (this.at[k] = new THREE.InstancedBufferAttribute(new Float32Array(n * this.at[k]), this.at[k]).setUsage(THREE.DynamicDrawUsage)));
+    G.instanceCount = n;
+    this.canvas = Object.assign(document.createElement('canvas'), { width: 2048, height: 2048 });
+    this.tex = new THREE.CanvasTexture(this.canvas);
+    Object.assign(this.tex, { colorSpace: THREE.NoColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 });
+    this.paint();
+    for (const e of this.L) this.place(e);
+    this.fill();
+    const over = { side: THREE.DoubleSide, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40 },
+      mix = { blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
+    this.mesh = add(scene, G, VS, FS, { ...terra.u, tName: { value: this.tex } }, { ...over, ...mix }, null, 7);
+    this.mesh.visible = n > 0;
+  }
+  // a long name goes on two lines, and a very long one ends early
+  lines(c, s, max) {
+    s = s.length > 34 ? s.slice(0, 33).trimEnd() + '…' : s;
+    const w = (t) => c.measureText(t).width / 100;
+    if (w(s) <= max || s.length < 12) return [s];
+    let best = [s],
+      b = w(s);
+    for (let i = 3; i < s.length - 2; i++) {
+      if (!/[\s\-_/.]/.test(s[i])) continue;
+      const L = [s.slice(0, i + 1).trim(), s.slice(i + 1).trim()],
+        m = Math.max(...L.map(w));
+      if (m < b) [best, b] = [L, m];
+    }
+    return best;
+  }
+  paint() {
+    const c = this.canvas.getContext('2d'),
+      W = this.canvas.width;
+    c.letterSpacing = '0px';
+    c.font = FONT(100);
+    for (const e of this.L) {
+      e.text = this.lines(c, e.g.name, e.max / e.h);
+      e.em = Math.max(...e.text.map((t) => c.measureText(t).width / 100)) * 0.98 + 0.3;
+      e.tall = e.text.length * LINE + 0.34;
+    }
+    // as large as the sheet allows
+    let s = 120,
+      spots;
+    for (; ; s *= 0.88) {
+      let x = 0,
+        y = 0,
+        row = 0;
+      spots = [];
+      for (const e of this.L) {
+        const f = e.c ? s * 0.72 : s,
+          w = Math.min(W, Math.ceil(e.em * f)),
+          h = Math.ceil(e.tall * f);
+        if (x + w > W) [x, y, row] = [0, y + row + 4, 0];
+        spots.push([x, y, w, h, f]);
+        x += w + 6;
+        row = Math.max(row, h);
+      }
+      if (y + row <= W) break;
+    }
+    c.fillStyle = '#000';
+    c.fillRect(0, 0, W, W);
+    c.fillStyle = '#fff';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    this.L.forEach((e, i) => {
+      const [x, y, w, h, f] = spots[i];
+      c.font = FONT(f);
+      c.letterSpacing = `${-0.02 * f}px`;
+      e.text.forEach((t, k) => c.fillText(t, x + w / 2, y + (0.17 + (k + 0.52) * LINE) * f, w));
+      e.uv = [x / W, 1 - (y + h) / W, w / W, h / W];
+      e.w = e.em * e.h;
+      e.d = e.tall * e.h;
+    });
+    this.tex.needsUpdate = true;
+  }
+  // how much is in the way of a name that hangs from (x, z), as you see it
+  wet(x, z, w, d) {
+    const H = this.terra;
+    let bad = 0;
+    for (let i = 0; i <= 8; i++) {
+      const X = x + (i / 8 - 0.5) * w;
+      for (const k of [0, 0.5, 1]) if (H.height(X, z + k * d) > -0.35) bad++;
+      // from above you look down at it over whatever stands in front
+      for (let s = 1; s < 15; s++)
+        if (H.height(X, z + d * 0.6 + s * 1.3) > s * 1.3 * 0.4) {
+          bad += 0.8;
+          break;
+        }
+    }
+    for (const [a, b, rw, rd] of this.busy) if (Math.abs(a - x) < rw + w / 2 + 0.3 && b + rd > z - 0.3 && b - rd < z + d + 0.3) bad += 6;
+    return bad;
+  }
+  // a name has to lie nearer to its own shore than to any other
+  astray(e, x, z) {
+    const gap = (L) => Math.hypot(L.x - x, L.z - z) - L.R,
+      own = e.c ? [e.c.land] : e.I.lands,
+      near = Math.min(...own.map(gap));
+    let bad = 0;
+    for (const I of e.c ? [e.I] : this.terra.map.isles) if (e.c || (I !== e.I && Math.abs(I.x - x) < 60)) for (const L of I.lands) if (!own.includes(L) && !(e.c && L.main)) bad = Math.max(bad, near + 0.8 - gap(L));
+    return bad * 2.2;
+  }
+  place(e) {
+    const { I, c } = e,
+      { w, d } = e;
+    this.busy = this.busy.filter((b) => b[4] !== e);
+    // which shore it belongs to
+    const own = c ? (c.land && !c.land.main ? { x: c.land.x, z: c.land.z, rx: c.land.R, rz: c.land.R } : null) : I,
+      A = !own ? null : { x: c ? c.x * 0.5 + own.x * 0.5 : I.x, z: own.z, rx: own.rx, rz: own.rz };
+    let best = null;
+    if (A)
+      for (let k = 0; k < 11 && (!best || best[0] > 0.6); k++) {
+        const dx = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.17 * A.rx;
+        // down from the middle until the water begins, and a little on
+        let shore = null;
+        for (let z = A.z; z < A.z + A.rz + 9; z += 0.5) {
+          if (this.terra.height(A.x + dx, z) > -0.35) shore = null;
+          else shore ??= z;
+          if (shore === null || z < shore + 0.5) continue;
+          const cost = this.wet(A.x + dx, z, w, d) + Math.abs(dx) * 0.09 + (z - shore) * 0.16 + this.astray(e, A.x + dx, z);
+          if (!best || cost < best[0]) best = [cost, A.x + dx, z];
+          if (z > shore + 3.5) break;
+        }
+      }
+    if (c && (!best || best[0] > 2.5)) {
+      // no water of its own: on the ground, at the feet of its people
+      const k = Math.min(1, (c.r * 1.5) / w);
+      Object.assign(e, { x: c.x, z: c.z + c.r * 0.93 - d * k, y: c.y, k, sea: false });
+      c.nm = { x: e.x, z: e.z, w: w * k, d: d * k };
+    } else {
+      Object.assign(e, { x: best?.[1] ?? I.x, z: best?.[2] ?? I.z + I.rz + 1, y: 0, k: 1, sea: true });
+      this.busy.push([e.x, e.z + d / 2, w / 2, d / 2, e]);
+    }
+    if (!c) I.name = { x: e.x, z: e.z + d / 2, w, h: d };
+  }
+  fill() {
+    const { iA, iB, iC, iD } = this.at;
+    this.L.forEach((e, i) => {
+      iA.setXYZW(i, e.x, e.z, e.w, e.d);
+      iB.setXYZW(i, ...e.uv);
+      iC.setXYZW(i, e.sea ? 0 : 1, !e.sea && /snow|salt|sand/.test(e.c.ground) ? 1 : 0, e.y, 0);
+      e.size ??= e.k;
+      e.a ??= 0;
+      iD.setXYZ(i, e.size, e.a, 0);
+    });
+    for (const k in this.at) this.at[k].needsUpdate = true;
+  }
+  rename(key, name) {
+    const e = this.L.find((q) => q.g.key === key);
+    if (!e) return;
+    e.g.name = name;
+    this.paint();
+    this.place(e);
+    this.fill();
+  }
+  // the four sides of a name on the glass, in CSS pixels
+  box(e, k = e.size) {
+    const p = this.p,
+      H = this.H,
+      x0 = e.x - (e.w * k) / 2,
+      R = [1e9, 1e9, -1e9, -1e9];
+    for (const [x, z] of [
+      [x0, e.z],
+      [x0 + e.w * k, e.z],
+      [x0, e.z + e.d * k],
+      [x0 + e.w * k, e.z + e.d * k],
+    ]) {
+      p.set(x, e.y + 0.05, z).project(this.cam);
+      if (p.z > 1) return null;
+      const X = ((p.x + 1) / 2) * this.W,
+        Y = ((1 - p.y) / 2) * H;
+      R[0] = Math.min(R[0], X);
+      R[1] = Math.min(R[1], Y);
+      R[2] = Math.max(R[2], X);
+      R[3] = Math.max(R[3], Y);
+    }
+    return R;
+  }
+  // more than a third of it behind a mountain is not a name any more
+  hidden(e, k) {
+    const c = this.cam.position;
+    let n = 0;
+    for (let i = 0; i < 6; i++) {
+      const x = e.x + (i / 5 - 0.5) * e.w * k * 0.9,
+        z = e.z + e.d * k * 0.5,
+        L = Math.hypot(c.x - x, c.z - z),
+        up = (c.y - e.y) / L;
+      for (let s = 1.2; s < Math.min(L, 40); s *= 1.32)
+        if (this.terra.height(x + ((c.x - x) / L) * s, z + ((c.z - z) / L) * s) > e.y + s * up + 0.1) {
+          n++;
+          break;
+        }
+    }
+    return n > 2;
+  }
+  /** quiet: nobody should be named now, because you are looking at someone or at a work */
+  step(dt, cam, W, H, quiet, all) {
+    Object.assign(this, { cam, W, H });
+    this.p ||= new THREE.Vector3();
+    this.wait = (this.wait || 0) - dt;
+    if (this.wait <= 0 || all) {
+      this.wait = 0.12;
+      const taken = [];
+      this.order ||= [...this.L].sort((a, b) => b.rank - a.rank);
+      for (const e of this.order) {
+        e.want = 0;
+        if (quiet) continue;
+        let R = this.box(e, e.k);
+        if (!R || R[2] < 0 || R[0] > W || R[3] < 0 || R[1] > H) continue;
+        // letters, as tall as they come out on the glass
+        const px = (R[3] - R[1]) / e.tall,
+          least = e.c ? 9 : 11,
+          most = e.c ? 24 : 40;
+        if (e.c && px < 7) continue;
+        const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1);
+        if ((px * k) / e.k < (e.c ? 7 : 5)) continue;
+        R = this.box(e, k);
+        if (!R || this.hidden(e, k) || taken.some((q) => R[0] < q[2] + 6 && R[2] > q[0] - 6 && R[1] < q[3] + 3 && R[3] > q[1] - 3)) continue;
+        taken.push(R);
+        e.want = 1;
+        e.aim = k;
+      }
+    }
+    const f = all ? 1 : 1 - Math.exp(-dt * 6),
+      D = this.at.iD;
+    let any = false;
+    this.L.forEach((e, i) => {
+      const a = e.a + (e.want - e.a) * f,
+        s = e.a < 0.02 ? (e.aim ?? e.k) : e.size + ((e.aim ?? e.k) - e.size) * f;
+      if (Math.abs(a - e.a) + Math.abs(s - e.size) < 1e-4) return;
+      e.a = a;
+      e.size = s;
+      D.setXYZ(i, s, a, 0);
+      any = true;
+    });
+    if (any) D.needsUpdate = true;
+  }
+  /** which name is under the finger */
+  hit(x, y) {
+    for (const e of this.order || [])
+      if (e.a > 0.5) {
+        const R = this.box(e);
+        if (R && x > R[0] - 6 && x < R[2] + 6 && y > R[1] - 6 && y < R[3] + 6) return { ...e, rect: R, px: (R[3] - R[1]) / e.tall };
+      }
+    return null;
+  }
+}
+/** the letters have to be there before they are painted */
+export async function names(...a) {
+  try {
+    await Promise.race([Promise.all([document.fonts.load('600 100px "Host Grotesk"'), document.fonts.load('600 100px Host')]), new Promise((r) => setTimeout(r, 900))]);
+  } catch {
+    /* the system's own letters will do */
+  }
+  return new Names(...a);
+}

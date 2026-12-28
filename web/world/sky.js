@@ -3,7 +3,7 @@
 export const SUN = [-0.84, 0.38, 0.04], SUNCOL = [10.2, 6.0, 2.85], EXPOSURE = 1.42, FOV = 24, AIR = [[1, 1, 1], [1, 1, 1], [1, 1, 1]], EDGE = [1750, 4000], CLEAR = 0x9fb4b8;
 export const tanAt = () => Math.tan((FOV * Math.PI) / 360);
 /** how the air thickens, for an eye that is d away from what it looks at */
-export const air = (d) => { const k = Math.max(0, Math.min(1, (d - 20) / 60)); return [30 + (d * .84 - 30) * k, .0068 + (.0040 - .0068) * k]; };
+export const air = (d) => { const k = Math.max(0, Math.min(1, (d - 20) / 60)); return [30 + (d * .84 - 30) * k, .0068 + (Math.min(.0040, .56 / d) - .0068) * k]; };
 export const SKY = /* glsl */`
 vec3 skyCol(vec3 d){ float y=max(d.y,0.); float s=max(dot(d,uSunDir),0.); vec3 c=mix(vec3(1.02,.90,.74),vec3(.30,.50,.80),pow(y,.42)); c+=vec3(1.0,.62,.30)*pow(s,6.)*.55+vec3(1.,.8,.5)*pow(s,60.)*1.6; return c*1.0; }`;
 // clouds nobody sees but by their shadow: how much of the sun reaches this point of the sea

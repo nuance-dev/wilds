@@ -226,7 +226,7 @@ export class Stones {
     return true;
   }
   // which picture everyone should have, then as much painting as a frame can bear
-  step(dt, frustum, eye, px, { held = null, all = false } = {}) {
+  step(dt, frustum, eye, px, { held = null, all = false, dpr = 1 } = {}) {
     this.now += dt;
     const now = this.now,
       Q = this.queue;
@@ -281,13 +281,18 @@ export class Stones {
       s.heat += ((q === 'ask' ? 1 : 0) - s.heat) * k * 0.5;
       s.gold += ((q === 'proven' ? 1 : 0) - s.gold) * k * 0.5;
       s.cold += ((q === 'quiet' ? 1 : q === 'rest' ? 0.8 : 0) - s.cold) * k * 0.5; // the light in a stone goes out with its owner
-      if (s.rise <= 0.01) continue;
+      // from afar only the giants and the stones of the tribes are to be read
+      const far = s.held || s.px > (s.far ? 58 : 48) * dpr ? 0 : 1;
+      s.far = far;
+      s.up = (s.up ?? 1 - far) + (1 - far - (s.up ?? 1 - far)) * k;
+      const rise = s.rise * s.up;
+      if (rise <= 0.01) continue;
       const m = this.lod[s.held || (s.seen && s.px > 260) ? 0 : s.seen && s.px > 90 ? 1 : s.seen && s.px > 34 ? 2 : 3];
       if (m.n >= this.cap) continue;
       const o = m.n++ * 20,
         d = m.b.array;
       d[o] = s.x;
-      d[o + 1] = s.y - (1 - s.rise) * s.size * 1.7;
+      d[o + 1] = s.y - (1 - rise) * s.size * 1.7;
       d[o + 2] = s.z;
       d[o + 3] = s.yaw;
       d[o + 4] = s.size;
