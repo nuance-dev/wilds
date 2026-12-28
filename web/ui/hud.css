@@ -46,5 +46,5 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 /* the stones of an island, gathered. only what a picture can't say: which tribe, and who, when you point */
 .gathered{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden;opacity:0;transition:opacity .25s;color:#fffaf0;font:600 19px/1.2 Host,system-ui,sans-serif;letter-spacing:-.01em;text-shadow:0 1px 2px #0b2a30b3,0 0 14px #0b2a3099}
 .gathered.on{opacity:1;transition:none}.gathered>i{position:absolute;left:0;top:0;font-style:normal;white-space:nowrap}
-.gathered-who{text-shadow:0 1px 2px #0d0a06f2,0 0 3px #0d0a06cc,0 0 9px #0d0a06b3,0 0 22px #0d0a0680;position:absolute;left:0;top:0;width:max-content;max-width:min(320px,80vw);opacity:0;transition:opacity .15s;text-align:center;font-weight:500;font-size:15px}.gathered-who.on{opacity:1}.gathered-who b,.gathered-who span{display:block;translate:-50% 0}.gathered-who b{font-size:20px;font-weight:660}
+.gathered-who{position:absolute;left:0;top:0;z-index:1;opacity:0;text-align:center;text-wrap:balance;font-weight:560;font-size:13.5px;line-height:1.15;color:#fffaf0;text-shadow:0 1px 1px #0d0a06f2,0 0 4px #0d0a06cc,0 0 10px #0d0a0699}.gathered-who b,.gathered-who span{display:block}.gathered-who b{font-size:17px;font-weight:660}
 #ui ::selection{background:#d9854f66}

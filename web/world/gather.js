@@ -218,10 +218,16 @@ export class Gather {
       q.hx = (q.hx ?? 0) + ((this.under === q ? 1 : 0) - (q.hx ?? 0)) * (1 - Math.exp(-dt * 12));
       for (const [k, t] of [['sx', q.tx], ['sy', q.ty], ['sw', q.tw]]) q[k] = q[k] === undefined || q.k < 0.02 ? t : q[k] + (t - q[k]) * (1 - Math.exp(-dt * 11));
       const e = ease(q.k),
+        need = q.a?.act === 'ask',
         near = 1 - 0.1 * q.hx,
-        size = ((q.sw * (q.big ? 0.94 : 0.9)) / STONE.w) * m * near * (1 + 0.16 * q.hx),
-        sx = q.sx - W / 2,
-        sy = H / 2 - (q.sy - this.y);
+        // the one you point at steps in front of its neighbours, large enough to read, with its foot below the picture
+        wide = mix(q.sw * (q.big ? 0.94 : need ? 0.98 : 0.9), Math.max(q.sw * 1.02, Math.min(270, W * 0.6)), q.hx),
+        size = (wide / STONE.w) * m * near,
+        tall = (wide / STONE.w) * STONE.h * 0.5,
+        cx = mix(q.sx, clamp(q.sx, wide / 2 + 10, W - wide / 2 - 10), q.hx),
+        cy = mix(q.sy - this.y, clamp(q.sy - this.y, tall + 6, H - tall - 10), q.hx),
+        sx = cx - W / 2,
+        sy = H / 2 - cy;
       P.copy(eye)
         .addScaledVector(Z, -D * near)
         .addScaledVector(X, sx * m * near)
@@ -232,8 +238,9 @@ export class Gather {
       s.y = mix(a.y, P.y, e) + up;
       s.z = mix(a.z, P.z, e);
       s.size = a.size * (size / a.size) ** e;
-      q.cut = q.sw > 330 ? 0 : 1; // a large one keeps the line of the log on its foot
-      s.air = Math.max(0.1, e * (q.cut ? 1 : 0.55));
+      q.cut = (q.sw > 330 ? 0 : 1) * (1 - q.hx); // a large one keeps the line of the log on its foot
+      s.air = Math.max(0.1, e * (0.3 + (q.sw > 330 ? 0.25 : 0.7) * (1 - q.hx)));
+      if (this.under === q) this.foot = [cx, cy + (wide / STONE.w) * (0.95 - 0.09 * (1 - q.cut) - STONE.foot), wide];
       s.yaw = a.yaw + wrap(view.yaw - a.yaw) * e;
       s.tilt = mix(a.tilt, view.pitch, e);
       if (s.guest) s.rise = Math.max(0.02, clamp(q.k * 6));
@@ -242,14 +249,18 @@ export class Gather {
     }
     if (!this.on && !moving) return this.land();
     const u = this.under,
-      nx = u && clamp(u.sx, 90, W - 90),
-      ny = u && clamp(u.sy - this.y + u.sw * 0.4, 30, H - 54);
-    if (u) this.name.style.transform = `translate(${Math.round(nx)}px,${Math.round(ny)}px)`;
+      [nx, ny, wide] = u ? this.foot : [0, 0, 0];
+    if (!u) this.name.style.opacity = 0;
+    else {
+      this.name.style.opacity = clamp(u.hx * 2.5 - 1.2);
+      this.name.style.width = `${Math.round(wide * 0.86)}px`;
+      this.name.style.transform = `translate(${Math.round(nx)}px,${Math.round(ny)}px) translate(-50%,-50%)`;
+    }
     const left = Math.round(Math.min(W, H) < 560 ? 14 : Math.max(28, W * 0.045) + 6);
     for (const r of this.rows) {
       const first = r.head ?? r.items[0], // a name comes and goes with its stones, and makes way for the one you point at
         y = Math.round(r.y - this.y - 25),
-        meet = u && nx < left + 230 && y > ny - 24 && y < ny + 46;
+        meet = u && nx - wide / 2 < left + 90 && y > ny - wide * 0.75 && y < ny + 34;
       r.tag.style.opacity = meet ? 0 : first ? clamp((first.k - 0.75) * 4) : 1;
       r.tag.style.transform = `translate(${left}px,${y}px)`;
     }
@@ -268,7 +279,6 @@ export class Gather {
     this.canvas.style.cursor = q ? 'pointer' : '';
     const a = q?.a && this.w.agent(q.a.agent.key),
       [n, s] = this.name.children;
-    this.name.classList.toggle('on', !!q);
     if (!q) return;
     n.textContent = a ? a.name : (this.w.project(q.ref.project)?.name ?? '');
     s.textContent = a?.state === 'ask' ? (a.ask?.q ?? '') : '';
