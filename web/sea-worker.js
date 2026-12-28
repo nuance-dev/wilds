@@ -174,6 +174,9 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
       return light;
     },
     draw,
+    rest() {
+      live = false;
+    },
     stop() {
       live = false;
       g.getExtension('WEBGL_lose_context')?.loseContext();

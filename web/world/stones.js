@@ -256,7 +256,7 @@ export class Stones {
     return out;
   }
   // which picture everyone should have, then as much painting as a frame can bear
-  step(dt, frustum, eye, px, { held = null, all = false, dpr = 1 } = {}) {
+  step(dt, frustum, eye, px, { held = null, all = false, dpr = 1, hush = false } = {}) {
     this.now += dt;
     const now = this.now,
       Q = this.queue;
@@ -289,12 +289,14 @@ export class Stones {
       const alive = moves(s.shot()),
         age = now - s.last,
         every = s.held ? 0.12 : s.great ? (s.tier ? 0.25 : 2.5) : s.tier === 2 ? 0.8 : s.tier === 1 ? 4 : 30;
-      s.asked = s.dirty ? 1e3 + s.px + (s.guest ? 1e4 : 0) : alive && s.seen && age > every ? (age / every) * (s.tier + 1) : 0;
+      // while the land rises only what can be read from here is painted, one at a time
+      if (hush && s.far !== 0 && !s.flag) s.asked = 0;
+      else s.asked = s.dirty ? 1e3 + s.px + (s.guest ? 1e4 : 0) : alive && s.seen && age > every ? (age / every) * (s.tier + 1) : 0;
       if (s.asked) Q.push(s);
     }
     Q.sort((a, b) => b.asked - a.asked);
     const t0 = performance.now();
-    for (let i = 0; i < Q.length && (all || i === 0 || performance.now() - t0 < 3); i++) {
+    for (let i = 0; i < Q.length && (all || i === 0 || (!hush && performance.now() - t0 < 3)); i++) {
       const s = Q[i];
       if (all && !s.dirty) break;
       if ((!s.shown || (s.dirty && s.tier < 2)) && !this.paint(s, 0)) continue;

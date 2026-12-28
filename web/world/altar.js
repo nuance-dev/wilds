@@ -83,7 +83,7 @@ export class Altars {
       I.cells.filter((c) => c.stone).forEach((c, i) => { const q = c.stone, k = q.w / TILE.w, b = { x: q.x, y: c.y - .03, z: q.z, a: q.a, s: k }, m = this.at(b, [0, TILE.y, TILE.z]); e.young.push({ i, g: c.g, cellAt: c, base: b, x: m.x, y: m.y, z: m.z, a: b.a, tilt: LEAN, w: q.w, h: TILE.h * k, top: b.y + PATH.young.top * k, show: 0, cell: null, look: 1 + Math.floor(seed * 97 + i) % 4 }); });
       this.L.push(e); I.stage = e; });
     if (far) this.add('far', far); if (lo) this.add('lo', lo); this.faces(prev, tiles); this.sparks(); this.split(null);
-    terra.rtH?.dispose(); terra.rtA?.dispose(); terra.field(); // the ground now knows about it: where to walk, where light is kept out
+    // whoever makes them calls terra.field() next: the ground then knows about it, where to walk, where light is kept out
   }
   at(b, [x, y, z]) { const c = Math.cos(b.a), s = Math.sin(b.a); return new V3(b.x + (x * c + z * s) * b.s, b.y + y * b.s, b.z + (-x * s + z * c) * b.s); }
   seat(c, s) { const H = []; for (let r = 0; r < s * 4 * .8; r += .45) for (let a = 0; a < 6.28; a += .5) H.push(this.terra.height(c.x + Math.sin(a) * r, c.z + Math.cos(a) * r)); H.sort((a, b) => a - b); return H[H.length * .86 | 0]; }

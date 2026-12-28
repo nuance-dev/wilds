@@ -10,10 +10,10 @@ export const U = {                            // uniforms shared by reference
   uSH: { value: Array.from({ length: 9 }, () => new V3()) },
   tShC: { value: null }, tShL: { value: null }, uShC: { value: new THREE.Matrix4() }, uShL: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector4(1 / 2048, 10, 30, 0) },
   uCam: { value: new V3() }, uPix: { value: 0.001 }, tWood: { value: null }, tRock: { value: null }, tEnv: { value: null }, uHaze: { value: new THREE.Vector4(26, .0125, 1, 0) }, uShL2: { value: new THREE.Vector4(.06, .02, 0, 0) },
-  tSink: { value: null }, uSink: { value: new THREE.Vector4(0, 0, 0, 0) }, tLight: { value: null }, uLand: { value: new THREE.Vector4() }, uLight: { value: 0 }, uStage: { value: new THREE.Vector4() }, tAwake: { value: null }, uAwake: { value: new THREE.Vector4() }, // how far each island is still under the sea (opening.js)
+  tSink: { value: null }, tRise: { value: null }, uSink: { value: new THREE.Vector4(0, 0, 0, 0) }, tLight: { value: null }, uLand: { value: new THREE.Vector4() }, uLight: { value: 0 }, uStage: { value: new THREE.Vector4() }, tAwake: { value: null }, uAwake: { value: new THREE.Vector4() }, // how far each island is still under the sea (opening.js)
 };
 // r: metres under. g: still wet, 0 to 1. b: rising, 0 to 1. Everything on an island keeps its own place and light; only where it is drawn goes down.
-export const SINK = /* glsl */`uniform highp sampler2D tSink; uniform highp vec4 uSink; vec3 sunk(highp vec2 p){ if(uSink.z==0.) return vec3(0.); return textureLod(tSink,(p-uSink.xy)*uSink.zw,0.).rgb; }`;
+export const SINK = /* glsl */`uniform highp sampler2D tSink,tRise; uniform highp vec4 uSink; vec3 sunk(highp vec2 p){ if(uSink.z==0.) return vec3(0.); highp vec2 k=textureLod(tSink,(p-uSink.xy)*uSink.zw,0.).rg; return texelFetch(tRise,ivec2(int(k.x*255.+k.y*65280.+.5),0),0).rgb; }`;
 export const sinks = (vs) => vs.replace(/gl_Position=projectionMatrix\*viewMatrix\*vec4\((\w+),1\.\)/, 'gl_Position=projectionMatrix*viewMatrix*vec4($1-vec3(0.,sunk($1.xz).r,0.),1.)').replace('void main()', SINK + ' void main()');
 export const NOISE = /* glsl */`
 float h11(float p){ p=fract(p*.1031); p*=p+33.33; p*=p+p; return fract(p); }
@@ -47,7 +47,7 @@ mat2 rot(float a){ float c=cos(a),s=sin(a); return mat2(c,s,-s,c); }
 vec3 bodyDef(vec3 p,int ci){ vec4 a=ST(0),b=ST(1),c=ST(2),t=ST(9); float h=clamp(p.y/b.x,0.,1.3); float k=1.-h*.55; p.xz*=mix(1.,b.z,k); p.y*=b.y;
   p.xz=rot(t.x*h*h+c.z*sin(c.w-h*2.6)*(.25+h))*p.xz; vec2 L=c.xy*h; p.y-=dot(L,L)*p.y*.33+dot(L,p.xz)*.75; p.xz+=L*p.y*.62; p.xz=rot(-a.w)*p.xz; return p+a.xyz; }
 vec3 bodyDir(vec3 d,int ci){ vec4 a=ST(0); d.xz=rot(-a.w)*d.xz; return d; }`;
-export const COMMON_U = ['uSunDir', 'uSunCol', 'uCam', 'uSH', 'tShC', 'tShL', 'uShC', 'uShL', 'uShInfo', 'uTime', 'tChar', 'uWind', 'uPix', 'tWood', 'tRock', 'tEnv', 'uShL2', 'uHaze', 'tSink', 'uSink', 'tLight', 'uLand', 'uLight', 'uStage', 'tAwake', 'uAwake'];
+export const COMMON_U = ['uSunDir', 'uSunCol', 'uCam', 'uSH', 'tShC', 'tShL', 'uShC', 'uShL', 'uShInfo', 'uTime', 'tChar', 'uWind', 'uPix', 'tWood', 'tRock', 'tEnv', 'uShL2', 'uHaze', 'tSink', 'tRise', 'uSink', 'tLight', 'uLand', 'uLight', 'uStage', 'tAwake', 'uAwake'];
 export const pickU = (extra = {}) => { const o = {}; for (const k of COMMON_U) o[k] = U[k]; return Object.assign(o, extra); };
 
 export function setAmbient(fn, bounce) { // project a radiance function on nine cosine-convolved harmonics
