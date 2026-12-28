@@ -21,8 +21,9 @@ export function mountWhisper({ S, w, work, tag }) {
   const write = () => who && !busy && S.ink.write(field.value, { caret: field.selectionStart, name: who.name, pics: files });
   function open(x, y, more) {
     if (work.on) return;
-    const h = S.hear(x, y),
-      a = h && w.agent(h.agent);
+    const h = S.hear(x, y);
+    if (h?.sea && S.onSea) return S.onSea({ x, y });
+    const a = h && w.agent(h.agent);
     if (!a) return;
     if (h.open) return tag.say?.();
     const can = !a.can || a.can.includes('say') ? a : hearer(w, {}, { project: a.project });

@@ -14,7 +14,7 @@ const FAR = { w: 64, h: 40, cols: 32, rows: 51 };
 
 const VS = /* glsl */ `precision highp float; precision highp int;
 in vec4 position,normal,color; in vec4 iT,iS,iP,iC,iX; uniform float uS; uniform mat4 viewMatrix,projectionMatrix;
-out vec3 vW,vN,vL; out vec4 vK; flat out vec4 vP,vC,vX; flat out float vSeed,vHot;
+out vec3 vW,vN,vL; out vec4 vK; flat out vec4 vP,vC,vX; flat out float vSeed,vHot,vAir;
 void main(){
   vec3 l=position.xyz/32767.*uS,n=normal.xyz; vL=l;
   // no two alike: the outline leans and swells, the face stays true
@@ -22,21 +22,22 @@ void main(){
   l.x+=(sin(l.y*2.6+s)*.022+sin(l.y*6.+s*3.)*.012)*smoothstep(.80,.87,abs(l.x)); l.y+=(sin(l.x*2.2+s*2.)*.050+sin(l.x*5.1+s)*.022+.02)*smoothstep(1.42,1.5,l.y);
   vec3 p=l*iS.x; float a=iS.z,ca=cos(a),sa=sin(a); p.yz=mat2(ca,-sa,sa,ca)*p.yz; n.yz=mat2(ca,-sa,sa,ca)*n.yz;
   float c=cos(iT.w),q=sin(iT.w); mat2 R=mat2(c,-q,q,c); p.xz=R*p.xz; n.xz=R*n.xz;
-  vW=p+iT.xyz; vN=n; vK=color; vP=iP; vC=iC; vX=iX; vSeed=iS.y; vHot=iS.w;
+  vW=p+iT.xyz; vN=n; vK=color; vP=iP; vC=iC; vX=iX; vSeed=iS.y; vAir=floor(iS.w)*.1; vHot=fract(iS.w)/.9;
   gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const FS = /* glsl */ `precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
-in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed,vHot; out vec4 o;
+in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed,vHot,vAir; out vec4 o;
 uniform sampler2D tRock,tNoise,tFar; uniform sampler2DArray tMid,tNear,tHeld; uniform vec4 uCut; ${LIGHT}${NOISE}${SHQ}
 vec3 lin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 vec3 picture(vec2 u,int tier,float at){ u=clamp(u,.004,.996);
   if(tier==0){ vec2 c=vec2(mod(at,${FAR.cols}.),floor(at/${FAR.cols}.)); vec2 q=(c+clamp(u,vec2(.02,.03),vec2(.98,.97)))*vec2(${FAR.w}.,${FAR.h}.)/2048.; return texture(tFar,q).rgb; }
   if(tier==1) return texture(tMid,vec3(u,at)).rgb; u.y*=uCut.x; return tier==2?texture(tNear,vec3(u,at)).rgb:texture(tHeld,vec3(u,at)).rgb; }
 void main(){
+  if(vAir>0.&&vL.y<vAir*.375+(texture(tNoise,vL.xy*.9+vSeed*3.).g-.5)*.05) discard; // hanging in the air it has left its foot in the ground
   vec3 V=uCam-vW; float dist=length(V); V/=dist; vec3 N=normalize(vN); float front=smoothstep(.02,.05,vL.z);
   vec3 l=vL; vec2 st=abs(vN.y)>.7?l.xz:l.xy; vec3 r=texture(tRock,st*.55+vSeed*7.).rgb,r2=texture(tRock,st*2.3+vSeed*3.).rgb,n1=texture(tNoise,l.xy*.31+vSeed*5.).rgb;
   float heat=vX.x,gold=vX.y,cold=vX.z,big=vX.w; vec3 base=mix(vec3(.150,.145,.135),vec3(.285,.262,.225),n1.r*.8+.2*r.z); base=mix(base,base*(.35+vC.rgb*2.2),.30); base*=.62+.7*r.z+.3*(r2.z-.5);
   base*=mix(1.,.72,cold); float up=smoothstep(.35,.8,N.y); base=mix(base,base*1.75+.06,vK.g*.7); // chipped edges are paler
-  float moss=smoothstep(.24,.0,l.y+(n1.g-.5)*.42)+up*smoothstep(.42,.6,n1.b)*.8; vec3 mo=mix(vec3(.060,.095,.022),vec3(.135,.165,.040),r2.z); base=mix(base,mo,clamp(moss,0.,1.)*(1.-heat*.8));
+  float moss=(1.-vAir)*smoothstep(.24,.0,l.y+(n1.g-.5)*.42)+up*smoothstep(.42,.6,n1.b)*.8; vec3 mo=mix(vec3(.060,.095,.022),vec3(.135,.165,.040),r2.z); base=mix(base,mo,clamp(moss,0.,1.)*(1.-heat*.8));
   N=normalize(N+(vec3(r.xy,0.)-vec3(.5,.5,0.))*.55*(1.-.75*front)+(vec3(r2.xy,0.)-vec3(.5,.5,0.))*.35*(1.-.8*front));
   vec2 u=vec2(l.x/${FACE.w}+.5,(l.y-${FACE.y})/${FACE.h}+.5); vec2 e=min(u,1.-u)*vec2(${FACE.w},${FACE.h}); float ins=smoothstep(.0,.012,min(e.x,e.y)-.006)*front; int tier=int(vP.x+.5);
   float sh=shQ(vW,N,.04*max(1.,big*.3)),nl=max(dot(N,uSunDir),0.),ao=mix(.4,1.,vK.r)*mix(.55,1.,smoothstep(0.,.35,l.y)); vec3 S=uSunCol*sh,am=irr(normalize(N+vec3(0,.1,0)))*ao; vec3 c=base*(S*nl+am);
@@ -44,7 +45,7 @@ void main(){
   if(ins>.0){
     vec2 uu=vec2(u.x,1.-u.y); vec3 pic=lin(picture(uu,0,vP.y)); if(tier>0) pic=mix(pic,lin(picture(uu,tier,vP.z)),vP.w); pic=mix(vec3(.030,.034,.034)+vC.rgb*.10*(1.-u.y),pic,vC.a);
     // polished: the picture has its own light, and a little of the sky's
-    float dayl=dot(am,vec3(.3))*.24; vec3 g=pic*(uCut.y+dayl)*mix(1.,.30,cold); vec3 Rf=reflect(-V,N); float f=.03+.5*pow(1.-max(dot(N,V),0.),5.); g+=irr(Rf)*f*.35;
+    float dayl=dot(am,vec3(.3))*.24; vec3 g=pic*(uCut.y+dayl+vAir*.45)*mix(1.,.30,cold); vec3 Rf=reflect(-V,N); float f=.03+.5*pow(1.-max(dot(N,V),0.),5.); g+=irr(Rf)*f*.35;
     g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g*(1.+.22*vHot),ins); }
   c+=vec3(1.,.72,.34)*vHot*(.10*r.z+.55*smoothstep(.16,.0,max(abs(l.x)-.785,abs(l.y-.93)-.49))*(1.-ins)*front); // the frame takes the light when you point at it
   // the last line of the log is cut into the foot, and lit from behind
@@ -294,8 +295,8 @@ export class Stones {
       d[o + 4] = s.size;
       d[o + 5] = s.seed;
       d[o + 6] = s.tilt;
-      s.hot = (s.hot || 0) + ((s.lit ? 1 : 0) - (s.hot || 0)) * Math.min(1, dt * 9);
-      d[o + 7] = s.hot;
+      s.hot = (s.hot || 0) + ((+s.lit || 0) - (s.hot || 0)) * Math.min(1, dt * 9);
+      d[o + 7] = s.hot * 0.9 + Math.round((s.air || 0) * 10);
       d[o + 8] = s.tier;
       d[o + 9] = s.cell;
       d[o + 10] = Math.max(0, s.slot);
@@ -304,7 +305,7 @@ export class Stones {
       d[o + 13] = s.tint[1];
       d[o + 14] = s.tint[2];
       d[o + 15] = s.shown;
-      d[o + 16] = s.heat;
+      d[o + 16] = s.heat * (s.air ? 1.8 : 1);
       d[o + 17] = s.gold;
       d[o + 18] = s.cold;
       d[o + 19] = s.size;
