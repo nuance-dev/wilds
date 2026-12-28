@@ -17,15 +17,17 @@ const size = () => S.resize(innerWidth, innerHeight, Math.max(0.75, top), q); si
 const sharp = (v) => { if (v !== q) S.sharp((q = v)); };
 // Sharpness follows the machine: a step down when frames keep coming late, one up when they have been on time for a while,
 // and longer until the next try each time that was too much. If fewer pixels do not help, something else is slow: they come back.
-let sum = 0, n = 0, late = 0, good = 0, wait = 1500, from = null, tried = false, pause = 0;
+let sum = 0, n = 0, late = 0, good = 0, wait = 1500, from = null, tried = false, pause = 0, held = 9; const six = [];
 const level = (i) => { at = i; sharp(LEVELS[at]); late = good = 0; };
 const pace = (ms) => {
-  if (ms > 200) return; sum += ms; ++n;
-  // far too late already: straight to what should fit, not one step after another
-  if (!rising && n === 6 && sum / n > 28 && !(pause > 0) && at < LEVELS.length - 1) {
-    const a = sum / n, i = LEVELS.findIndex((v) => v <= q * Math.sqrt(17 / a)); from ??= { at, a }; sum = n = 0;
+  if (ms > 200) return; sum += ms; six[n++ % 6] = ms;
+  // far too late already: straight to what should fit, not one step after another. Most of the six have to say so: a hand that
+  // takes hold of the map costs a frame or two, and that is no reason
+  const mid = n === 6 ? [...six].sort((a, b) => a - b)[2] : 0;
+  if (!rising && mid > 28 && !(pause > 0) && at < LEVELS.length - 1) {
+    const a = mid, i = LEVELS.findIndex((v) => v <= q * Math.sqrt(17 / a)); from ??= { at, a }; sum = n = 0;
     // a step up that was too much only goes back: a screen shows a frame that is a little late as twice as long
-    if (tried) { wait = Math.min(60000, wait * 2); tried = false; return level(at + 1); }
+    if (tried) { wait = Math.min(60000, wait * 2); tried = false; held = at + 1; return level(held); }
     return level(i <= at ? LEVELS.length - 1 : i);
   }
   if (n < (rising ? 20 : 24)) return;
@@ -33,19 +35,22 @@ const pace = (ms) => {
   if ((pause -= span) > 0) return;
   if (a > 19) {
     good = 0; if (a < 26 && !late++) return;
-    if (tried) { wait = Math.min(60000, wait * 2); tried = false; }
+    if (tried) { wait = Math.min(60000, wait * 2); tried = false; held = at + 1; }
     if (at < LEVELS.length - 1) { from ??= { at, a }; level(at + 1); } else if (from && from.at < at && a > from.a * 0.93) { level(from.at); from = null; pause = 60000; }
     return;
   }
   late = 0; from = null; good = a < 17.4 ? good + span : 0; if (good > 4 * wait) tried = false;
-  if (at > (near ? NEAR : 0) && good > wait) { level(at - 1); tried = true; }
+  if (good > 1500) held = Math.min(held, at);
+  // back to what has held before without much waiting
+  if (at > (near ? NEAR : 0) && good > (at > held ? 700 : wait)) { level(at - 1); tried = true; }
 };
 // A visit starts softer, because whoever is near costs the most, and finds its own level. A resting picture adds up to all of it anyway
 let near = false, wide = 0, close = -1;
 const NEAR = Math.min(3, LEVELS.length - 1), FACE = Math.min(4, LEVELS.length - 1); // more than that nobody can see beside a spirit
 const visit = () => {
   const v = S.opened() != null; if (v === near) return; near = v; from = null; tried = false; pause = sum = n = 0;
-  if (v) { wide = at; level(Math.max(at, close < 0 ? FACE : close)); } else { close = at; level(wide); }
+  const known = close >= 0;
+  if (v) { wide = Math.min(at, held); level(Math.max(at, close < 0 ? FACE : close)); } else { close = Math.min(at, held); level(wide); } held = v && !known ? 9 : at;
 };
 const ui = mount({ S, w }), step = S.step; S.step = (dt) => { step.call(S, dt); ui.step(dt); };
 
