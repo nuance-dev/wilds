@@ -18,7 +18,13 @@ export function mountWhisper({ S, w, work, tag }) {
     over = 0,
     waits = null;
 
-  const write = () => who && !busy && S.ink.write(field.value, { caret: field.selectionStart, name: who.name, pics: files });
+  let soon;
+  const write = () => {
+    if (!who || busy) return;
+    S.ink.write(field.value, { caret: field.selectionStart, name: who.name, pics: files });
+    clearTimeout(soon);
+    soon = setTimeout(room, 90); // once the last line has its place
+  };
   function open(x, y, more) {
     if (work.on) return;
     const h = S.hear(x, y);
@@ -144,9 +150,8 @@ export function mountWhisper({ S, w, work, tag }) {
   const vv = window.visualViewport,
     room = () => {
       const under = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
-      S.floor = undefined;
-      if (!who || under < 80) return void (S.lift = 0);
-      const y = S.ink.foot?.() ?? 0;
+      if (!who) return void (S.lift = 0);
+      const y = (S.ink.foot?.() ?? 0) + (S.lifted || 0);
       S.lift = Math.max(0, y - (innerHeight - under) + 24);
     };
   vv?.addEventListener('resize', room);

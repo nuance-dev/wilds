@@ -17,7 +17,7 @@ const FAR = { w: 64, h: 40, cols: 32, rows: 51 };
 
 const VS = /* glsl */ `precision highp float; precision highp int;
 in vec4 position,normal,color; in vec4 iT,iS,iP,iC,iX; uniform float uS; uniform mat4 viewMatrix,projectionMatrix;
-out vec3 vW,vN,vL; out vec4 vK; flat out vec4 vP,vC,vX; flat out float vSeed,vHot,vAir;
+out vec3 vW,vN,vL; out vec4 vK; flat out vec4 vP,vC,vX; flat out float vSeed,vHot,vAir,vSun;
 void main(){
   vec3 l=position.xyz/32767.*uS,n=normal.xyz; vL=l;
   // no two alike: the outline leans and swells, the face stays true
@@ -25,10 +25,10 @@ void main(){
   l.x+=(sin(l.y*2.6+s)*.022+sin(l.y*6.+s*3.)*.012)*smoothstep(.80,.87,abs(l.x)); l.y+=(sin(l.x*2.2+s*2.)*.050+sin(l.x*5.1+s)*.022+.02)*smoothstep(1.42,1.5,l.y);
   vec3 p=l*iS.x; float a=iS.z,ca=cos(a),sa=sin(a); p.yz=mat2(ca,-sa,sa,ca)*p.yz; n.yz=mat2(ca,-sa,sa,ca)*n.yz;
   float c=cos(iT.w),q=sin(iT.w); mat2 R=mat2(c,-q,q,c); p.xz=R*p.xz; n.xz=R*n.xz;
-  vW=p+iT.xyz; vN=n; vK=color; vP=iP; vC=iC; vX=iX; vSeed=iS.y; vAir=floor(iS.w)*.1; vHot=fract(iS.w)/.9;
+  vW=p+iT.xyz; vN=n; vK=color; vP=iP; vC=iC; vX=iX; vSeed=iS.y; float air=floor(iS.w); vSun=step(20.,air); vAir=(air-20.*vSun)*.1; vHot=fract(iS.w)/.9;
   gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const FS = /* glsl */ `precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
-in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed,vHot,vAir; out vec4 o;
+in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed,vHot,vAir,vSun; out vec4 o;
 uniform sampler2D tRock,tNoise,tFar; uniform sampler2DArray tMid,tNear,tHeld; uniform vec4 uCut; ${LIGHT}${NOISE}${SHQ}${KEYS_U}
 vec3 lin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 vec3 picture(vec2 u,int tier,float at){ u=clamp(u,.004,.996);
@@ -55,7 +55,7 @@ void main(){
   // the last line of the log is cut into the foot, and lit from behind
   vec2 q=vec2(l.x/${FACE.w}+.5,(l.y-${FOOT.y})/${FOOT.h}+.5); if(tier>1&&front>.2&&min(min(q.x,1.-q.x),min(q.y,1.-q.y))>0.){ vec3 at=vec3(q.x,uCut.x+(1.-q.y)*(1.-uCut.x),vP.z);
     vec2 ln=tier==2?texture(tNear,at).rg:texture(tHeld,at).rg; float t=ln.r; float b=(1.-clamp((ln.g-ln.r)*3.,0.,1.))*smoothstep(0.,.03,min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y)))*vP.w*(tier==3?1.-uOut.x:1.); c=mix(c,c*.22,b*.9); c+=vec3(1.0,.90,.70)*t*.95*vP.w*(tier==3?1.-uOut.x:1.); }
-  if(vAir>.5) c+=vec3(1.,.70,.30)*1.5*vAir*(1.-ins)*front*smoothstep(.30,.02,max(abs(l.x)-.785,abs(l.y-.93)-.49)); // raised: the frame burns like brass in the sun
+  if(vSun>.5) c+=vec3(1.,.70,.30)*1.5*vAir*(1.-ins)*front*smoothstep(.30,.02,max(abs(l.x)-.785,abs(l.y-.93)-.49)); // raised: the frame burns like brass in the sun
   float rim=smoothstep(.13,.0,min(min(l.x+.885,.885-l.x),1.52-l.y)+(n1.g-.5)*.10); float edge=1.-ins; float pulse=.75+.25*sin(uTime*2.1+vSeed*9.);
   if(heat>.0){ float k=clamp(rim*1.25+vK.g*.6,0.,1.)*edge*heat*(1.-key)*(1.-joint); k*=.45+.9*r.z; c=mix(c,c*.35,heat*edge*.6*(1.-key)); c+=mix(vec3(1.9,.10,.012),vec3(4.4,1.05,.12),k*k)*k*pulse*1.35; }
   if(gold>.0){ float v=smoothstep(.045,.0,abs(n1.r-.5+(r2.z-.5)*.12)-.004)+smoothstep(.020,.0,abs(min(e.x,e.y)+.020))*front; float g=clamp(v,0.,1.)*edge*gold; vec3 G=vec3(1.,.66,.20); c=mix(c,G*(S*nl*.55+am*.8)+G*S*pow(max(dot(N,normalize(uSunDir+V)),0.),9.)*.8+G*.28,g); }
@@ -330,7 +330,7 @@ export class Stones {
       d[o + 6] = s.tilt;
       s.hot = (s.hot || 0) + ((+s.lit || 0) - (s.hot || 0)) * Math.min(1, dt * 9);
       if (s.flash) s.flash = s.flash < 0.01 ? 0 : s.flash * Math.exp(-dt * 1.9);
-      d[o + 7] = Math.min(1, Math.max(s.hot, s.fly * 0.8) + (s.flash || 0)) * 0.9 + Math.round((s.air || s.fly) * 10);
+      d[o + 7] = Math.min(1, Math.max(s.hot, s.fly * 0.8) + (s.flash || 0)) * 0.9 + (s.air ? Math.round(s.air * 10) : s.fly > 0.05 ? 20 + Math.round(s.fly * 10) : 0);
       d[o + 8] = s.tier;
       d[o + 9] = Math.max(0, s.cell);
       d[o + 10] = Math.max(0, s.slot);
