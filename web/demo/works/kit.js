@@ -4,6 +4,7 @@ const FONTS = {
   'Alegreya ': ['alegreya-bold', '700'],
   Antonio: ['antonio', '100 700'],
   Archivo: ['archivo', '100 900'],
+  Bricolage: ['bricolage', '200 800'],
   Dela: ['dela', '400'],
   Gabarito: ['gabarito', '400 900'],
   Jost: ['jost', '100 900'],

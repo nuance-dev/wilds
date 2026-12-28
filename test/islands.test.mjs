@@ -21,8 +21,8 @@ function world(count, from = 0) {
 
 test('an island keeps its place and its shape when the world grows', () => {
   // the first three are small ones: the largest of all comes later and takes nothing from them
-  const before = world(9, 6).isles.flatMap((isle) => isle.lands)
-  const after = new Map(world(9).isles.flatMap((isle) => isle.lands).map((land) => [land.key, land]))
+  const before = world(10, 7).isles.flatMap((isle) => isle.lands)
+  const after = new Map(world(10).isles.flatMap((isle) => isle.lands).map((land) => [land.key, land]))
   assert.ok(before.length > 3 && after.size > before.length)
   for (const land of before) {
     const now = after.get(land.key)

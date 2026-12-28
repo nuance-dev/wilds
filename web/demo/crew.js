@@ -112,7 +112,7 @@ const HABITS = {
   keeper: [
     'Saved a copy',
     'Restarted {n:2-6}',
-    'Freed {n:3-40} GB',
+    'Kept a spare',
     'Watched it for an hour',
     'Nothing dripped',
     'Wrote down how',
@@ -326,8 +326,8 @@ export function makeCrew({ seed, size, now }) {
 
   // the few who need you, many of them with the same kind of question
   const want =
-    'compiler:bug compiler:bug compiler:fastcode bus.rider-app.tickets:ticket shop.pages:pay bakery:site shop.customers:back film:grade film:grade flood:warn dunes:glide letter:solo';
-  let open = Math.max(2, Math.round(Math.min(1, 0.35 + k) * 13));
+    'hand.fingers:bolt hand.fingers.printing:bed hand.fingers.printing:bed hand.colours:vote compiler:bug compiler:bug compiler:fastcode bus.rider-app.tickets:ticket shop.pages:pay bakery:site shop.customers:back film:grade film:grade flood:warn dunes:glide letter:solo';
+  let open = Math.max(2, Math.round(Math.min(1, 0.35 + k) * 14));
   for (const w of want.split(' ')) {
     if (!open) break;
     const [where, key] = w.split(':'),
@@ -392,7 +392,7 @@ export function makeCrew({ seed, size, now }) {
       },
     ];
   chief.shots = seen.map((s, i) => shot(`chief.${i}`, now - (3 - i) * 500e3, s));
-  chief.log = ['Hired four for Night bus', 'Moved two judges to Safety', 'Nothing is on fire', 'A few of them need you'].map((say, i) => ({
+  chief.log = ['Hired four for Night bus', 'Moved two judges to Grip', 'Nothing is on fire', 'A few of them need you'].map((say, i) => ({
     t: now - (4 - i) * 210e3,
     say,
     kind: 'say',

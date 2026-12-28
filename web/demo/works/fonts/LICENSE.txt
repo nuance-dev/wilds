@@ -4,6 +4,7 @@ https://openfontlicense.org. They may be used, changed and shared under that lic
 Alegreya Sans      Copyright 2013 The Alegreya Sans Project Authors (github.com/huertatipografica/Alegreya-Sans)
 Antonio            Copyright 2013 The Antonio Project Authors (github.com/googlefonts/antonioFont)
 Archivo            Copyright 2020 The Archivo Project Authors (github.com/Omnibus-Type/Archivo)
+Bricolage Grotesque  Copyright 2022 The Bricolage Grotesque Project Authors (github.com/ateliertriay/bricolage)
 Dela Gothic One    Copyright 2020 The Dela Gothic Project Authors (github.com/syakuzen/DelaGothic)
 Gabarito           Copyright 2023 The Gabarito Project Authors (github.com/naipefoundry/gabarito)
 Jost               Copyright 2020 The Jost Project Authors (github.com/indestructible-type)

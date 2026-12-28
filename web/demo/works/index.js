@@ -4,6 +4,7 @@
 //   works[name].open(el, { seed })   mounts the real thing in `el` and returns { close() }
 //   works[name].ready()              resolves when still() can paint
 const list = {
+  hand: ['A new hand', 'object'],
   film: ['The Long Tide', 'film'],
   game: ['Dune Runner', 'game'],
   house: ['House in the pines', 'house'],

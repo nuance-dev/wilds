@@ -10,9 +10,11 @@ import { code } from './paint/code.js';
 import { words } from './paint/words.js';
 import { ui } from './paint/ui.js';
 import { food, house, music } from './paint/home.js';
+import { hands } from './paint/hand.js';
+import { loaded } from './paint/cast.js';
 import { look } from './previews.js';
 
-const all = { ...film, ...game, ...data, ...science, ...maps, ...code, ...words, ...ui, ...house, ...music, ...food };
+const all = { ...film, ...game, ...data, ...science, ...maps, ...code, ...words, ...ui, ...house, ...music, ...food, ...hands };
 // a project's own live picture, and what stands in for it until the shader is ready
 const INSTEAD = {
   map: 'flood',
@@ -39,7 +41,7 @@ const photo = (p) => {
 };
 // kinds that change by themselves; all others are worth painting once
 const LIVE = new Set(
-  'look still edit grade frame sprites phone flood rain network times orbit parts site tracks wavef cover eq protein view cut joint code term tree'.split(
+  'look still edit grade frame sprites phone flood rain network times orbit parts site tracks wavef cover eq view cut joint section code term tree'.split(
     ' ',
   ),
 );
@@ -51,4 +53,4 @@ export function paint(ctx, w, h, shot, t = 0) {
   (all[shot.demo] || film.still)(p, { title: shot.alt || '', tint: '#2f6f62', pic: photo, ...shot.d });
   ctx.restore();
 }
-await loadFonts();
+await Promise.all([loadFonts(), loaded]);
