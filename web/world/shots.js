@@ -9,13 +9,15 @@ const INK = '#e9e2d3',
 let demo = null,
   turns = () => true, // which of the demo's pictures change by themselves
   whole = false,
-  works = null;
+  works = null,
+  near = 1; // how close a photograph is looked at
 // works: also the pieces that can be opened. They need the page itself
 export async function openShots(pieces = true) {
   const get = (f) => import(f).catch(() => null);
   const [a, b] = await Promise.all([get('../demo/shots.js'), pieces && get('../demo/works/index.js')]);
   demo = a?.paint;
   works = b?.works || null;
+  near = b?.NEAR || 1;
   if (demo) {
     whole = true;
     turns = a.moving || turns;
@@ -29,6 +31,11 @@ export async function openShots(pieces = true) {
     };
 }
 export const workOf = (shot) => (shot?.work && works?.[shot.work]) || null;
+// a short film of a piece that is only a photograph yet: { src, near }
+export const filmOf = (shot) => {
+  const src = workOf(shot)?.film;
+  return src ? { src, near } : null;
+};
 
 // pictures and films are fetched once and kept while someone looks at them
 const kept = new Map();

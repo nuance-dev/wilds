@@ -21,6 +21,7 @@ const list = {
 };
 
 const PHOTOS = ['hand', 'film', 'house', 'website', 'map'];
+export const NEAR = 1.03;
 
 export const works = Object.fromEntries(
   Object.entries(list).map(([name, [title, kind]]) => {
@@ -49,6 +50,10 @@ export const works = Object.fromEntries(
         get moves() {
           return alive;
         },
+        // until then a giant shows it moving: a short film that begins with the photograph
+        get film() {
+          return alive ? null : new URL(`first/${name}.mp4`, import.meta.url).href;
+        },
         ready: () => (alive ? load() : (load(), shown().decode())),
         still(ctx, w, h, t = 0) {
           if (!alive) {
@@ -56,7 +61,7 @@ export const works = Object.fromEntries(
             const p = shown();
             if (!p.naturalWidth) return false;
             // looked at from close by, it comes a little nearer while the piece itself gets ready
-            const near = w < 900 ? 1 : 1.03 - 0.03 * Math.exp(-t / 3),
+            const near = w < 900 ? 1 : 1 + (NEAR - 1) * (1 - Math.exp(-t / 3)),
               k = Math.max(w / p.naturalWidth, h / p.naturalHeight) * near,
               [a, b] = [p.naturalWidth * k, p.naturalHeight * k];
             ctx.imageSmoothingQuality = 'high';

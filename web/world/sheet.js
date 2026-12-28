@@ -56,6 +56,36 @@ export class Sheet {
     this.weigh(i, c[this.levels - 1].getImageData(0, 0, s.width, s.height).data);
     return true;
   }
+  // a frame of a film, looked at a little closer. It stays on the card: nothing is painted or copied here
+  film(el, near) {
+    const { gl, r, w, h } = this,
+      had = r.getRenderTarget(),
+      W = el.videoWidth,
+      H = el.videoHeight,
+      k = Math.min(W / w, H / h) / near / 2,
+      f = (this.frame ||= { id: gl.createTexture(), from: gl.createFramebuffer(), to: gl.createFramebuffer() });
+    r.state.activeTexture(gl.TEXTURE0 + 15);
+    r.state.bindTexture(gl.TEXTURE_2D, f.id);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+    for (const [target, id, at] of [
+      [gl.READ_FRAMEBUFFER, f.id, f.from],
+      [gl.DRAW_FRAMEBUFFER, this.id, f.to],
+    ]) {
+      r.state.bindFramebuffer(target, at);
+      if (!f.ok) gl.framebufferTexture2D(target, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, id, 0);
+    }
+    f.ok = true;
+    r.state.disable(gl.SCISSOR_TEST);
+    gl.blitFramebuffer(W / 2 - w * k, H / 2 - h * k, W / 2 + w * k, H / 2 + h * k, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+    r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    r.setRenderTarget(had);
+    this.bind();
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
   // a picture that was painted elsewhere, in pieces: see painter.js
   land(i, l, y, w, rows, h, px) {
     const { gl } = this;
@@ -83,5 +113,7 @@ export class Sheet {
   }
   dispose() {
     this.gl.deleteTexture(this.id);
+    const f = this.frame;
+    if (f) this.gl.deleteTexture(f.id), this.gl.deleteFramebuffer(f.from), this.gl.deleteFramebuffer(f.to);
   }
 }

@@ -1,6 +1,7 @@
 // What everyone here has made, on the stones of the world. Always their own work: without any, the stone tells what they are doing.
 import { Sheet } from './sheet.js';
-import { openShots, paintShot, moves } from './shots.js';
+import { openShots, paintShot, moves, filmOf } from './shots.js';
+import { Reel } from './reel.js';
 import { away, order } from './painter.js';
 
 const LIVE = 1 / 15;
@@ -225,11 +226,21 @@ export class Pictures {
     if (best) this.paint(...best, time);
   }
   // before a frame is drawn: the large picture lives
-  look(time) {
+  look(time, calm) {
     const h = this.held;
+    this.roll(h, calm);
     if (!h || !(this.wait || (moves(h.shot) && time - this.when > LIVE))) return;
     this.wait = 0;
     this.hold(h, time);
+  }
+  // calm: nothing is moving. Only then does the film on the stone run
+  roll(h, calm) {
+    const film = h && filmOf(h.shot),
+      shows = film && !this.wait && this.stages?.get(h.id)?.big;
+    if (this.reel && (!shows || this.reel.src !== film.src)) this.reel = this.reel.close();
+    if (shows && calm) this.reel ||= new Reel(film.src);
+    const el = this.reel?.next(calm);
+    if (el) this.big.film(el, film.near);
   }
   paint(c, q, s, id, time) {
     c.t = time;
@@ -249,6 +260,7 @@ export class Pictures {
     c.id = id;
   }
   dispose() {
+    this.reel?.close();
     this.isles.dispose();
     this.agents.dispose();
     this.big.dispose();
