@@ -10,6 +10,7 @@ export function sizeOf({ kind, w, h, text }) {
   if (kind === 'page') return { fill: true }
   if (kind === 'sound') return { w: 1000, h: 380, grow: 1 }
   if (kind === 'file') return { w: 620, h: 420, grow: 1 }
+  if (kind === 'story') return { fill: true, max: 680, tall: 1200 }
   if (kind === 'log') return { fill: true, max: 620, tall: 520 }
   const lines = text ? text.split('\n').length : 99
   return { fill: true, max: kind === 'text' ? 780 : 1160, tall: kind === 'text' ? 1200 : Math.max(280, lines * (kind === 'table' ? 38 : 23) + 90) }
@@ -149,6 +150,13 @@ function prose(box, t) {
     if ((m = /^(\s*)([-*+]|\d+[.)])\s+/.exec(l))) { const list = el(/\d/.test(m[2]) ? 'ol' : 'ul'); if (/\d/.test(m[2])) list.start = parseInt(m[2]); while (i < L.length && (m = /^(\s*)([-*+]|\d+[.)])\s+(.*)/.exec(L[i]))) { const li = el('li'); li.style.marginLeft = Math.min(4, m[1].length / 2) + 'em'; let s = m[3]; i++; while (i < L.length && /^\s{2,}\S/.test(L[i]) && !/^\s*([-*+]|\d+[.)])\s/.test(L[i])) s += ' ' + L[i++].trim(); const k = /^\[([ xX])\]\s+/.exec(s); if (k) { li.className = k[1] === ' ' ? 'todo' : 'done'; s = s.slice(k[0].length) } words(li, s); list.append(li) } box.append(list); continue }
     if (/^\s*>/.test(l)) { const q = el('blockquote'), s = []; while (i < L.length && /^\s*>/.test(L[i])) s.push(L[i++].replace(/^\s*>\s?/, '')); prose(q, s.join('\n')); box.append(q); continue }
     const p = el('p'), s = [l]; i++; while (i < L.length && L[i].trim() && !/^\s*(#{1,6}\s|```|~~~|>|\||[-*+]\s|\d+[.)]\s)/.test(L[i])) s.push(L[i++]); s.forEach((x, k) => { if (k) p.append(/ {2}$/.test(s[k - 1]) ? el('br') : ' '); words(p, x.trim()) }); box.append(p) }
+}
+
+// A glimpse of a piece, small enough to stand in a line of text.
+export function glimpse(shot) {
+  const src = dated(shot), name = () => el('span', '', { textContent: (shot.alt || shot.kind).split('/').at(-1) })
+  if (!src || !/^(image|video)$/.test(shot.kind)) return name()
+  const n = shot.kind === 'image' ? el('img', '', { alt: '', draggable: false, decoding: 'async', src }) : el('video', '', { muted: true, playsInline: true, preload: 'metadata', src: src + '#t=0.1' }); n.onerror = () => n.replaceWith(name()); return n
 }
 
 // ---------- quiet slabs

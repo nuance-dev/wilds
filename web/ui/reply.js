@@ -45,7 +45,7 @@ export function mountReply({ w, host, now, lift = () => {}, talk = () => {}, sen
       const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .88)); return blob && new File([blob], `${(at.shot.alt || 'work').split('/').at(-1).replace(/\.\w+$/, '').slice(0, 40)}${at.live.time ? '-' + clock(at.live.time()).replace(':', 'm') + 's' : ''}.jpg`, { type: 'image/jpeg' }) } catch { return null } }
   async function go() {
     const text = field.value.trim(); if (busy || (!text && !draft.files.length && !draft.spots.length)) return; busy = true; bar.classList.add('busy')
-    const { shot, ref, live } = at, mine = draft, who = hearer(w, shot, ref), name = (shot.alt || '').trim(), when = live?.time ? ` at ${clock(live.time())}` : '', shown = await seen()
+    const { shot, ref, live } = at, mine = draft, who = hearer(w, shot, ref), name = /^(log|story)$/.test(shot.kind) ? '' : (shot.alt || '').trim(), when = live?.time ? ` at ${clock(live.time())}` : '', shown = await seen()
     const about = name || when ? `About ${name || 'this ' + shot.kind}${when}${mine.spots.length && shown ? ', where I circled' : ''}: ` : ''
     const files = [...(shown ? [shown] : []), ...mine.files], words = about + (text || 'look at this')
     const began = Date.now(); let r; try { r = who ? await w.act(who.id, 'say', { text: words, files }) : await w.tell(words, files) } catch { r = null }

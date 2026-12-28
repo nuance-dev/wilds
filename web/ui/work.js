@@ -6,7 +6,8 @@
 //
 // It reads S.face(ref) (four corners of the stone's face, CSS pixels, clockwise from top left) while
 // opening and closing, and sets S.hold while the world may rest so the work gets the graphics chip.
-import { ahead, fill, sizeOf, stoneTile } from './work-kinds.js'
+import { ahead, fill, sizeOf, stoneTile, glimpse } from './work-kinds.js'
+import { story } from './story.js'
 import { mountReply, TALK } from './reply.js'
 
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t
@@ -41,7 +42,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
 
   const open = spring(0, 11), wall = spring(0, 11), at = spring(0, 13), pullX = spring(0, 16), pullY = spring(0, 16), zoom = spring(1, 16), scroll = spring(0, 18), film = spring(0, 11)
   const springs = [open, wall, at, pullX, pullY, zoom, scroll, film]
-  let ref = null, slabs = [], now = 0, W = 0, H = 0, tall = 0, viaWall = false, raf = 0, last = 0, beat = 0, seen = 0, before = null, from = null, faceQuad = null, loose = null, born = 0
+  let ref = null, slabs = [], now = 0, W = 0, H = 0, tall = 0, viaWall = false, raf = 0, last = 0, beat = 0, seen = 0, before = null, from = null, faceQuad = null, loose = null, born = 0, aside = [], viaStory = false
 
   // ---------- what there is to see
   const people = (id) => { const inside = new Set([id]); for (let grew = true; grew;) { grew = false; for (const p of w.world.projects) if (p.parent && inside.has(p.parent) && !inside.has(p.id)) { inside.add(p.id); grew = true } } return w.world.agents.filter((a) => inside.has(a.project)) }
@@ -56,7 +57,8 @@ export function mountWork({ S = {}, w, root = document.body }) {
     }
     const had = new Set(), out = []
     for (const s of list) { const key = s && (s.src || s.demo || s.id); if (!s || had.has(key)) continue; had.add(key); out.push(s); if (out.length === 24) break }
-    return out.length ? out : [quiet({ project, agent })]
+    if (!out.length) out.push(quiet({ project, agent }))
+    if (agent) out.push(...aside.filter((s) => !had.has(s.src || s.demo || s.id)), { id: 'story', kind: 'story', alt: w.agent(agent)?.name ?? '' }); return out
   }
   // Nothing to show yet: the stone tells what has been happening instead.
   function quiet({ project, agent }) {
@@ -71,7 +73,8 @@ export function mountWork({ S = {}, w, root = document.body }) {
     label(s); return s
   }
   const same = (a, b) => a.src === b.src && a.text === b.text && (a.t === b.t || !a.src) && b.kind !== 'log'
-  const feed = (s) => fill(s.face, s.shot, { project: ref.project ? w.project(ref.project) : w.project(w.agent(ref.agent)?.project), size: (a, b) => { if (!a || !b || (s.size.w === a && s.size.h === b)) return; s.size = { ...s.size, w: a, h: b }; measure(); run() } })
+  const tale = (s) => s?.shot.kind === 'story', count = () => slabs.length - tale(slabs.at(-1))
+  const feed = (s) => tale(s) ? story(s.face, { agent: w.agent(ref.agent), w, thumb: glimpse, open: fromStory }) : fill(s.face, s.shot, { project: ref.project ? w.project(ref.project) : w.project(w.agent(ref.agent)?.project), size: (a, b) => { if (!a || !b || (s.size.w === a && s.size.h === b)) return; s.size = { ...s.size, w: a, h: b }; measure(); run() } })
   // A new version of the piece you are looking at takes its place while you watch: the old one stays until the new one is there.
   function renew(s) {
     const old = [...s.face.children], was = s.live; was.play?.(false); s.live = feed(s); s.live.fit?.(s.w, s.h); for (const n of old) s.face.append(n)
@@ -86,7 +89,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
     if (slabs.length) for (const s of next) if (!slabs.includes(s)) s.fresh = true
     slabs = next; for (const s of slabs) if (!s.box.parentNode) box.insertBefore(s.box, marks)
     const i = Math.max(0, slabs.findIndex((s) => s.shot.id === here)), jump = i - now; now = i; at.v += jump; at.to = i
-    marks.replaceChildren(...slabs.map((s, k) => { const m = el('i', ''); m.style.setProperty('--r', ((k * 47) % 31) - 15 + 'deg'); s.mark = m; return m })); marks.hidden = slabs.length < 2; if (awaited) coming()
+    marks.replaceChildren(...slabs.map((s, k) => { const m = el('i', ''); m.style.setProperty('--r', ((k * 47) % 31) - 15 + 'deg'); s.mark = m; return m }).slice(0, count())); marks.hidden = count() < 2; if (awaited) coming()
     measure()
   }
 
@@ -102,11 +105,11 @@ export function mountWork({ S = {}, w, root = document.body }) {
       s.face.style.width = s.w + 'px'; s.face.style.height = s.h + 'px'; s.box.style.width = s.w + 'px'; s.box.style.height = s.h + 'px'; s.live?.fit?.(s.w, s.h)
     }
     // the wall: rows of equal height, like stones fitted side by side
-    const gap = small ? 16 : 30, side = small ? 18 : Math.max(48, W * .06), full = W - 2 * side, want = port ? H * .20 : H * (slabs.length < 4 ? .44 : .30); let y = small ? 64 : 60, row = [], sum = 0
+    const gap = small ? 16 : 30, side = small ? 18 : Math.max(48, W * .06), full = W - 2 * side, want = port ? H * .20 : H * (count() < 4 ? .44 : .30); let y = small ? 64 : 60, row = [], sum = 0
     const lay = (h) => { let x = side + (full - sum * h - gap * (row.length - 1)) / 2; for (const [s, a] of row) { s.far = { x, y, s: h / s.h }; x += a * h + gap } y += h + gap; row = []; sum = 0 }
-    const shapes = slabs.map((s) => [s, clamp(s.w / s.h, .3, 4)]), total = shapes.reduce((n, [, a]) => n + a, 0), room = H - y - (small ? 40 : 56), fits = (r) => (full - gap * (r.length - 1)) / r.reduce((n, [, a]) => n + a, 0)
+    const shapes = slabs.slice(0, count()).map((s) => [s, clamp(s.w / s.h, .3, 4)]), total = shapes.reduce((n, [, a]) => n + a, 0), room = H - y - (small ? 40 : 56), fits = (r) => (full - gap * (r.length - 1)) / r.reduce((n, [, a]) => n + a, 0)
     // a few works share the whole view, in whichever rows make them largest
-    let best = null; for (let n = 1; n <= Math.min(5, slabs.length); n++) { const rows = Array.from({ length: n }, () => []); let run = 0; for (const p of shapes) { rows[Math.min(n - 1, Math.floor((run + p[1] / 2) / total * n))].push(p); run += p[1] } if (rows.some((r) => !r.length)) continue; const h = Math.min((room - gap * (n - 1)) / n, ...rows.map(fits)); if (!best || h > best.h) best = { h, rows } }
+    let best = null; for (let n = 1; n <= Math.min(5, count()); n++) { const rows = Array.from({ length: n }, () => []); let run = 0; for (const p of shapes) { rows[Math.min(n - 1, Math.floor((run + p[1] / 2) / total * n))].push(p); run += p[1] } if (rows.some((r) => !r.length)) continue; const h = Math.min((room - gap * (n - 1)) / n, ...rows.map(fits)); if (!best || h > best.h) best = { h, rows } }
     if (best && best.h > (port ? H * .13 : H * .22)) for (row of best.rows) { sum = row.reduce((n, [, a]) => n + a, 0); lay(best.h) }
     else { for (const p of shapes) { row.push(p); sum += p[1]; const h = (full - gap * (row.length - 1)) / sum; if (h <= want) lay(h) } if (row.length) lay(Math.min(want, (full - gap * (row.length - 1)) / sum)) }
     tall = Math.max(0, y + 40 - H); const spare = H - (y + 24); if (spare > 0) for (const s of slabs) s.far.y += spare / 2; scroll.to = clamp(scroll.to, 0, tall)
@@ -122,10 +125,11 @@ export function mountWork({ S = {}, w, root = document.body }) {
       const X = along(i) + (cur ? pullX.v : 0) + s.w * (1 - z) / 2, Y = s.y + lift + s.h * (1 - z) / 2
       const x = mix(X, f.x, m), y = mix(Y, f.y - scroll.v, m), k = mix(z, f.s, m), ww = s.w * k, hh = s.h * k
       s.on = x < W + 60 && x + ww > -60 && y < H + 60 && y + hh > -60; s.shown = clamp((Math.min(W, x + ww) - Math.max(0, x)) / ww) * clamp((Math.min(H, y + hh) - Math.max(0, y)) / hh)
-      const st = s.box.style; st.visibility = s.on || o < 1 ? 'visible' : 'hidden'; st.zIndex = cur ? 3 : 1
+      if (tale(s) && (m > 0 || at.v <= i - .96)) s.on = false // nothing tells you it is there
+      const st = s.box.style; st.visibility = s.on || (o < 1 && !tale(s)) ? 'visible' : 'hidden'; st.zIndex = cur ? 3 : 1
       if (o >= 1) st.transform = m === 0 && z === 1 ? `translate(${Math.round(x)}px,${Math.round(y)}px)` : `translate(${x.toFixed(2)}px,${y.toFixed(2)}px) scale(${k.toFixed(5)})`
       else { const r = [[x, y], [x + ww, y], [x + ww, y + hh], [x, y + hh]], e = calm.matches ? 1 : o; st.transform = onto(s.w, s.h, r.map((p, j) => [mix(faceQuad[j][0], p[0], e), mix(faceQuad[j][1], p[1], e)])) }
-      st.opacity = calm.matches ? o : cur ? clamp(o * 14) : clamp(o * (m > .5 ? 4 : 1.6) - (m > .5 ? 0 : .6))
+      st.opacity = calm.matches ? o : cur ? clamp(o * 14) : tale(s) ? clamp((at.v - i + 1) * 3) : clamp(o * (m > .5 ? 4 : 1.6) - (m > .5 ? 0 : .6))
     })
     const s = slabs[now]; if (s) { const show = clamp(o * 3 - 2) * (1 - clamp(film.v * 2)) * (1 - clamp((zoom.v - 1) * 3)), q = m > .5, room = Math.max(8, (W - s.w) / 2 - 58), port = W < H
       const px = q || port ? W - 58 : Math.min(W - 58, s.x + s.w + Math.min(14, room)), py = q || port ? 10 : s.y - 4
@@ -141,14 +145,15 @@ export function mountWork({ S = {}, w, root = document.body }) {
     slabs.forEach((s, i) => {
       const cur = i === now && !m, page = s.shot.kind === 'page', close = m ? s.shown > .05 : Math.abs(i - now) <= 1
       let want = cur || (close && ready); if (page && !cur) want = m && s.shown > .3 && ready && pages++ < (Math.min(W, H) < 560 ? 1 : 3)
+      if (tale(s)) want = cur || !!s.live
       if (want && !s.live) { s.face.replaceChildren(); s.live = feed(s); s.live.fit?.(s.w, s.h) }
-      else if (!want && s.live && (page || !close)) drop(s)
+      else if (!want && s.live && (page || !close) && !tale(s)) drop(s)
       const film = s.shot.kind === 'video' || s.shot.demo; s.live?.play?.(open.to === 1 && (cur || (m && film && s.shown > .4 && films++ < (Math.min(W, H) < 560 ? 4 : 9))), cur)
       if (s.cur !== cur) { s.cur = cur; s.box.classList.toggle('wk-now', cur); s.box.inert = !cur }
     })
     ;slabs.forEach(({ mark: k }, i) => { if (i === now) slabs[i].fresh = false; k.classList.toggle('on', i === now); k.classList.toggle('new', !!slabs[i].fresh) }); apart.hidden = !canOpen()
   }
-  const canOpen = () => !!w.open && w.world.mode === 'live' && slabs[now] && !['log'].includes(slabs[now].shot.kind)
+  const canOpen = () => !!w.open && w.world.mode === 'live' && slabs[now] && !/^(log|story)$/.test(slabs[now].shot.kind)
 
   function tick(t) {
     const dt = Math.min(.06, (t - last) / 1000 || .016); last = t; const wait = open.to === 1 && open.v === 0 && t - born < 180 && !slabs[now]?.face.querySelector('.in,.wk-file'); for (const s of springs) if (s !== open || !wait) s.step(dt) // never leave the stone empty-handed
@@ -172,7 +177,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
   function coming() {
     if (!awaited || !ref) return; const a = w.agent(awaited.id), last = a?.log.findLast?.((l) => (l.kind === 'say' || l.kind === 'done') && l.t >= awaited.t)
     const wants = a?.state === 'ask' && a.ask, going = a && (a.state === 'work' || wants || (!last && Date.now() - awaited.t < 20000))
-    if (going) { if (ghost.parentNode !== marks) marks.prepend(ghost); marks.hidden = false } else { ghost.remove(); marks.hidden = slabs.length < 2; awaited = null }
+    if (going) { if (ghost.parentNode !== marks) marks.prepend(ghost); marks.hidden = false } else { ghost.remove(); marks.hidden = count() < 2; awaited = null }
     box.classList.toggle('wk-wait', !!going); if (open.to === 0) return
     if (wants) return asks(a, wants); if (asked) { asked = null; words.hidden = true }
     if (!going && last) { words.className = 'wk-word'; words.replaceChildren(el('b', '', { textContent: a.name }), last.say); words.hidden = false; clearTimeout(wordsOff); wordsOff = setTimeout(() => { words.hidden = true }, 5200) } }
@@ -190,15 +195,18 @@ export function mountWork({ S = {}, w, root = document.body }) {
   function show(what, id, point) {
     reply.close()
     if (ref) { for (const s of slabs) { drop(s); s.box.remove() } slabs = [] } else before = document.activeElement
-    ref = { ...what }; from = point ?? null; viaWall = false; for (const [s, v] of [[wall, 0], [pullX, 0], [pullY, 0], [zoom, 1], [scroll, 0], [film, 0], [at, 0]]) s.set(v); now = 0
+    ref = { ...what }; aside = []; viaStory = false; from = point ?? null; viaWall = false; for (const [s, v] of [[wall, 0], [pullX, 0], [pullY, 0], [zoom, 1], [scroll, 0], [film, 0], [at, 0]]) s.set(v); now = 0
     box.hidden = false; box.classList.remove('wk-idle', 'wk-film', 'wk-warm'); seen = performance.now(); gather(id); at.set(now); open.set(0); open.to = 1; born = performance.now(); place(); wake(); world()?.classList.add('wk-behind'); box.focus({ preventScroll: true }); run()
     try { S.seen?.(ref) } catch {}
     coming()
     try { if (!history.state?.wk) history.pushState({ wk: 1 }, '') } catch {}
   }
   function hide(quietly) { if (!ref || open.to === 0) return; reply.close(); words.hidden = true; asked = null; open.to = 0; open.speed = 13; if (away) { away = false; box.classList.remove('wk-away'); world()?.classList.remove('wk-out') } cinema(false); pullX.to = 0; world()?.classList.remove('wk-behind'); S.hold = false; box.classList.add('wk-gone'); if (quietly !== true) try { if (history.state?.wk) history.back() } catch {} setTimeout(() => { box.classList.remove('wk-gone'); open.speed = 11 }, 600); run() }
-  const back = () => { if (reply.on) return reply.close(); if (film.to) return cinema(false); if (zoom.to > 1) return flat(); if (viaWall && !wall.to) return all(); hide() }
-  const all = () => { if (slabs.length < 2) return ghost.parentNode ? undefined : hide(); reply.close(); cinema(false); flat(); viaWall = true; pullY.to = 0; wall.to = 1; const f = slabs[now].far; scroll.set(clamp(f.y + slabs[now].h * f.s / 2 - H / 2, 0, tall)); stir() }
+  const back = () => { if (reply.on) return reply.close(); if (film.to) return cinema(false); if (zoom.to > 1) return flat(); if (viaStory && !tale(slabs[now])) { viaStory = false; return go(slabs.length - 1) } if (viaWall && !wall.to) return all(); hide() }
+  const go = (i) => { reply.close(); flat(); now = i; at.to = i; stir() }
+  // A piece from the agent's story opens like any other, and going back returns to the story.
+  function fromStory(shot) { shot = { ...shot, id: shot.id ?? shot.src }; viaStory = true; let i = slabs.findIndex((s) => s.shot.id === shot.id || (shot.src && s.shot.src === shot.src)); if (i < 0) { aside = [shot]; gather(); i = slabs.findIndex((s) => s.shot.id === shot.id) } if (i >= 0) go(i) }
+  const all = () => { if (count() < 2) return ghost.parentNode ? undefined : hide(); reply.close(); if (tale(slabs[now])) at.set(now = count() - 1); cinema(false); flat(); viaWall = true; pullY.to = 0; wall.to = 1; const f = slabs[now].far; scroll.set(clamp(f.y + slabs[now].h * f.s / 2 - H / 2, 0, tall)); stir() }
   const pick = (i) => { now = i; at.set(i); wall.to = 0; stir() }
   const flat = () => { zoom.to = 1; pullX.to = 0; pullY.to = 0 }
   function cinema(on) { if (!!film.to === on) return; film.to = on ? 1 : 0; box.classList.toggle('wk-film', on); measure(); const f = document.fullscreenElement; if (on) box.requestFullscreen?.().catch(() => {}); else if (f === box) document.exitFullscreen().catch(() => {}) }
@@ -248,7 +256,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
     if (canZoom() && (dy < 0 || zoom.to > 1)) { spent = true; return zoomAt(zoom.to * Math.exp(-clamp(dy, -90, 90) * (e.ctrlKey ? .012 : .004)), e.clientX, e.clientY) }
     if (spent) return; outBy += dy * (e.ctrlKey ? 6 : 1); if (outBy > 170) { spent = true; film.to ? cinema(false) : wall.to ? hide() : all() } else if (outBy < -170 && slabs[now]?.shot.kind === 'video') { spent = true; cinema(true) } }, { passive: false })
   addEventListener('keydown', (e) => { if (!ref || open.to === 0 || e.metaKey || e.ctrlKey || e.altKey) return; if (e.target.closest?.('.wk-say')) return e.key === 'Tab' ? undefined : void stir(); const s = slabs[now], k = e.key; let did = true; if (/^(Enter| )$/.test(k) && e.target.closest?.('.wk-peb,.wk-marks')) return e.stopImmediatePropagation()
-    if (k === 'Escape') wall.to ? hide() : back(); else if (k === 'ArrowRight' || k === 'ArrowLeft') { const d = k === 'ArrowRight' ? 1 : -1; if (e.shiftKey) s.live?.seek?.(d * 5); else if (wall.to) { now = clamp(now + d, 0, slabs.length - 1); at.set(now); pick(now) } else turn(d) }
+    if (k === 'Escape') wall.to ? hide() : back(); else if (k === 'ArrowRight' || k === 'ArrowLeft') { const d = k === 'ArrowRight' ? 1 : -1; if (e.shiftKey) s.live?.seek?.(d * 5); else if (wall.to) { now = clamp(now + d, 0, count() - 1); at.set(now); pick(now) } else turn(d) }
     else if (k === ' ' || k === 'k') wall.to ? pick(now) : s.live?.tap?.(); else if (k === 'Enter') wall.to ? pick(now) : reply.open(); else if (k === 'f') cinema(!film.to); else if (k === 'm') s.live?.mute?.(); else if (k === 'g') wall.to ? pick(now) : all(); else if (k === 'o') openApart()
     else if ((k === 'ArrowDown' || k === 'ArrowUp' || k === 'PageDown' || k === 'PageUp') && !wall.to) s.live?.scroll?.(/Down/.test(k) ? 1 : -1, /Page/.test(k)); else did = false
     if (did) e.preventDefault(); if (k !== 'Tab') e.stopImmediatePropagation(); stir() }, true)
