@@ -247,6 +247,13 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
     },
     allow: (a, o) => VERBS.answer(a, { text: a.ask?.options[0], ...o, option: null }),
     deny: (a, o) => VERBS.answer(a, { text: o.text || a.ask?.options[1] }),
+    accept(a) {
+      if (a.state !== 'claims') return null;
+      turn(a, 'proven');
+      say(a, 'You checked it', 'done');
+      later(60 + r() * 120, a, () => a.state === 'proven' && fresh(a));
+      return 'It holds';
+    },
     stop(a) {
       say(a, 'Stop', 'you');
       turn(a, 'rest');
@@ -287,6 +294,15 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
       const heard = VERBS[verb](a, o);
       flush();
       return heard ? { ok: true, when: 'now', say: heard } : { ok: false, when: 'now', say: 'Nothing to answer' };
+    },
+    async rename(id, to) {
+      const it = byA.get(id) || byP.get(id);
+      if (!it) return { ok: false, when: 'now', say: 'It has left' };
+      it.first ??= it.name;
+      it.name = String(to ?? '').replace(/\s+/g, ' ').trim().slice(0, 28) || it.first;
+      (byA.has(id) ? A : P).add(id);
+      flush();
+      return { ok: true, when: 'now', say: it.name };
     },
     async hire({ project, role, text } = {}) {
       const a = arrive({ project, role, text });

@@ -179,7 +179,7 @@ export function paintShot(g, w, h, shot, agent, t) {
 // the newest line of the log, along the foot of the stone. white where the light gets in: the stone does the rest
 export function paintLine(g, y, w, h, agent) {
   // a stone held out already says that it is finished
-  const l = agent.log.findLast((q) => q.kind !== 'done');
+  const l = agent.state === 'claims' ? null : agent.log[agent.log.length - 1];
   g.save();
   g.fillStyle = '#000';
   g.fillRect(0, y, w, h);

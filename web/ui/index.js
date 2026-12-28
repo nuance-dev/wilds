@@ -1,3 +1,21 @@
-// The controls. PLACEHOLDER until the real ones are built, apart from opening the work.
+// The controls: a stone tag for whoever you look at, names you can change, and the work itself.
 import { mountWork } from './work.js';
-export function mount({ S, w }) { const work = mountWork({ S, w }); return { work, step() {} }; }
+import { mountTag, edit } from './tag.js';
+export function mount({ S, w }) {
+  const work = mountWork({ S, w }),
+    root = Object.assign(document.createElement('div'), { id: 'ui' });
+  document.body.append(root);
+  const tag = mountTag({ S, w, work, root });
+  // a name that is painted on the world becomes a field in the same place
+  S.onName = ({ project, x, y, size }) => {
+    const at = Object.assign(document.createElement('b'), { className: 'land' });
+    at.style.cssText = `left:${x}px;top:${y}px;font-size:${Math.max(18, Math.min(64, size))}px`;
+    root.append(at);
+    edit(at, w.project(project)?.name ?? '', async (s) => {
+      const r = await w.rename?.(project, s);
+      if (r?.ok) S.renamed?.(project, w.project(project)?.name ?? s);
+    });
+    new MutationObserver((_, o) => at.isConnected && (at.remove(), o.disconnect())).observe(root, { childList: true });
+  };
+  return { work, tag, step: (dt) => tag.step(dt) };
+}

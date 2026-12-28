@@ -315,7 +315,38 @@ export class Stones {
       l.b.needsUpdate = true;
     }
   }
-  dispose() {
+  // the four corners of the picture on a stone, clockwise from top left
+  corners(s) {
+    const c = Math.cos(s.yaw),
+      n = Math.sin(s.yaw),
+      k = Math.cos(s.tilt),
+      m = Math.sin(s.tilt);
+    return [
+      [-1, 1],
+      [1, 1],
+      [1, -1],
+      [-1, -1],
+    ].map(([u, v]) => {
+      const x = ((u * FACE.w) / 2) * s.size,
+        y = (FACE.y + (v * FACE.h) / 2) * s.size,
+        z = y * m;
+      return [s.x + x * c + z * n, s.y + y * k, s.z - x * n + z * c];
+    });
+  }
+  // does a ray land on the picture?
+  hit(ray, s) {
+    const [a, b, , d] = this.corners(s).map((p) => new THREE.Vector3(...p)),
+      X = b.sub(a),
+      Y = d.sub(a),
+      n = X.clone().cross(Y),
+      t = a.clone().sub(ray.origin).dot(n) / ray.direction.dot(n);
+    if (!(t > 0)) return false;
+    const p = ray.origin.clone().addScaledVector(ray.direction, t).sub(a),
+      u = p.dot(X) / X.lengthSq(),
+      v = p.dot(Y) / Y.lengthSq();
+    return u > -0.05 && u < 1.05 && v > -0.08 && v < 1.25;
+  }
+    dispose() {
     this.shelves.forEach((s) => s.dispose());
   }
 }
