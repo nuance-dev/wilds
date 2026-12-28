@@ -95,7 +95,7 @@ export function boxed(src, here = location.href) {
 }
 function page(face, shot) {
   const rules = shot.src ? boxed(shot.src) : null; if (!rules) return file(face, shot)
-  const wait = el('p', 'wk-name wk-wait', { textContent: shot.alt ?? '' }), f = el('iframe', media, { title: shot.alt ?? '' }); f.setAttribute('sandbox', rules); f.allow = 'autoplay; fullscreen; gamepad'; f.referrerPolicy = 'no-referrer'
+  const wait = el('p', 'wk-name wk-late', { textContent: shot.alt ?? '' }), f = el('iframe', media, { title: shot.alt ?? '' }); f.setAttribute('sandbox', rules); f.allow = 'autoplay; fullscreen; gamepad'; f.referrerPolicy = 'no-referrer'
   f.onload = () => { come(f); setTimeout(() => wait.remove(), 400) }; f.src = shot.src; face.append(wait, f); return { frame: f, end() { f.remove() } }
 }
 

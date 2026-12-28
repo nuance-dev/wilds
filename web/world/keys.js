@@ -24,7 +24,7 @@ export const KEYS = {
       vec3 X=normalize(cross(vec3(0.,1.,0.),N)),Y=cross(N,X); N=normalize(N+X*slope.x+Y*slope.y*ca); }
     vec3 pale=mix(vec3(.50,.435,.33),vec3(.62,.55,.43),n1.r)*(.70+.55*r.z); pale=mix(pale,vec3(.20,.022,.008)*(.5+r.z),clamp(max(first*heat,push*heat),0.,1.)); base=mix(base,pale,key*.92); base*=1.-joint*.93; base*=1.-.35*push*key; base*=1.-ink*.88; }`,
   light: /* glsl */ `if(key+joint+ink>.0){ float hot=heat,on=clamp(max(first*hot,push),0.,1.); vec3 E=mix(vec3(1.0,.62,.22),vec3(2.6,.34,.045),hot); c=mix(c,c*.16,joint); c+=E*joint*(.50+.75*over+.9*push);
-      c+=mix(vec3(1.0,.52,.16),vec3(1.30,.105,.012),hot)*key*on*(.30+.75*r.z*r.z)*(1.-ink)+E*.05*over*key; c=mix(c,mix(c*.55,vec3(1.75,1.36,.95),on),ink); }`,
+      c+=mix(vec3(1.0,.52,.16),vec3(1.30,.105,.012),hot)*key*on*(.30+.75*r.z*r.z)*(1.-ink)+E*.05*over*key; c=mix(c,mix(c*.55,vec3(1.75,1.36,.95),max(on,hot*(1.-key))),ink); }`,
 };
 
 // Words that say nothing without what was asked. Any other answer speaks for itself.
@@ -68,8 +68,17 @@ export class Keys {
     let y = TOP;
     const text = [];
     const line = (s, f, max, w) => {
-      font(f, w);
-      for (const t of wrap(g, s, W * 0.97 * PX, max)) {
+      // a question is never cut: smaller letters first, then one more line, and only then a sign that it goes on
+      const all = (z) => (font(z, w), wrap(g, s, W * 0.97 * PX, 99)),
+        big = f;
+      while (all(f).length > max && f > big * 0.78) f *= 0.94;
+      let L = all(f);
+      if (L.length > max + 1) {
+        L = L.slice(0, max + 1);
+        while (g.measureText(L[max] + '…').width > W * 0.97 * PX) L[max] = L[max].slice(0, -1);
+        L[max] = L[max].trimEnd() + '…';
+      }
+      for (const t of L) {
         text.push({ t, f, w, x: -W / 2 + 0.03, y: y - f * 0.68, left: true });
         y -= f * 1.22;
       }
