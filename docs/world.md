@@ -97,7 +97,8 @@ await w.tell(text, files)                 // to the coordinator: it picks who do
 own conversation. Only Codex has a link for that. For everyone else the project's folder opens. Same answer as an act.
 
 `w.rename(id, name)` gives an agent or a project the person's own name for it. It stays through
-restarts and tidying, and an empty name brings the old one back. Same answer as an act.
+restarts and tidying, and an empty name brings the old one back. Same answer as an act. In the
+world, click the name of the island you are at. No folder is ever renamed.
 
 `w.history(id)` resolves to everything an agent did, oldest first, at most 2,000 lines:
 `[{ t, say, kind, text?, shots? }]`. `text` is the full words behind a short `say`, and `shots`
