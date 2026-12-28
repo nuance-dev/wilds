@@ -15,16 +15,16 @@ uniform sampler2D tKeys; uniform vec4 uKey[4],uHit[4]; uniform vec4 uOut;
 float box(vec2 p,vec2 h,float r){ vec2 q=abs(p)-h+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }`;
 // Both parts run inside the stone's shader. cut: shape and colour, before the light. light: what glows, after it.
 export const KEYS = {
-  cut: /* glsl */ `float joint=0.,key=0.,ink=0.,push=0.,over=0.,first=0.; if(int(vP.x+.5)==3&&uOut.x>.0&&front>.2){ vec2 wob=(vec2(r2.x,r2.y)-.5)*.010; float D=9.; int at=0;
+  cut: /* glsl */ `float joint=0.,key=0.,ink=0.,push=0.,over=0.,first=0.,plate=0.; if(int(vP.x+.5)==3&&uOut.x>.0&&front>.2){ vec2 wob=(vec2(r2.x,r2.y)-.5)*.010; float D=9.; int at=0;
     for(int i=0;i<4;i++){ if(uKey[i].z<=0.) continue; float d=box(l.xy+wob-uKey[i].xy,uKey[i].zw,.045); if(d<D){ D=d; at=i; } }
     key=smoothstep(.003,-.003,D)*uOut.x; push=uHit[at].x; over=uHit[at].y; first=uHit[at].z; joint=smoothstep(.0,.004,D)*smoothstep(.024,.010,D)*uOut.x;
     vec2 e1=vec2(.004,0.); vec2 g=vec2(box(l.xy+wob+e1-uKey[at].xy,uKey[at].zw,.045)-box(l.xy+wob-e1-uKey[at].xy,uKey[at].zw,.045),box(l.xy+wob+e1.yx-uKey[at].xy,uKey[at].zw,.045)-box(l.xy+wob-e1.yx-uKey[at].xy,uKey[at].zw,.045))/.008;
-    vec2 k=(l.xy-vec2(${HEAD.x},${HEAD.y}))/vec2(${HEAD.w},${HEAD.h}); if(k.x>0.&&k.x<1.&&k.y>0.&&k.y<1.){ vec3 T=texture(tKeys,k).rgb; ink=T.r*uOut.x; vec2 q=vec2(1.5/${(W * PX).toFixed(1)},1.5/${(ROOM * PX).toFixed(1)});
+    vec2 k=(l.xy-vec2(${HEAD.x},${HEAD.y}))/vec2(${HEAD.w},${HEAD.h}); if(k.x>0.&&k.x<1.&&k.y>0.&&k.y<1.){ vec3 T=texture(tKeys,k).rgb; ink=T.r*uOut.x; plate=T.b*uOut.x*(1.-key); vec2 q=vec2(1.5/${(W * PX).toFixed(1)},1.5/${(ROOM * PX).toFixed(1)});
       vec2 b=vec2(texture(tKeys,k+vec2(q.x,0.)).g-texture(tKeys,k-vec2(q.x,0.)).g,texture(tKeys,k+vec2(0.,q.y)).g-texture(tKeys,k-vec2(0.,q.y)).g); float ca=cos(0.); vec2 slope=g*smoothstep(-.030,-.002,D)*key*(1.-.65*push)*.95+b*1.3*uOut.x;
       vec3 X=normalize(cross(vec3(0.,1.,0.),N)),Y=cross(N,X); N=normalize(N+X*slope.x+Y*slope.y*ca); }
     vec3 pale=mix(vec3(.50,.435,.33),vec3(.62,.55,.43),n1.r)*(.70+.55*r.z); pale=mix(pale,vec3(.20,.022,.008)*(.5+r.z),clamp(max(first*heat,push*heat),0.,1.)); base=mix(base,pale,key*.92); base*=1.-joint*.93; base*=1.-.35*push*key; base*=1.-ink*.88; }`,
-  light: /* glsl */ `if(key+joint+ink>.0){ float hot=heat,on=clamp(max(first*hot,push),0.,1.); vec3 E=mix(vec3(1.0,.62,.22),vec3(2.6,.34,.045),hot); c=mix(c,c*.16,joint); c+=E*joint*(.50+.75*over+.9*push);
-      c+=mix(vec3(1.0,.52,.16),vec3(1.30,.105,.012),hot)*key*on*(.30+.75*r.z*r.z)*(1.-ink)+E*.05*over*key; c=mix(c,mix(c*.55,vec3(1.75,1.36,.95),max(on,hot*(1.-key))),ink); }`,
+  light: /* glsl */ `if(key+joint+ink+plate>.0){ float hot=heat,on=clamp(max(first*hot,push),0.,1.); vec3 E=mix(vec3(1.0,.62,.22),vec3(2.6,.34,.045),hot); float sun=smoothstep(.55,1.3,dot(c,vec3(.3,.5,.2))/(1.-ink*.88)); c*=1.-.6*sun*key*on; c=mix(c,vec3(.034,.018,.013)+min(c,1.)*.07,plate*.94); c=mix(c,c*.16,joint); c+=E*joint*(.50+.75*over+.9*push);
+      c+=mix(vec3(1.0,.52,.16),vec3(1.30,.105,.012),hot)*key*on*(.30+.75*r.z*r.z)*(1.-ink)+E*.05*over*key; c=mix(c,mix(c*.55,vec3(1.75,1.36,.95),max(on,plate)),ink); }`,
 };
 
 // Words that say nothing without what was asked. Any other answer speaks for itself.
@@ -150,6 +150,15 @@ export class Keys {
     };
     g.fillStyle = '#000';
     g.fillRect(0, 0, c.width, c.height);
+    // what is asked lies in a dark hollow, so that it reads on any stone, in sun and in shade
+    const said = text.filter((t) => t.left);
+    if (said.length) {
+      const z = said.at(-1);
+      g.fillStyle = '#00f';
+      g.beginPath();
+      g.roundRect(4, 4, c.width - 8, (TOP - z.y + z.f * 0.72) * PX - 4, 26);
+      g.fill();
+    }
     put('#f00', 0);
     put('#0f0', 3);
     this.map.needsUpdate = true;
