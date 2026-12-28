@@ -8,7 +8,7 @@ window.sea = (() => {
     asked = window.__open || (location.search.includes('opening') && 'full'),
     still = matchMedia('(prefers-reduced-motion: reduce)').matches,
     low = { x: 0, y: 4, z: 0, d: 200, pitch: 0.13, sx: 0, sy: -0.12, home: 190 },
-    down = { x: 0, y: 0, z: 0, d: 60, pitch: 0.85, sx: 0, sy: 0, home: 190 };
+    down = { x: 0, y: 0, z: 0, d: 60, pitch: 1.05, sx: 0, sy: 0, home: 190 };
   let eye = null,
     born = Date.now();
   try {
