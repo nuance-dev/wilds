@@ -302,7 +302,8 @@ export class Stones {
       d[o + 5] = s.seed;
       d[o + 6] = s.tilt;
       s.hot = (s.hot || 0) + ((+s.lit || 0) - (s.hot || 0)) * Math.min(1, dt * 9);
-      d[o + 7] = s.hot * 0.9 + Math.round((s.air || 0) * 10);
+      if (s.flash) s.flash = s.flash < 0.01 ? 0 : s.flash * Math.exp(-dt * 1.9);
+      d[o + 7] = Math.min(1, s.hot + (s.flash || 0)) * 0.9 + Math.round((s.air || 0) * 10);
       d[o + 8] = s.tier;
       d[o + 9] = Math.max(0, s.cell);
       d[o + 10] = Math.max(0, s.slot);

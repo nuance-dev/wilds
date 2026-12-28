@@ -83,6 +83,7 @@ export function mountTag({ S, w, work, root }) {
   const reply = mountReply({
     w,
     host: box,
+    sent: (to) => to && S.heard?.(to.id),
     now: () => (id && !work.on ? { shot: { id: 'to ' + id, kind: 'story', by: id }, ref: { agent: id }, face: tag, live: null } : null),
     talk: (on) => {
       box.classList.toggle('on', on);
@@ -108,6 +109,7 @@ export function mountTag({ S, w, work, root }) {
     } catch {
       r = null;
     }
+    if (r?.ok && !/fire|stop|replace/.test(verb)) S.heard?.(a);
     if (id === a) tell(r?.say ?? 'Not heard');
     return r;
   }

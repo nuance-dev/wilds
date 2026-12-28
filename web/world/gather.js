@@ -265,19 +265,19 @@ export class Gather {
     this.lay(W, H);
     if (c !== this.cols) this.to = clamp(at * (this.tall + H) - y, 0, this.tall);
   }
-  // a key held down shows them for as long as it is held; tapped, it leaves them there
+  // Enter raises the work of the place you are in. Held down, it lasts as long as you hold it
   keys(e) {
     const k = e.key,
       busy = document.querySelector('.wk:not([hidden],.tag-say)') || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
     if (busy || e.metaKey || e.ctrlKey || e.altKey) return;
-    const G = k === 'g' || k === 'G';
+    const G = k === 'Enter';
     if (e.type === 'keyup') {
       if (G && this.held && performance.now() - this.held > 380) this.close();
       if (G) this.held = 0;
       return;
     }
     if (!this.on) {
-      if (!G || e.repeat) return;
+      if (!G || e.repeat || this.S.opened() != null || e.target.closest?.('button,a')) return;
       const id = this.here();
       if (!id) return;
       this.held = performance.now();

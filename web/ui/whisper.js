@@ -84,7 +84,7 @@ export function mountWhisper({ S, w, work, tag }) {
     drafts.delete(a.id);
     field.value = '';
     files = [];
-    S.nod();
+    S.heard(a.id);
     waits = { id: a.id, t };
     end(r.say ?? 'Heard', 1500);
   }

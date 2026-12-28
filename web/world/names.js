@@ -10,14 +10,14 @@ const FONT = (s) => `600 ${s}px "Host Grotesk", Host, system-ui, sans-serif`,
   LINE = 1.02, // from one line to the next, in letters
   clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
-const VS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 position; in vec4 iA,iB,iC; in vec3 iD; uniform mat4 viewMatrix,projectionMatrix; uniform float uNameOn; ${FIELD}
+const VS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 position; in vec4 iA,iB,iC; in vec3 iD; flat out float vL; uniform mat4 viewMatrix,projectionMatrix; uniform float uNameOn; ${FIELD}
 out vec2 v; out vec3 vW; flat out float vA; flat out vec2 vK;
-void main(){ vec2 q=position; vA=iD.y*(iC.x<.5?uNameOn:1.); vK=iC.xy; vec3 p=vec3(iA.x+(q.x-.5)*iA.z*iD.x,.10,iA.y+(1.-q.y)*iA.w*iD.x); if(iC.x>.5) p.y=max(landH(p.xz),iC.z-.05)+.05;
+void main(){ vec2 q=position; vA=iD.y*(iC.x<.5?uNameOn:1.); vK=iC.xy; vL=iD.z; vec3 p=vec3(iA.x+(q.x-.5)*iA.z*iD.x,.10,iA.y+(1.-q.y)*iA.w*iD.x); if(iC.x>.5) p.y=max(landH(p.xz),iC.z-.05)+.05;
   vW=p; v=iB.xy+q*iB.zw; gl_Position=vA<.01?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(p,1.); }`;
-const FS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in float vA; flat in vec2 vK; out vec4 o; uniform sampler2D tName,tNoise; ${LIGHT}${NOISE}${SHQ}
+const FS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in float vA; flat in vec2 vK; flat in float vL; out vec4 o; uniform sampler2D tName,tNoise; ${LIGHT}${NOISE}${SHQ}
 void main(){ float ground=vK.x; vec2 w=vW.xz; vec3 n=texture(tNoise,w*.55).rgb,n2=texture(tNoise,w.yx*1.9+uTime*.006*(1.-ground)).rgb; vec2 q=v+(n.rg-.5)*.0011*(1.-ground);
   float t=texture(tName,q).r,a=smoothstep(.32,.60,t+(n.r-.5)*.30+(n2.g-.5)*.34)*vA; if(a<.004) discard;
-  vec3 N=vec3(0,1,0); float sh=mix(1.,shQ(vW,N,.05),mix(.25,1.,ground)); vec3 c=mix(vec3(.86,.88,.84),vec3(.30,.035,.018),vK.y)*(uSunCol*sh*uSunDir.y+irr(N)); a*=.94; o=vec4(haze(c,vW)*a,a); }`;
+  vec3 N=vec3(0,1,0); float sh=mix(1.,shQ(vW,N,.05),mix(.25,1.,ground)); vec3 c=mix(vec3(.86,.88,.84),vec3(.30,.035,.018),vK.y)*(uSunCol*sh*uSunDir.y+irr(N)); c=mix(c,vec3(3.4,1.25,.34)*(.75+.5*n2.b),vL); a*=.94; o=vec4(haze(c,vW)*a,a); }`;
 
 export class Names {
   constructor(scene, terra, team, { stones = [] } = {}) {
@@ -214,6 +214,12 @@ export class Names {
     });
     for (const k in this.at) this.at[k].needsUpdate = true;
   }
+  /** the name of this place takes the light: you point at it, or are typing it. null for none */
+  hover(key) {
+    if (key === this.hot) return;
+    this.hot = key;
+    this.wait = 0;
+  }
   rename(key, name) {
     const e = this.L.find((q) => q.g.key === key);
     if (!e) return;
@@ -271,7 +277,8 @@ export class Names {
       this.wait = 0.12;
       const taken = [];
       this.order ||= [...this.L].sort((a, b) => b.rank - a.rank);
-      for (const e of this.order) {
+      const hot = this.hot != null && this.order.find((e) => e.g.key === this.hot);
+      for (const e of hot ? [hot, ...this.order.filter((q) => q !== hot)] : this.order) {
         e.want = 0;
         if (quiet) continue;
         let R = this.box(e, e.k);
@@ -296,10 +303,13 @@ export class Names {
     this.L.forEach((e, i) => {
       const a = e.a + (e.want - e.a) * f,
         s = e.a < 0.02 ? (e.aim ?? e.k) : e.size + ((e.aim ?? e.k) - e.size) * f;
-      if (Math.abs(a - e.a) + Math.abs(s - e.size) < 1e-4) return;
+      const lit = e.g.key === this.hot ? 1 : 0,
+        l = (e.l || 0) + (lit - (e.l || 0)) * (all ? 1 : 1 - Math.exp(-dt * 10));
+      if (Math.abs(a - e.a) + Math.abs(s - e.size) + Math.abs(l - (e.l || 0)) < 1e-4) return;
+      e.l = l;
       e.a = a;
       e.size = s;
-      D.setXYZ(i, s, a, 0);
+      D.setXYZ(i, s, a, l);
       any = true;
     });
     if (any) D.needsUpdate = true;
