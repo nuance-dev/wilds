@@ -71,3 +71,23 @@ export function run(program, args, { input, timeout = 20_000, ...options } = {})
     child.stdin.end(input ?? '')
   })
 }
+
+// Opens a file, folder or address the way a double click would.
+export function openFile(path, failed = () => {}) {
+  const [program, args] = process.platform === 'darwin' ? ['open', [path]]
+    : windows ? ['rundll32', ['url.dll,FileProtocolHandler', path]] : ['xdg-open', [path]]
+  try {
+    const child = spawn(program, args, { stdio: 'ignore', detached: true, windowsHide: true })
+    child.on('error', failed)
+    child.unref()
+    return { ok: true, when: 'now', say: 'Opening' }
+  } catch { return { ok: false, when: 'now', say: 'It would not open' } }
+}
+
+// Waits until a program has really closed, for ten seconds at most.
+export async function gone(pid) {
+  for (let i = 0; i < 100; i++) {
+    try { process.kill(pid, 0) } catch { return }
+    await new Promise((done) => setTimeout(done, 100))
+  }
+}

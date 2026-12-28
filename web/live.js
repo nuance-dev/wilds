@@ -88,6 +88,8 @@ export async function connect({ demo } = {}) {
     async tell(text, files) {
       try { return await post('/api/tell', { text, files: await upload(files) }) } catch { return lost }
     },
+    // Opens a piece of work in the person's own app for it, or a project's folder.
+    open: (id) => send('/api/open', { id }),
     setup: (change) => (change ? send('/api/setup', change) : fetch('/api/setup').then((r) => r.json()).catch(() => lost)),
     tidy: () => send('/api/sort', {}),
     quit: () => send('/api/quit', {}),

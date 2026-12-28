@@ -7,10 +7,12 @@ import { OpenCode } from './apps/opencode.js'
 import { Other } from './apps/other.js'
 import { Chief } from './chief.js'
 import { connections } from './connect.js'
+import { Gallery } from './gallery.js'
 import { at, folder } from './home.js'
 import { means } from './means.js'
 import { Media } from './media.js'
 import { nameFor } from './people.js'
+import { openFile } from './run.js'
 import { firstLine, hash } from './text.js'
 import { Work } from './work.js'
 import { chiefId, World } from './world.js'
@@ -31,6 +33,7 @@ export class Hub {
     this.world = new World()
     this.media = new Media()
     this.work = new Work(this.world, this.media)
+    this.gallery = new Gallery(this.world, this.media)
     this.files = new Map()
     this.connections = connections()
     this.apps = [Claude, Codex, OpenCode, Other].map((App) => {
@@ -44,11 +47,13 @@ export class Hub {
   start() {
     this.describe()
     for (const app of this.apps) if (app.found()) app.start()
+    this.gallery.start()
     this.timers = [setInterval(() => this.world.tick(), 5000), setInterval(() => this.describe(), 15_000)]
   }
 
   stop() {
     this.timers?.forEach(clearInterval)
+    this.gallery.stop()
     for (const app of this.apps) app.stop()
     this.world.saveNow()
   }
@@ -107,6 +112,14 @@ export class Hub {
       this.world.touch(real)
     }
     return result
+  }
+
+  // A piece of work opens in the person's own app for it, a project as its folder.
+  open(id) {
+    const path = this.world.roots.get(id) ?? this.media.pathOf(id)
+    if (path) return existsSync(path) ? openFile(path) : { ok: false, when: 'now', say: 'It is gone' }
+    const live = [...this.world.projects.values()].flatMap((project) => project.works).find((shot) => shot.id === id && /^http:\/\/localhost:/.test(shot.src ?? ''))
+    return live ? openFile(live.src) : { ok: false, when: 'now', say: 'Nothing to open' }
   }
 
   async replace(id, text) {

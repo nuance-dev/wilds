@@ -9,6 +9,11 @@ import { at, remove, root, version, writeJson } from './home.js'
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.mp4': 'video/mp4', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' }
 const secret = () => randomBytes(24).toString('base64url')
 const same = (a, b) => typeof a === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+// Pages made by agents run alone: no access to Wilds, its key or its cookie.
+const alone = {
+  'cache-control': 'private, max-age=60', 'x-content-type-options': 'nosniff',
+  'content-security-policy': "sandbox allow-scripts allow-pointer-lock; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; connect-src 'self' data: blob:; form-action 'none'",
+}
 // Only the person, in the page, may do these. An agent must not approve itself.
 const personOnly = new Set(['allow', 'deny', 'answer', 'fire', 'replace', 'praise', 'scold'])
 
@@ -29,9 +34,15 @@ export async function serve(hub, { port = 4747, tools } = {}) {
       // A web page elsewhere can point its own name at this computer. Refuse any other name.
       const host = request.headers.host ?? ''
       if (host !== `127.0.0.1:${address}` && host !== `localhost:${address}`) return reply(403, { error: 'wrong address' })
+      const url = new URL(request.url, `http://${host}`)
+      if (request.method === 'GET') {
+        // Pages made by agents run alone and carry no cookie. Their address is the key, and
+        // it opens only their own folder.
+        const [, code, rest] = url.pathname.match(/^\/page\/([\w-]+)\/(.*)$/) ?? []
+        if (code) return part(request, response, code, hub.media.part(code, decodeURIComponent(rest)))
+      }
       const origin = request.headers.origin
       if (origin && origin !== `http://${host}`) return reply(403, { error: 'wrong page' })
-      const url = new URL(request.url, `http://${host}`)
       const path = decodeURIComponent(url.pathname)
 
       if (request.method === 'GET' && path === '/open') {
@@ -53,7 +64,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
         if (path === '/api/setup' && person) return reply(200, await tools.look())
         if (path === '/api/folders') return reply(200, Object.fromEntries(hub.world.roots))
         if (path === '/api/version') return reply(200, { version })
-        if (path.startsWith('/media/') && person) return media(request, response, path.slice(7))
+        if (path.startsWith('/media/') && person) return media(request, response, hub.media.find(path.slice(7)))
         if (person) return file(response, path)
         return reply(404, { error: 'nothing here' })
       }
@@ -75,6 +86,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
         if (!person && !slow()) return reply(200, { ok: false, when: 'now', say: 'That is a lot of hiring. Wait a few minutes, or ask the person.' })
         return reply(200, await hub.hire(person ? body : { ...body, model: undefined }))
       }
+      if (path === '/api/open' && person) return reply(200, hub.open(String(body.id ?? '')))
       if (path === '/api/tell' && person) return reply(200, await hub.tell(String(body.text ?? ''), body.files))
       if (path === '/api/setup' && person) return reply(200, await tools.change(body))
       if (path === '/api/sort') return reply(200, await tools.sort())
@@ -118,15 +130,21 @@ export async function serve(hub, { port = 4747, tools } = {}) {
   }
   hub.world.listeners.add((change) => { for (const send of pages) send(change) })
 
-  function media(request, response, name) {
-    const found = hub.media.find(name)
+  // In a page, /style.css means the top of its own folder.
+  function part(request, response, code, found) {
+    const open = { 'access-control-allow-origin': '*' }
+    if (!found || !/^text\/(html|css)/.test(found.type)) return media(request, response, found, open)
+    const top = `/page/${code}/`
+    const text = readFileSync(found.path, 'utf8').replace(/((?:src|href|poster|srcset)=["']?|url\(["']?|@import\s+["'])\/(?!\/)/gi, `$1${top}`)
+    response.writeHead(200, { ...alone, ...open, 'content-type': found.type })
+    response.end(text)
+  }
+
+  function media(request, response, found, more = { 'cross-origin-resource-policy': 'same-origin' }) {
     let size
     try { size = statSync(found.path).size } catch { return page(response, 404, 'It is gone.') }
     const head = {
-      'content-type': found.type, 'cache-control': 'private, max-age=60', 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff',
-      // Pages made by agents run alone: no access to Wilds, its key or its cookie.
-      'content-security-policy': "sandbox allow-scripts allow-pointer-lock; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; connect-src https: data: blob:; form-action 'none'",
-      'cross-origin-resource-policy': 'same-origin',
+      ...alone, ...more, 'content-type': found.type, 'accept-ranges': 'bytes',
     }
     const range = request.headers.range?.match(/^bytes=(\d*)-(\d*)$/)
     let from = 0, to = size - 1, code = 200

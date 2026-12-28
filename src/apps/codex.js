@@ -127,12 +127,22 @@ export class Codex {
 
   async census() {
     try {
-      const { data } = await this.call('thread/list', { limit: 100, sortKey: 'updated_at', sourceKinds: sources, useStateDbOnly: true })
-      const loaded = new Set((await this.call('thread/loaded/list')).data)
       const oldest = Date.now() / 1000 - WEEK
-      for (const thread of data) {
-        if ((thread.recencyAt ?? thread.updatedAt) < oldest && !loaded.has(thread.id)) continue
-        this.thread(thread)
+      // The latest hundred every time, the rest of the week now and then.
+      const whole = Date.now() - (this.whole ?? 0) > 5 * 60_000
+      const threads = []
+      for (let cursor = null, page = 0; page < (whole ? 6 : 1); page++) {
+        const { data, nextCursor } = await this.call('thread/list', { limit: 100, cursor, sortKey: 'updated_at', sourceKinds: sources, useStateDbOnly: true })
+        threads.push(...data)
+        cursor = nextCursor
+        if (!cursor || !data.length || data.at(-1).updatedAt < oldest) break
+      }
+      if (whole) this.whole = Date.now()
+      const loaded = new Set((await this.call('thread/loaded/list')).data)
+      // Everyone shows up at once. What each did follows, latest first.
+      const recent = threads.filter((thread) => (thread.recencyAt ?? thread.updatedAt) >= oldest || loaded.has(thread.id))
+      for (const thread of recent) this.thread(thread)
+      for (const thread of recent) {
         if (loaded.has(thread.id)) await this.follow(thread.id)
         else if (this.seen.get(thread.id) !== thread.updatedAt) { this.seen.set(thread.id, thread.updatedAt); await this.history(thread.id) }
       }

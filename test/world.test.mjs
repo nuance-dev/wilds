@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { Gallery, tooWide } from '../src/gallery.js'
+import { Media } from '../src/media.js'
 import { World } from '../src/world.js'
 import { Work } from '../src/work.js'
 
@@ -67,4 +69,48 @@ test('names stay the same after a restart, and two people never share one', () =
   const two = fresh('names').world
   for (let i = 299; i >= 0; i--) two.put(`a:${i}`, { app: 'claude', cwd: dir })
   for (const agent of two.all().agents) assert.equal(agent.name, names.get(agent.id))
+})
+
+test('a project shows what was made in its folder, and nothing else', async () => {
+  const { clock, world } = fresh('works')
+  const at = join(dir, 'studio'), other = join(at, 'packages', 'other')
+  for (const path of [join(at, '.git'), join(at, 'out'), join(at, 'frames'), join(at, 'node_modules', 'x'), join(other, '.git'), join(at, 'art')]) mkdirSync(path, { recursive: true })
+  const make = (path, minutes = -5, size = 9000) => { writeFileSync(join(at, path), 'x'.repeat(size)); const t = (clock.now + minutes * MINUTE) / 1000; utimesSync(join(at, path), t, t) }
+  for (let i = 1; i <= 5; i++) make(`out/take-${i}.mp4`, -i)
+  for (let i = 0; i < 300; i++) make(`frames/${i}.png`, -10 - i / 100)
+  for (let i = 0; i < 60; i++) make(`art/copied${'abcdefghij'[i % 10]}${'klmnop'[Math.floor(i / 10)]}.png`, -20)
+  make('node_modules/x/demo.mp4'); make('.hidden.png'); make('old.mp4', -9000); make('icon.png', -5, 100)
+  make('packages/other/theirs.mp4'); make('report.pdf'); make('notes.md')
+  world.put('a:1', { app: 'claude', cwd: at, started: clock.now - 60 * MINUTE, moved: clock.now })
+  world.put('a:2', { app: 'claude', cwd: other, started: clock.now - 60 * MINUTE, moved: clock.now })
+  world.all()
+  const media = new Media(join(dir, 'seen'))
+  const gallery = new Gallery(world, media)
+  await gallery.step()
+  await gallery.step()
+  const { projects } = world.all()
+  world.flush()
+  const [studio, inner] = ['Studio', 'Other'].map((name) => projects.find((p) => p.name === name))
+  const names = studio.works.map((shot) => shot.alt)
+  assert.deepEqual(names.filter((name) => /mp4/.test(name)), [1, 2, 3, 4, 5].map((i) => `take-${i}.mp4`))
+  assert.deepEqual(names.filter((name) => /png/.test(name)), ['299.png'])
+  assert.ok(names.includes('report.pdf') && names.includes('notes.md'))
+  assert.equal(studio.preview.alt, 'take-1.mp4')
+  assert.equal(studio.works[0].by, 'a:1')
+  assert.deepEqual(inner.works.map((shot) => shot.alt), ['theirs.mp4'])
+  assert.ok(tooWide(homedir()) && tooWide(join(homedir(), 'Downloads')) && tooWide('/') && !tooWide(join(homedir(), 'Downloads', 'game')))
+})
+
+test('a page loads its own parts and nothing private', () => {
+  const at = join(dir, 'site')
+  mkdirSync(join(at, 'pages'), { recursive: true })
+  for (const [path, text] of [['style.css', 'a{}'], ['.env', 'KEY=1'], ['run.sh', 'x'], ['secrets.json', '{}'], ['pages/one.html', '<link href="../style.css">'], ['app.html', '<script src="/src/main.tsx"></script>']]) writeFileSync(join(at, path), text)
+  writeFileSync(join(dir, 'outside.css'), 'b{}')
+  const media = new Media(join(dir, 'seen'))
+  const [, , code, ...rest] = media.keepPage(join(at, 'pages', 'one.html'), at).src.split('/')
+  assert.equal(rest.join('/'), 'pages/one.html')
+  assert.ok(media.part(code, 'style.css') && media.part(code, 'pages/one.html'))
+  for (const path of ['.env', 'run.sh', 'secrets.json', '../outside.css', 'nope.css']) assert.equal(media.part(code, path), null, path)
+  assert.equal(media.part('guess', 'style.css'), null)
+  assert.equal(media.keepPage(join(at, 'app.html'), at), null)
 })

@@ -27,3 +27,10 @@ test('ending on a question is asking', () => {
   assert.equal(lastQuestion('Done.\n\nShould I ship it now?'), 'Should I ship it now?')
   assert.equal(lastQuestion('Why? Because.'), null)
 })
+
+test('a wall of text never holds anything up', () => {
+  const walls = ['x', '-', '/', '*_', 'a b.png ', 'why? ', '"', 'http://localhost:3000/a/', 'wilds log "'].map((piece) => piece.repeat(60_000 / piece.length))
+  const start = performance.now()
+  for (const wall of walls) for (const read of [seenFiles, localPages, ownWords, sayCommand, firstLine, lastQuestion]) read(wall)
+  assert.ok(performance.now() - start < 1500)
+})

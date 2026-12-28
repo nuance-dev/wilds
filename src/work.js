@@ -2,6 +2,7 @@
 import { statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { justWords } from './mail.js'
+import { pictureSize } from './media.js'
 import { fileName, firstLine, hash, isCheck, isImage, isPage, isVideo, localPages, ownWords, sayCommand, seenFiles, short } from './text.js'
 
 const counted = (id, many) => ({ id, many })
@@ -24,7 +25,7 @@ export class Work {
   said(id, text, t) { this.world.log(id, firstLine(text, 72), 'say', { t }) }
 
   read(id, path, t) {
-    if (isImage(path)) this.file(id, path, t)
+    if (isImage(path)) this.file(id, path, t, '', true)
     this.world.log(id, `Read ${fileName(path)}`, 'read', { t, group: counted('read', (n) => `Read ${n} files`) })
   }
 
@@ -66,7 +67,7 @@ export class Work {
   }
 
   // A file worth looking at: a picture, a video or a page, if it is really there.
-  file(id, path, t, alt) {
+  file(id, path, t, alt, seen) {
     const raw = this.world.get(id)
     if (!raw?.cwd || !path) return
     const full = isAbsolute(path) ? path : resolve(raw.cwd, path)
@@ -75,13 +76,18 @@ export class Work {
     if (!size || size > 400_000_000) return
     const kind = isImage(full) ? 'image' : isVideo(full) ? 'video' : isPage(full) ? 'page' : null
     if (!kind) return
+    if (kind === 'page') {
+      const shown = this.media.keepPage(full, raw.root ?? raw.cwd)
+      if (shown) this.world.shot(id, { id: shown.key, t: t ?? this.world.now(), kind, src: shown.src, alt: alt || short(fileName(full), 40) })
+      return
+    }
     const key = this.media.keep(full)
-    this.world.shot(id, { id: key, t: t ?? this.world.now(), kind, src: `/media/${key}?${size}`, alt: alt || short(fileName(full), 40) })
+    this.world.shot(id, { id: key, t: t ?? this.world.now(), kind, src: `/media/${key}?${size}`, ...(kind === 'image' && pictureSize(full)), alt: alt || short(fileName(full), 40), ...(seen && { seen }) })
   }
 
   image(id, data, type, t) {
     const key = this.media.keepData(data, type)
-    if (key) this.world.shot(id, { id: key, t: t ?? this.world.now(), kind: 'image', src: `/media/${key}`, alt: 'What it saw' })
+    if (key) this.world.shot(id, { id: key, t: t ?? this.world.now(), kind: 'image', src: `/media/${key}`, alt: 'What it saw', seen: true })
   }
 
   page(id, url, t) {
@@ -105,7 +111,7 @@ export class Work {
 
 // Many agents ask by simply ending on a question.
 export function lastQuestion(text) {
-  const end = String(text ?? '').trim().split('\n').filter((line) => line.trim()).at(-1) ?? ''
+  const end = String(text ?? '').trim().split('\n').filter((line) => line.trim()).at(-1)?.slice(-400) ?? ''
   const question = end.match(/([^.!?]*\?)["')*\s]*$/)?.[1]
   return question && question.trim().length > 8 ? short(question, 140) : null
 }

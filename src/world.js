@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { at, readJson, user, writeJson } from './home.js'
+import { pick } from './gallery.js'
 import { nameFor, rankFor, roleFor, tintFor } from './people.js'
 import { hash, seedOf, short } from './text.js'
 
@@ -44,7 +45,7 @@ function projectName(root) {
   return short(words[0].toUpperCase() + words.slice(1), 28)
 }
 
-const inside = (child, parent) => {
+export const inside = (child, parent) => {
   const way = relative(parent, child)
   return way !== '' && !way.startsWith('..') && !isAbsolute(way)
 }
@@ -58,6 +59,7 @@ export class World {
     this.agents = new Map()    // what the page sees
     this.projects = new Map()
     this.roots = new Map()     // project id to folder
+    this.finds = new Map()     // project id to what was found in its folder
     this.apps = []
     this.listeners = new Set()
     this.dirty = new Set()
@@ -113,6 +115,14 @@ export class World {
     this.touch(id)
   }
 
+  // What a project made, whoever made it.
+  found(project, shots) {
+    if (!this.projects.has(project) || JSON.stringify(this.finds.get(project) ?? []) === JSON.stringify(shots)) return
+    this.finds.set(project, shots)
+    this.dirtyProjects.add(project)
+    this.schedule()
+  }
+
   drop(id) {
     if (!this.raw.delete(id)) return
     const was = this.agents.get(id)
@@ -165,7 +175,7 @@ export class World {
     if (this.projects.has(id)) return this.projects.get(id)
     const project = {
       id, name: projectName(root), parent: null, lead: null, size: 0, kind: 'code',
-      tint: tintFor(id), seed: seedOf(id), preview: null, updated: 0,
+      tint: tintFor(id), seed: seedOf(id), preview: null, works: [], updated: 0,
     }
     this.roots.set(id, root)
     this.projects.set(id, project)
@@ -259,7 +269,7 @@ export class World {
     }
     for (const [id, better] of Object.entries(this.kept.projects)) {
       if (better.parent && people.has(id) && !this.projects.has(id)) {
-        this.projects.set(id, { id, name: better.name, parent: better.parent, lead: null, size: 0, kind: 'code', tint: tintFor(better.parent), seed: seedOf(id), preview: null, updated: 0 })
+        this.projects.set(id, { id, name: better.name, parent: better.parent, lead: null, size: 0, kind: 'code', tint: tintFor(better.parent), seed: seedOf(id), preview: null, works: [], updated: 0 })
       }
     }
     const changed = new Set()
@@ -272,9 +282,11 @@ export class World {
       const mine = people.get(id) ?? []
       project.lead = mine.find((a) => a.role === 'lead')?.id ?? null
       project.updated = Math.max(0, ...mine.map((a) => a.updated))
-      const shots = mine.flatMap((a) => a.shots)
-      const best = (kind) => shots.filter((s) => s.kind === kind && s.src).sort((a, b) => b.t - a.t)[0]
-      project.preview = best('page') ?? best('video') ?? best('image') ?? null
+      const shown = mine.flatMap((a) => a.shots.filter((s) => s.src).map((s) => ({ ...s, by: a.id })))
+      const works = new Map([...(this.finds.get(id) ?? []), ...shown].map((s) => [s.id, s]))
+      project.works = pick([...works.values()])
+      const best = (kind, test = () => true) => project.works.find((s) => s.kind === kind && !s.seen && test(s))
+      project.preview = best('page', (s) => /^http/.test(s.src)) ?? best('video') ?? best('page') ?? best('image') ?? project.works.find((s) => s.kind === 'image') ?? null
       project.size = mine.length
     }
     for (const project of [...this.projects.values()]) {
@@ -285,7 +297,7 @@ export class World {
       }
     }
     for (const [id, project] of this.projects) {
-      if (!project.size && !(people.get(id)?.length)) { this.projects.delete(id); this.roots.delete(id); this.gone.add(id) }
+      if (!project.size && !(people.get(id)?.length)) { this.projects.delete(id); this.roots.delete(id); this.finds.delete(id); this.gone.add(id) }
       else if (before.get(id) !== JSON.stringify(project) || this.dirtyProjects.has(id)) changed.add(id)
     }
     this.dirtyProjects.clear()
