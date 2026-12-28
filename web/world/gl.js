@@ -1,6 +1,6 @@
 // The one light of the place, shared by everything that stands in it.
 import * as THREE from 'three';
-import { SUN, SUNCOL, HAZE } from './sky.js';
+import { SUN, SUNCOL, HAZE, CLOUD } from './sky.js';
 export { SKY } from './sky.js';
 export const V3 = THREE.Vector3;
 export const COLS = 12;                       // texels of state for each body
@@ -33,8 +33,9 @@ float shBodies(vec3 wp,float bias,float soft){
   for(int i=0;i<6;i++){ float d=texture(tShC,q.xy+R*VG[i*2]*(.075/W)).r*D; if(d<z){ bs+=d; bn+=1.; } }
   if(bn<.5) return 1.; float gap=z-bs/bn; float r=clamp(gap*.030+.006,.006,.11)/W; float s=0.;
   for(int i=0;i<10;i++){ float d=z-texture(tShC,q.xy+R*VG[i]*r).r*D; s+=soft>0.?exp(-max(d,0.)*soft):step(d,0.); } return s/10.; }
-float shLand(vec3 wp,float bias){ vec3 q=(uShL*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))) return 1.;
-  float a=ign(gl_FragCoord.yx+3.)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float s=0.; for(int i=0;i<6;i++) s+=step((min(q.z,1.)-texture(tShL,q.xy+R*VG[i*2]*uShL2.x*1.4*uShL2.y).r)*uShInfo.w,bias+uShL2.x*1.3); return s/6.; }
+${CLOUD}
+float shLand(vec3 wp,float bias){ vec3 q=(uShL*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))) return cloud(wp.xz);
+  float a=ign(gl_FragCoord.yx+3.)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float s=0.; for(int i=0;i<6;i++) s+=step((min(q.z,1.)-texture(tShL,q.xy+R*VG[i*2]*uShL2.x*1.4*uShL2.y).r)*uShInfo.w,bias+uShL2.x*1.3); return s/6.*cloud(wp.xz); }
 ${HAZE}`;
 // how a body bends, sits, twists, sheds. p is in the body's own space
 export const DEFORM = /* glsl */`

@@ -56,7 +56,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
       if (best > 0) list.unshift(...list.splice(best, 1))
     }
     const had = new Set(), out = []
-    for (const s of list) { const key = s && (s.src || s.demo || s.id); if (!s || had.has(key)) continue; had.add(key); out.push(s); if (out.length === 24) break }
+    for (const s of list) { const key = s && (s.src || s.work || s.demo || s.id); if (!s || had.has(key)) continue; had.add(key); out.push(s.work ? { ...s, kind: 'work' } : s); if (out.length === 24) break }
     if (!out.length) out.push(quiet({ project, agent }))
     if (agent) out.push(...aside.filter((s) => !had.has(s.src || s.demo || s.id)), { id: 'story', kind: 'story', alt: w.agent(agent)?.name ?? '' }); return out
   }
@@ -139,6 +139,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
 
   // ---------- only what you can see is awake
   function drop(s) { if (!s.live) return; s.live.end?.(); s.live = null; s.face.replaceChildren(); label(s) }
+  const runs = (s) => /^(page|work)$/.test(s?.shot.kind)
   const label = (s) => { if (s.shot.kind === 'page') s.face.append(el('p', 'wk-name', { textContent: s.shot.alt ?? '' })) }
   function wake() {
     const m = wall.to > .5, ready = open.v > .4; let films = 0, pages = 0
@@ -158,7 +159,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
   function tick(t) {
     const dt = Math.min(.06, (t - last) / 1000 || .016); last = t; const wait = open.to === 1 && open.v === 0 && t - born < 180 && !slabs[now]?.face.querySelector('.in,.wk-file'); for (const s of springs) if (s !== open || !wait) s.step(dt) // never leave the stone empty-handed
     if (glide) { scroll.v = scroll.to = scroll.v + glide * dt; glide *= Math.exp(-dt * 3.2); if (scroll.v < 0 || scroll.v > tall) { scroll.to = clamp(scroll.v, 0, tall); glide = 0 } if (Math.abs(glide) < 8) glide = 0 }
-    place(); wake(); const page = slabs[now]?.shot.kind === 'page' && wall.v < .5, busy = open.to === 1 && open.v > .97; rest(busy, page, dt)
+    place(); wake(); const page = runs(slabs[now]) && wall.v < .5, busy = open.to === 1 && open.v > .97; rest(busy, page, dt)
     if (loose === null && !reply.on && performance.now() - seen > 2600 && open.to) box.classList.add('wk-idle')
     if (open.to === 0 && open.v < .012) return done(); raf = requestAnimationFrame(tick)
   }
@@ -255,11 +256,15 @@ export function mountWork({ S = {}, w, root = document.body }) {
     if (side && !e.ctrlKey) { if (zoom.to > 1) { pullX.to -= dx; return edge() } if (spent) return; turnBy += dx; if (Math.abs(turnBy) > 70) { spent = true; turn(Math.sign(turnBy)) } return }
     if (canZoom() && (dy < 0 || zoom.to > 1)) { spent = true; return zoomAt(zoom.to * Math.exp(-clamp(dy, -90, 90) * (e.ctrlKey ? .012 : .004)), e.clientX, e.clientY) }
     if (spent) return; outBy += dy * (e.ctrlKey ? 6 : 1); if (outBy > 170) { spent = true; film.to ? cinema(false) : wall.to ? hide() : all() } else if (outBy < -170 && slabs[now]?.shot.kind === 'video') { spent = true; cinema(true) } }, { passive: false })
-  addEventListener('keydown', (e) => { if (!ref || open.to === 0 || e.metaKey || e.ctrlKey || e.altKey) return; if (e.target.closest?.('.wk-say')) return e.key === 'Tab' ? undefined : void stir(); const s = slabs[now], k = e.key; let did = true; if (/^(Enter| )$/.test(k) && e.target.closest?.('.wk-peb,.wk-marks')) return e.stopImmediatePropagation()
+  // A piece that runs here hears a key first, and what it has no use for comes back to turn the page or close it.
+  const own = (e) => e.composedPath().some((n) => n.classList?.contains('wk-piece'))
+  addEventListener('keydown', (e) => { if (!ref || !open.to || !own(e) || e.key === 'Escape') return keys(e); stir() }, true)
+  box.addEventListener('keydown', (e) => { if (!own(e)) return; const n = e.composedPath()[0]; if (e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName) || (n.tagName === 'BUTTON' && /^(Enter| )$/.test(e.key))) return e.stopPropagation(); keys(e) })
+  const keys = (e) => { if (!ref || open.to === 0 || e.metaKey || e.ctrlKey || e.altKey) return; if (e.target.closest?.('.wk-say')) return e.key === 'Tab' ? undefined : void stir(); const s = slabs[now], k = e.key; let did = true; if (/^(Enter| )$/.test(k) && e.target.closest?.('.wk-peb,.wk-marks')) return e.stopImmediatePropagation()
     if (k === 'Escape') wall.to ? hide() : back(); else if (k === 'ArrowRight' || k === 'ArrowLeft') { const d = k === 'ArrowRight' ? 1 : -1; if (e.shiftKey) s.live?.seek?.(d * 5); else if (wall.to) { now = clamp(now + d, 0, count() - 1); at.set(now); pick(now) } else turn(d) }
     else if (k === ' ' || k === 'k') wall.to ? pick(now) : s.live?.tap?.(); else if (k === 'Enter') wall.to ? pick(now) : reply.open(); else if (k === 'f') cinema(!film.to); else if (k === 'm') s.live?.mute?.(); else if (k === 'g') wall.to ? pick(now) : all(); else if (k === 'o') openApart()
     else if ((k === 'ArrowDown' || k === 'ArrowUp' || k === 'PageDown' || k === 'PageUp') && !wall.to) s.live?.scroll?.(/Down/.test(k) ? 1 : -1, /Page/.test(k)); else did = false
-    if (did) e.preventDefault(); if (k !== 'Tab') e.stopImmediatePropagation(); stir() }, true)
+    if (did) e.preventDefault(); if (k !== 'Tab') e.stopImmediatePropagation(); stir() }
   addEventListener('resize', () => { if (ref) { measure(); run() } })
   addEventListener('popstate', () => { if (ref && open.to) hide(true) })
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && film.to && ref) cinema(false) })

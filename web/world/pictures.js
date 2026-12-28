@@ -12,8 +12,11 @@ export class Pictures {
     const k = phone ? 0.6 : 1,
       many = map.isles.length,
       tribes = map.cells.reduce((n, c) => n + (c.stone ? 1 : 0), 0);
-    const rows = Math.max(3, Math.min(phone ? 16 : 22, Math.ceil((many + tribes) / 8)));
-    this.isles = new Sheet(renderer, { cols: 8, rows, w: 320 * k, h: 184 * k });
+    // the more there are, the smaller each one is on the sheet: a great many are only ever seen from far away
+    const all = many + tribes,
+      fine = all <= (phone ? 128 : 176) ? 1 : all <= 704 ? 2 : 4,
+      cols = 8 * fine;
+    this.isles = new Sheet(renderer, { cols, rows: Math.max(3, Math.min(22 * fine, Math.ceil(all / cols))), w: (320 * k) / fine, h: (184 * k) / fine });
     this.agents = new Sheet(renderer, { cols: COLS, rows: COLS, w: 320 * k, h: 200 * k });
     this.big = new Sheet(renderer, { cols: 1, rows: 1, w: phone ? 960 : 1280, h: phone ? 544 : 720, live: true });
     this.agents.put(0, (g, w, h) => {
@@ -161,7 +164,7 @@ export class Pictures {
       if (p) this.stages.bring(n.e.id, p, swap);
       else this.stages.wake(n.e.id, swap);
     } else if (n && time - n.e.was <= 25) this.news.push(this.news.shift());
-    if (this.todo.size && frame % 20 === 0) {
+    if (this.todo.size && frame % 4 === 0) {
       const [id] = this.todo;
       this.todo.delete(id);
       const e = this.L.find((q) => q.id === id);

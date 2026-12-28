@@ -184,7 +184,7 @@ export class Stones {
       shot,
       tint,
       great,
-      cell: this.free.pop() ?? 0,
+      cell: this.free.pop() ?? -1, // more than the sheet can hold: those have a picture only from near
       tier: 0,
       slot: -1,
       fade: 0,
@@ -208,7 +208,7 @@ export class Stones {
     const i = this.L.indexOf(s);
     if (i >= 0) this.L.splice(i, 1);
     this.leave(s);
-    this.free.push(s.cell);
+    if (s.cell >= 0) this.free.push(s.cell);
   }
   leave(s) {
     if (s.slot >= 0 && this.shelves[s.tier].who[s.slot] === s) this.shelves[s.tier].who[s.slot] = null;
@@ -217,6 +217,7 @@ export class Stones {
     s.fade = 0;
   }
   paint(s, tier) {
+    if (!tier && s.cell < 0) return true;
     const S = this.shelves[tier],
       c = S.g.canvas,
       h = tier > 1 ? Math.round(c.height * this.cut) : c.height;
@@ -228,7 +229,7 @@ export class Stones {
     return true;
   }
   // which picture everyone should have, then as much painting as a frame can bear
-  step(dt, frustum, eye, px, { held = null, all = false } = {}) {
+  step(dt, frustum, eye, px, { held = null, all = false, dpr = 1 } = {}) {
     this.now += dt;
     const now = this.now,
       Q = this.queue;
@@ -283,13 +284,18 @@ export class Stones {
       s.heat += ((q === 'ask' ? 1 : 0) - s.heat) * k * 0.5;
       s.gold += ((q === 'proven' ? 1 : 0) - s.gold) * k * 0.5;
       s.cold += ((q === 'quiet' ? 1 : q === 'rest' ? 0.8 : 0) - s.cold) * k * 0.5; // the light in a stone goes out with its owner
-      if (s.rise <= 0.01) continue;
+      // from afar only the giants and the stones of the tribes are to be read
+      const far = s.held || s.px > (s.far ? 58 : 48) * dpr ? 0 : 1;
+      s.far = far;
+      s.up = (s.up ?? 1 - far) + (1 - far - (s.up ?? 1 - far)) * k;
+      const rise = s.rise * s.up;
+      if (rise <= 0.01) continue;
       const m = this.lod[s.held || (s.seen && s.px > 260) ? 0 : s.seen && s.px > 90 ? 1 : s.seen && s.px > 34 ? 2 : 3];
       if (m.n >= this.cap) continue;
       const o = m.n++ * 20,
         d = m.b.array;
       d[o] = s.x;
-      d[o + 1] = s.y - (1 - s.rise) * s.size * 1.7;
+      d[o + 1] = s.y - (1 - rise) * s.size * 1.7;
       d[o + 2] = s.z;
       d[o + 3] = s.yaw;
       d[o + 4] = s.size;
@@ -298,7 +304,7 @@ export class Stones {
       s.hot = (s.hot || 0) + ((+s.lit || 0) - (s.hot || 0)) * Math.min(1, dt * 9);
       d[o + 7] = s.hot * 0.9 + Math.round((s.air || 0) * 10);
       d[o + 8] = s.tier;
-      d[o + 9] = s.cell;
+      d[o + 9] = Math.max(0, s.cell);
       d[o + 10] = Math.max(0, s.slot);
       d[o + 11] = s.fade;
       d[o + 12] = s.tint[0];

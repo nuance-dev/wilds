@@ -7,7 +7,7 @@ const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/>
 export function sizeOf({ kind, w, h, text }) {
   if (kind === 'image') return { w: w || 1600, h: h || 1000, grow: 2 }
   if (kind === 'video' || !kind) return { w: w || 1600, h: h || 900 }
-  if (kind === 'page') return { fill: true }
+  if (kind === 'page' || kind === 'work') return { fill: true }
   if (kind === 'sound') return { w: 1000, h: 380, grow: 1 }
   if (kind === 'file') return { w: 620, h: 420, grow: 1 }
   if (kind === 'story') return { fill: true, max: 680, tall: 1200 }
@@ -23,7 +23,7 @@ const dated = ({ src, t }) => { if (!src || !t || !/^\/(media|page)\//.test(src)
 // and for answering it: still (the picture), time, rest.
 export function fill(face, shot, { size, project }) {
   shot = { ...shot, src: dated(shot) }
-  const make = shot.demo && !shot.src ? drawn : KINDS[shot.kind] ?? file
+  const make = shot.kind === 'work' ? work : shot.demo && !shot.src ? drawn : KINDS[shot.kind] ?? file
   return make(face, shot, { size, project }) ?? {}
 }
 
@@ -173,7 +173,20 @@ function drawn(face, shot, { project }) {
   const look = () => { if (!paintIt) return; paintIt(g, cv.width, cv.height, (performance.now() - t0) / 1000); raf = on ? requestAnimationFrame(look) : 0 }
   return { play(yes) { if (yes && !on) { on = true; look() } on = yes }, fit(w, h) { const d = Math.min(2, devicePixelRatio), s = Math.min(1, 1920 / (w * d)); cv.width = Math.round(w * d * s); cv.height = Math.round(h * d * s); if (!raf) look() }, end() { on = false; cancelAnimationFrame(raf) } }
 }
-const KINDS = { image, video, sound, page, text, table, code, diff, file, log }
+// A finished piece that came with Wilds: its picture at once, and the thing itself as soon as the slab has settled.
+function work(face, shot) {
+  const cv = el('canvas', media), g = cv.getContext('2d'); face.append(cv); let it = null, box = null, piece = null, on = false, own = false, raf = 0, soon = 0, t0 = performance.now(), over = false
+  import('../demo/works/index.js').then((m) => { it = m.works[shot.work]; return it.ready() }).then(() => { if (over) return; look(); come(cv); if (own) mount() }).catch(() => { if (over) return; cv.remove(); file(face, shot) })
+  const look = () => { cancelAnimationFrame(raf); raf = 0; if (!it || over || !cv.width) return; it.still(g, cv.width, cv.height, (performance.now() - t0) / 1000); if (on && !box?.classList.contains('in')) raf = requestAnimationFrame(look) }
+  const mount = () => { clearTimeout(soon); soon = setTimeout(() => { if (!own || piece || !it || over) return; box = el('div', 'wk-piece wk-own'); face.append(box); piece = it.open(box, { seed: .4 }); come(box); keys(box) }, 620) }
+  const leave = () => { clearTimeout(soon); piece?.close(); box?.remove(); piece = box = null }
+  return { still: () => { it?.still(g, cv.width, cv.height, (performance.now() - t0) / 1000); return cv }, play(yes, me) { me = yes && me; if (yes !== on) { on = yes; if (on) look() } if (me !== own) { own = me; own ? mount() : (leave(), look()) } }, fit(w, h) { const d = Math.min(2, devicePixelRatio), s = Math.min(1, 1600 / (w * d)); cv.width = Math.round(w * d * s); cv.height = Math.round(h * d * s); look() }, end() { over = true; leave(); cancelAnimationFrame(raf) } }
+}
+// What the piece has no use for goes on to the viewer: a sideways swipe, Esc, a key.
+function keys(box) {
+  box.addEventListener('wheel', (e) => { if (!e.defaultPrevented && (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) return; e.stopPropagation() }, { passive: true })
+}
+const KINDS = { image, video, sound, page, text, table, code, diff, file, log, work }
 
 // The slab's own stone: pale, fine grained, a few darker flecks. Drawn once, repeats without a seam.
 let tile = null
