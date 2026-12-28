@@ -11,7 +11,7 @@ import { Keys, KEYS_U, KEYS } from './keys.js';
 
 const FACE = { w: 1.57, h: 0.98, y: 0.93 },
   FOOT = { h: 0.17, y: 0.325 };
-export const STONE = { w: 1.77, h: 1.53, mid: FACE.y };
+export const STONE = { w: 1.77, h: 1.53, mid: FACE.y, foot: 0.3 };
 // how wide the stone of someone who is done stands in the picture from afar, in pixels
 const LIFTED = 24;
 const FAR = { w: 64, h: 40, cols: 32, rows: 51 };
@@ -55,17 +55,20 @@ void main(){
     vec2 uu=vec2(u.x,1.-u.y); vec3 pic=lin(picture(uu,0,vP.y)); if(tier>0) pic=mix(pic,lin(picture(uu,tier,vP.z)),vP.w); pic=mix(vec3(.030,.034,.034)+vC.rgb*.10*(1.-u.y),pic,vC.a);
     // polished: the picture has its own light, and a little of the sky's
     vec3 F=normalize(cross(dFdx(vW),dFdy(vW))); float dayl=dot(irr(F),vec3(.3))*.22; vec3 g=pic*(uCut.y+dayl+vAir*.65+.5*step(.001,up1))*mix(1.,.30,cold); vec3 Rf=reflect(-V,F); float f=.03+.5*pow(1.-max(dot(F,V),0.),5.); if(tier>1&&vC.a>.5) g=mix(g,film(picture(uu,tier,vP.z)*.955)*mix(1.,.62,cold),vP.w*vC.a); g+=irr(Rf)*f*.30*(1.-.7*vAir);
-    g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g*(1.+.22*vHot),ins); }
+    // on the wall it is there to be compared: exactly the colours it was made in
+    if(vAir>0.){ vec3 s=picture(uu,0,vP.y); if(tier>0) s=mix(s,picture(uu,tier,vP.z),vP.w); g=mix(g,film(s*.965),smoothstep(0.,.25,vAir)*vC.a); }
+    g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g*(1.+.22*vHot*step(vAir,0.)),ins); }
   c+=vec3(1.,.72,.34)*vHot*(.10*r.z+.55*smoothstep(.16,.0,max(abs(l.x)-.785,abs(l.y-.93)-.49))*(1.-ins)*front); // the frame takes the light when you point at it
   // the last line of the log is cut into the foot, and lit from behind
   vec2 q=vec2(l.x/${FACE.w}+.5,(l.y-${FOOT.y})/${FOOT.h}+.5); if(tier>1&&front>.2&&min(min(q.x,1.-q.x),min(q.y,1.-q.y))>0.){ vec3 at=vec3(q.x,uCut.x+(1.-q.y)*(1.-uCut.x),vP.z);
-    vec2 ln=tier==2?texture(tNear,at).rg:texture(tHeld,at).rg; float t=ln.r; float b=(1.-clamp((ln.g-ln.r)*3.,0.,1.))*smoothstep(0.,.03,min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y)))*vP.w*(tier==3?1.-uOut.x:1.); c=mix(c,min(c*.22,vec3(.050,.038,.028)),b*.95); c+=vec3(1.0,.90,.70)*t*.95*vP.w*(tier==3?1.-uOut.x:1.); }
+    vec2 ln=tier==2?texture(tNear,at).rg:texture(tHeld,at).rg; float t=ln.r; float b=(1.-clamp((ln.g-ln.r)*3.,0.,1.))*smoothstep(0.,.03,min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y)))*vP.w*(tier==3?1.-uOut.x:1.); if(vAir>0.){ float w=1.-smoothstep(.5,.9,vHot); b*=w; t*=w; } c=mix(c,min(c*.22,vec3(.050,.038,.028)),b*.95); c+=vec3(1.0,.90,.70)*t*.95*vP.w*(tier==3?1.-uOut.x:1.); }
   if(up1>0.&&vW.y>0.){ float fr=smoothstep(.16,.02,max(abs(l.x)-.785,abs(l.y-.93)-.49))*step(.42,l.y); c=mix(c,vec3(3.6,1.75,.42)*(.7+.5*r.z),fr*(1.-ins)*(.35+.6*front)); c*=mix(vec3(1.),vec3(1.12,1.,.80),ins); } // raised: the frame burns like brass in the sun
   float rim=smoothstep(.13,.0,min(min(l.x+.885,.885-l.x),1.52-l.y)+(n1.g-.5)*.10); float edge=1.-ins; float pulse=.75+.25*sin(uTime*2.1+vSeed*9.);
   if(heat>.0){ float k=clamp(rim*1.25+vK.g*.6,0.,1.)*edge*heat*(1.-key)*(1.-joint); k*=.45+.9*r.z; c=mix(c,c*.35,heat*edge*.6*(1.-key)); c+=mix(vec3(1.9,.10,.012),vec3(4.4,1.05,.12),k*k)*k*pulse*1.35; }
+  if(vAir>0.&&heat>.0){ float e2=max(abs(l.x)-.785,abs(l.y-.93)-.49); c=mix(c,film(mix(vec3(.70,.075,.045),vec3(1.,.40,.15),clamp(smoothstep(.06,.0,e2)*.6+(r.z-.5)*1.1+(n1.g-.5)*.5,0.,1.))*(.90+.10*sin(uTime*2.1))),(1.-ins)*front*smoothstep(0.,.25,vAir)); } // on the wall they burn: seen before anything else
   if(gold>.0){ float v=smoothstep(.045,.0,abs(n1.r-.5+(r2.z-.5)*.12)-.004)+smoothstep(.020,.0,abs(min(e.x,e.y)+.020))*front; float g=clamp(v,0.,1.)*edge*gold; vec3 G=vec3(1.,.66,.20); c=mix(c,G*(S*nl*.55+am*.8)+G*S*pow(max(dot(N,normalize(uSunDir+V)),0.),9.)*.8+G*.28,g); }
   ${KEYS.light}
-  o=vec4(haze(c,vW),dist); }`;
+  o=vec4(mix(haze(c,vW),c,min(1.,vAir*4.)),dist); }`;
 const DS = `precision highp float; out vec4 o; void main(){ o=vec4(1.); }`;
 
 // a shelf of pictures the card can read, written one at a time with its smaller copies
