@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { U, COLS } from './gl.js';
 import { Tide, heave } from './tide.js';
-import { ask } from './ready.js';
+import { ask, LATE, MANY } from './ready.js';
 const clamp = (x) => Math.max(0, Math.min(1, x)),
   smooth = (a, b, x) => {
     const t = clamp((x - a) / (b - a));
@@ -50,21 +50,25 @@ export function lands({ map, terra }) {
   return { px: Uint8Array.from(a, (v) => v * 255), n, box: [B.x0, B.z0, w, d] };
 }
 
+const ENOUGH = 2500;
 /** Lets the graphics chip prepare everything that will be drawn, without holding the page up. told(0..1) as it gets on. */
 export async function warm(S, told) {
   const { renderer: r, scene, cam } = S;
   ask(r, scene, cam, S.hdr);
-  const L = [...r.info.programs];
+  const L = [...r.info.programs],
+    first = new Set([...scene.children.filter((o) => o.visible).flatMap((o) => [o.material, o.userData.depth]), ...Object.values(S.post)].map((m) => m?.isMaterial && r.properties.get(m).currentProgram).filter(Boolean));
   if (S.near) ask(r, S.near.scene, cam, S.hdr); // for later, so nobody waits for it
-  const n = L.length;
-  let ready = 0,
-    most = 1;
+  const n = L.length,
+    ready = new Set();
+  let most = 1;
   for (const t0 = performance.now(); performance.now() - t0 < 9000; ) {
-    while (ready < n && L[ready].isReady()) ready++;
+    for (const p of L) if (!ready.has(p) && p.isReady()) ready.add(p);
     S.usher.pump();
     most = Math.max(most, S.usher.left);
-    told((ready / n) * 0.6 + (1 - S.usher.left / most) * 0.4);
-    if (ready === n && !S.usher.left) break;
+    told((ready.size / n) * 0.6 + (1 - S.usher.left / most) * 0.4);
+    if (ready.size === n && !S.usher.left) break;
+    // a chip that is busy with something else: what is seen first has to be there, the rest follows when the islands stand
+    if (performance.now() - t0 > ENOUGH && !S.usher.must && [...first].every((p) => ready.has(p))) break;
     await new Promise((f) => setTimeout(f, 4));
   }
   S.usher.on = false;
@@ -79,6 +83,19 @@ export async function drawn(S) {
   g.deleteSync(f);
 }
 
+/** The same, one after another. A chip that answers late although it has little to do is busy with something else: then not every answer is waited for. */
+const answers = (S) => {
+  const L = [];
+  let many = 1;
+  return async () => {
+    L.push(drawn(S));
+    if (L.length < many) return new Promise((f) => setTimeout(f));
+    const t = performance.now();
+    await L.shift();
+    if (performance.now() - t > LATE) many = MANY;
+  };
+};
+
 /**
  * Behind the sea, before anything rises: the world as it will stand, a few things at a time on a few points of the picture. Every
  * mesh and texture is on the chip after it, and every way of drawing has been used once, so the rise has nothing left to wait for.
@@ -86,6 +103,7 @@ export async function drawn(S) {
 export async function prime(S) {
   const { renderer: r, scene, cam, view, post, dark } = S,
     was = { ...view },
+    answer = answers(S),
     t0 = performance.now();
   Object.assign(view, S.home());
   // the pictures that can be read from there
@@ -108,7 +126,7 @@ export async function prime(S) {
       if (depth) for (const o of part) o.material = o.userData.lit;
       all.forEach((o, i) => (o.visible = seen[i]));
       r.setRenderTarget(null);
-      await drawn(S);
+      await answer();
     };
   for (let i = 0; i < L.length; i += 5) {
     const part = L.slice(i, i + 5),
@@ -116,7 +134,7 @@ export async function prime(S) {
     await look(part, post.hdr);
     if (dim.length) await look(dim, dark, true);
   }
-  await post.rehearse(() => drawn(S));
+  await post.rehearse(answer);
   Object.assign(view, was);
   // what a close look needs, if there is still time for it. otherwise it follows when everything stands
   while (S.near && performance.now() < 2600) {

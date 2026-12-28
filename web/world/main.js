@@ -334,7 +334,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
   // the fine things come one at a time, so that no single frame has to take them all
   const close = still ? null : { scene: kit({ ...team.agents[0], role: 'lead', rank: 2, seed: .4 }, GI, shown.agents.texture), go(rest) { const k = close.scene; S.near = null; return rehearse({ r: renderer, scene: k, cam, lit: post.hdr, dark: shL.rt, rest }); } }; close?.scene.add(stages.near());
   const detail = async ([pb, rh, fh, ph, pj]) => {
-    const rest = () => still || next(); if (!still) await S.near?.go(next);
+    const rest = () => still || next(); if (!still) { if (usher.left) await usher.rest(next); await S.near?.go(next); }
     parts = new Parts(pb, pj, shown.agents.texture, scene); dirty = true; if (!still) await rest();
     for (const more of [() => terra.detail(rh), () => far.load(fh, 0), () => props.load(ph, 0)]) { more(); focusAt.set(1e9, 0, 0); dirty = true; if (!still) await rest(); }
     for (const k of ['lo', 'hi']) { const c = await carving(k); if (S._dead) return; if (!still) await hand(renderer, c.tex); stages.detail(c, k); focusAt.set(1e9, 0, 0); dirty = true; if (!still) await rest(); }
