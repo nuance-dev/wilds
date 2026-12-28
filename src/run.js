@@ -1,5 +1,5 @@
 // Finding and starting other programs, on any system.
-import { spawn, spawnSync } from 'node:child_process'
+import { spawn } from 'node:child_process'
 import { accessSync, constants, existsSync, readFileSync, realpathSync } from 'node:fs'
 import { delimiter, join, resolve, win32 } from 'node:path'
 import { user } from './home.js'
@@ -9,16 +9,19 @@ const usual = windows
   ? [join(process.env.APPDATA ?? user, 'npm'), join(user, '.local', 'bin'), join(user, '.bun', 'bin'), join(process.env.LOCALAPPDATA ?? user, 'Programs')]
   : [join(user, '.local', 'bin'), join(user, '.claude', 'local'), join(user, '.opencode', 'bin'), join(user, '.bun', 'bin'), join(user, '.npm-global', 'bin'), join(user, '.volta', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
 
-// Started from an icon, an app gets a short PATH. The person's own shell knows the full one.
-let shellPath
-function fullPath() {
-  if (shellPath !== undefined) return shellPath
-  shellPath = ''
-  if (!windows && process.env.SHELL) {
-    const asked = spawnSync(process.env.SHELL, ['-lic', 'printf "<<%s>>" "$PATH"'], { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] })
-    shellPath = asked.stdout?.match(/<<([^>]*)>>/)?.[1] ?? ''
-  }
-  return shellPath
+// Started from an icon, an app gets a short PATH. The person's own shell knows the full one,
+// but some take seconds to answer, so nothing waits for it unless it has to.
+let shellPath = '', asking
+export function askShell() {
+  return (asking ??= windows || !process.env.SHELL ? Promise.resolve() : new Promise((done) => {
+    let out = ''
+    const child = spawn(process.env.SHELL, ['-lic', 'printf "<<%s>>" "$PATH"'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    const timer = setTimeout(() => child.kill('SIGKILL'), 20_000)
+    const end = () => { clearTimeout(timer); shellPath = out.match(/<<([^>]*)>>/)?.[1] ?? ''; done() }
+    child.stdout.on('data', (part) => { out += part })
+    child.on('error', end)
+    child.on('close', end)
+  }))
 }
 
 function lookIn(dirs, name) {
@@ -34,7 +37,7 @@ const found = new Map()
 export function findProgram(name) {
   if (found.get(name) && existsSync(found.get(name))) return found.get(name)
   const path = lookIn((process.env.PATH ?? '').split(delimiter).filter(Boolean), name)
-    ?? lookIn(usual, name) ?? lookIn(fullPath().split(delimiter).filter(Boolean), name)
+    ?? lookIn(usual, name) ?? lookIn(shellPath.split(delimiter).filter(Boolean), name)
   if (path) found.set(name, path)
   return path
 }

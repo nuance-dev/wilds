@@ -7,9 +7,9 @@ import { user, version } from '../home.js'
 import { Recorder, Tape } from '../history.js'
 import { withFiles } from '../mail.js'
 import { findProgram, run, start } from '../run.js'
-import { hash, isImage, isSound, personWords, short, unwrap } from '../text.js'
+import { firstLine, hash, isImage, isSound, personWords, short, unwrap } from '../text.js'
 import { overSocket, webSocket } from '../ws.js'
-import { Rollouts } from './rollouts.js'
+import { jobOf, Rollouts } from './rollouts.js'
 
 const list = (dir) => { try { return readdirSync(dir) } catch { return [] } }
 const WEEK = 7 * 86_400
@@ -153,7 +153,7 @@ export class Codex {
       app: 'codex', cwd: thread.cwd, fromDisk: false, boss: thread.parentThreadId ? `codex:${thread.parentThreadId}` : null, kind: thread.agentRole ?? '', nick: thread.agentNickname,
       started: thread.createdAt * 1000, can, ...(thread.model && { model: thread.model }),
       phase: active ? 'work' : known?.phase ?? 'done', moved: Math.max(known?.moved ?? 0, thread.updatedAt * 1000),
-      ...(thread.name || !known?.task ? { task: short(thread.name || thread.preview || 'Settling in', 56) } : {}),
+      ...(thread.name || !known?.task ? { task: short(thread.name || jobOf(thread) || firstLine(personWords(thread.preview), 56) || 'Settling in', 56) } : {}),
     })
     if (!known && thread.parentThreadId) {
       const boss = this.world.get(`codex:${thread.parentThreadId}`)

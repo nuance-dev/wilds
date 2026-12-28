@@ -12,7 +12,7 @@ const dir = mkdtempSync(join(tmpdir(), 'wilds-world-'))
 const MINUTE = 60_000
 function fresh(name) {
   const clock = { now: 1_800_000_000_000 }
-  const world = new World({ file: join(dir, `${name}.json`), now: () => clock.now })
+  const world = new World({ file: join(dir, `${name}.json`), now: () => clock.now, passing: () => false })
   const work = new Work(world, { keep: () => 'k', keepData: () => 'k', alive: async () => false })
   return { clock, world, work, see: (id) => { world.tick(); return world.all().agents.find((agent) => agent.id === id) } }
 }

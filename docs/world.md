@@ -84,9 +84,8 @@ await w.hire({ project, role, text, app? })
 await w.tell(text, files)                 // to the coordinator: it picks who does what
 ```
 
-`w.open(id)` opens a Shot in the person's own app for it, a project's folder, or an agent in the
-app it lives in. Codex opens the very conversation. Claude Code has no link for that, so it opens
-in the agent's folder. Without the app, the folder opens. Same answer as an act.
+`w.open(id)` opens a Shot in the person's own app for it, a project's folder, or an agent's
+own conversation. Only Codex has a link for that. For everyone else the project's folder opens. Same answer as an act.
 
 `w.rename(id, name)` gives an agent or a project the person's own name for it. It stays through
 restarts and tidying, and an empty name brings the old one back. Same answer as an act.

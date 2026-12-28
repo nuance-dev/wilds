@@ -125,7 +125,7 @@ export class Hub {
   }
 
   // A piece of work opens in the person's own app for it, a project as its folder,
-  // and an agent in the app it lives in, at its own conversation where the app allows that.
+  // and an agent's own conversation where its app has a link for that.
   open(id) {
     if (this.world.has(id)) {
       const raw = this.world.get(id)

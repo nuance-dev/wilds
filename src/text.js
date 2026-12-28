@@ -84,13 +84,22 @@ export function localPages(text) {
 // Apps wrap what a person typed in blocks of their own: <context>…</context> before it, or
 // <message>…</message> around it. This finds the person's words, or nothing if there are none.
 const machine = /^(system|command|local-command|bash|task-notification|environment|user_instructions|skills?_|permissions|instructions$|turn_aborted|ide_|session|project-memory|user_memory|memory|subagent|hook|function|tool|agent-|recommended|attached|available|teammate|coordinator|relay|peer|project_|artifact-)/i
+// Words inside a wrapper have their signs written as codes, sometimes twice over.
+const signs = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+function plain(text) {
+  for (let i = 0; i < 3 && /&(#\d+|#x[\da-f]+|amp|lt|gt|quot|apos|nbsp);/i.test(text); i++) {
+    text = text.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|lt|gt|quot|apos|nbsp));/gi, (all, n, x, name) => (name ? signs[name.toLowerCase()] : String.fromCodePoint(Math.min(n ? Number(n) : parseInt(x, 16), 0x10ffff))))
+  }
+  return text
+}
+
 export function personWords(text) {
   const all = String(text ?? '').slice(0, 200_000).trim()
   const people = [...all.matchAll(/<(message|cited)\b[^>]*(?:from="human"|author="user")[^>]*>/g)]
   const typed = people.find(([tag]) => tag.includes('trigger="true"')) ?? people.at(-1)
   if (typed) {
     const from = typed.index + typed[0].length, to = all.indexOf(`</${typed[1]}`, from)
-    return all.slice(from, to < 0 ? undefined : to).trim()
+    return plain(all.slice(from, to < 0 ? undefined : to)).trim()
   }
   const order = all.match(/^<command-(?:name|message)>[\s\S]{0,400}?<command-args>([\s\S]*?)<\/command-args>/)
   if (order) return order[1].trim()
