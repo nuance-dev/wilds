@@ -8,7 +8,7 @@ const flat = (content) => (typeof content === 'string' ? content : (content ?? [
 
 function plan(newest, answered, tools) {
   const words = newest
-  const order = [...words.matchAll(/DO (\w+) (\{.*\})/g)].at(-1)
+  const order = [...words.matchAll(/DO (\w+) (\{.*?\})/g)].at(-1)
   if (order && !answered && tools.includes(order[1])) return { tool: order[1], input: JSON.parse(order[2]) }
   const list = !answered && tools.includes('StructuredOutput') && words.match(/\{"projects".*\}/)?.[0]
   if (list) {
