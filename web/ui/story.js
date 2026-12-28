@@ -1,7 +1,6 @@
 // Everything one agent was asked, made and was told, oldest first. It waits past the agent's last piece
 // of work, and nothing in the world points at it. Agents wrote most of this, so words only become text.
 const el = (tag, cls, more) => Object.assign(document.createElement(tag), { className: cls ?? '' }, more)
-const APPS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' }
 
 // Your words, what was made, how it ended, and the last thing said before you spoke again. Not each step between.
 export function chapters(lines) {
@@ -31,7 +30,7 @@ export function story(face, { agent: a, w, thumb, open }) {
       }
       if (l.shots?.length) { const row = el('div', 'wk-made'); for (const s of l.shots) { const b = el('button', 'wk-own', { type: 'button', shot: s, onclick: () => open(s) }); b.setAttribute('aria-label', s.alt || s.kind); row.append(b); seen.observe(b) } body.append(row) }
     }
-    const foot = el('footer'); if (w.open && w.world.mode === 'live') for (const [name, id] of [[APPS[a.app], a.id], [w.project(a.project)?.name, a.project]]) if (name && id) {
+    const foot = el('footer'); if (w.open && w.world.mode === 'live') for (const [name, id] of [[a.app === 'codex' && 'Codex', a.id], ['Folder', a.project]]) if (name && id) { // only Codex can be opened at one conversation
       const b = el('button', 'wk-own', { type: 'button', textContent: name }); b.onclick = async () => { const r = await w.open(id).catch(() => null); b.classList.toggle('no', !r?.ok); setTimeout(() => b.classList.remove('no'), 700) }; foot.append(b) }
     if (foot.childNodes.length) box.append(foot)
     box.scrollTop = 1e7; requestAnimationFrame(() => { box.scrollTop = 1e7; box.classList.add('in') })
