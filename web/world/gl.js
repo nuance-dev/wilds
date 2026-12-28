@@ -10,7 +10,7 @@ export const U = {                            // uniforms shared by reference
   uSH: { value: Array.from({ length: 9 }, () => new V3()) },
   tShC: { value: null }, tShL: { value: null }, uShC: { value: new THREE.Matrix4() }, uShL: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector4(1 / 2048, 10, 30, 0) },
   uCam: { value: new V3() }, uPix: { value: 0.001 }, tWood: { value: null }, tRock: { value: null }, tEnv: { value: null }, uHaze: { value: new THREE.Vector4(26, .0125, 1, 0) }, uShL2: { value: new THREE.Vector4(.06, .02, 0, 0) },
-  tSink: { value: null }, uSink: { value: new THREE.Vector4(0, 0, 0, 0) }, tLight: { value: null }, uLand: { value: new THREE.Vector4() }, uLight: { value: 0 }, uPool: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uGod: { value: new THREE.Vector2() }, // how far each island is still under the sea (opening.js)
+  tSink: { value: null }, uSink: { value: new THREE.Vector4(0, 0, 0, 0) }, tLight: { value: null }, uLand: { value: new THREE.Vector4() }, uLight: { value: 0 }, uPool: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uGod: { value: new THREE.Vector4() }, // how far each island is still under the sea (opening.js)
 };
 // r: metres under. g: still wet, 0 to 1. b: rising, 0 to 1. Everything on an island keeps its own place and light; only where it is drawn goes down.
 export const SINK = /* glsl */`uniform highp sampler2D tSink; uniform highp vec4 uSink; vec3 sunk(highp vec2 p){ if(uSink.z==0.) return vec3(0.); return textureLod(tSink,(p-uSink.xy)*uSink.zw,0.).rgb; }`;
