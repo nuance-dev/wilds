@@ -14,7 +14,7 @@ export class Pictures {
     const rows = Math.max(3, Math.min(12, Math.ceil((many + 4 * Math.min(many, 14)) / 8)));
     this.isles = new Sheet(renderer, { cols: 8, rows, w: 320 * k, h: 184 * k });
     this.agents = new Sheet(renderer, { cols: COLS, rows: COLS, w: 320 * k, h: 200 * k });
-    this.big = new Sheet(renderer, { cols: 1, rows: 1, w: phone ? 960 : 1280, h: phone ? 544 : 720 });
+    this.big = new Sheet(renderer, { cols: 1, rows: 1, w: phone ? 960 : 1280, h: phone ? 544 : 720, live: true });
     this.agents.put(0, (g, w, h) => {
       g.fillStyle = '#1d2322';
       g.fillRect(0, 0, w, h);
@@ -110,6 +110,7 @@ export class Pictures {
   hold(e, time) {
     this.held = e;
     this.when = time;
+    if (this.stages?.get(e.id)?.t >= 0) return; // it is changing: the small one is shown until the light has gone through
     if (this.big.put(0, (g, w, h) => paintShot(g, w, h, e.shot, e.shot ? {} : this.says(e.id), time)) !== false) this.stages?.big(e.id);
     else this.wait = 1;
   }
@@ -161,11 +162,6 @@ export class Pictures {
       const e = this.L.find((q) => q.id === id);
       if (e) this.isle(e, time);
     }
-    const h = this.held;
-    if (h && (this.wait || (moves(h.shot) && time - this.when > LIVE))) {
-      this.wait = 0;
-      this.hold(h, time);
-    }
     if (frame % 3 && this.at.size > 0) return;
     const L = want.slice(0, COLS * COLS - 1);
     for (const a of L) {
@@ -198,6 +194,13 @@ export class Pictures {
       else if (q && v > score && v > 0.12) [best, score] = [[c, q, s, id], v];
     }
     if (best) this.paint(...best, time);
+  }
+  // before a frame is drawn: the large picture lives
+  look(time) {
+    const h = this.held;
+    if (!h || !(this.wait || (moves(h.shot) && time - this.when > LIVE))) return;
+    this.wait = 0;
+    this.hold(h, time);
   }
   paint(c, q, s, id, time) {
     c.t = time;

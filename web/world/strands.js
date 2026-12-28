@@ -38,6 +38,7 @@ ${flat ? /* glsl */`  vec3 nn=normalize(N-tn*dot(N,tn)); float tw=aN.w*3.1416*t+
 : /* glsl */`  vec3 sd=normalize(cross(tn,vd)+1e-5); float px=length(uCam-p)*uPix; ${depth ? 'w=max(w,uPix);' : 'w=max(w,px*.62);'} p+=sd*x*w; `}
   vW=p; vT=tn; vN=N; vC=mix(aC.rgb,aD.rgb,smoothstep(.05,.95,t)); vP=vec4(x,t,a3.w-rig,p.y-ST(0).y); vK=vec4(ty,seed,aC.a,aD.a);
   float grow=ST(5).z; if(grow>.001){ float m=vn(p*4.1+seed*.6)+vn(p*13.)*.4; float up=clamp(nl.y*.6+A.y/s1.x*.55+.25,0.,1.); vC=mix(vC,mix(vec3(.22,.28,.12),vec3(.40,.46,.20),r2)*(.6+.6*t),smoothstep(.06,-.10,m*.72-grow*up)*.92); }
+  { float lit=ST(5).w; vC=mix(vec3(dot(vC,vec3(.33,.45,.22)))*vec3(.70,.72,.76),vC,mix(.42,1.,lit)); }
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); if(hide>.995||s9.w>.5) gl_Position=vec4(2.,2.,2.,1.);
 }`;
 const FRAG = (flat) => /* glsl */`
