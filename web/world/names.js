@@ -10,14 +10,14 @@ const FONT = (s) => `600 ${s}px "Host Grotesk", Host, system-ui, sans-serif`,
   LINE = 1.02, // from one line to the next, in letters
   clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
-const VS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 position; in vec4 iA,iB,iC; in vec3 iD; uniform mat4 viewMatrix,projectionMatrix; uniform float uNameOn; ${FIELD}
+const VS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 position; in vec4 iA,iB,iC; in vec3 iD; flat out float vL; uniform mat4 viewMatrix,projectionMatrix; uniform float uNameOn; ${FIELD}
 out vec2 v; out vec3 vW; flat out float vA; flat out vec2 vK;
-void main(){ vec2 q=position; vA=iD.y*(iC.x<.5?uNameOn:1.); vK=iC.xy; vec3 p=vec3(iA.x+(q.x-.5)*iA.z*iD.x,.10,iA.y+(1.-q.y)*iA.w*iD.x); if(iC.x>.5) p.y=max(landH(p.xz),iC.z-.05)+.05;
+void main(){ vec2 q=position; vA=iD.y*(iC.x<.5?uNameOn:1.); vK=iC.xy; vL=iD.z; vec3 p=vec3(iA.x+(q.x-.5)*iA.z*iD.x,.10,iA.y+(1.-q.y)*iA.w*iD.x); if(iC.x>.5) p.y=max(landH(p.xz),iC.z-.05)+.05;
   vW=p; v=iB.xy+q*iB.zw; gl_Position=vA<.01?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(p,1.); }`;
-const FS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in float vA; flat in vec2 vK; out vec4 o; uniform sampler2D tName,tNoise; ${LIGHT}${NOISE}${SHQ}
+const FS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in float vA; flat in vec2 vK; flat in float vL; out vec4 o; uniform sampler2D tName,tNoise; ${LIGHT}${NOISE}${SHQ}
 void main(){ float ground=vK.x; vec2 w=vW.xz; vec3 n=texture(tNoise,w*.55).rgb,n2=texture(tNoise,w.yx*1.9+uTime*.006*(1.-ground)).rgb; vec2 q=v+(n.rg-.5)*.0011*(1.-ground);
   float t=texture(tName,q).r,a=smoothstep(.32,.60,t+(n.r-.5)*.30+(n2.g-.5)*.34)*vA; if(a<.004) discard;
-  vec3 N=vec3(0,1,0); float sh=mix(1.,shQ(vW,N,.05),mix(.25,1.,ground)); vec3 c=mix(vec3(.86,.88,.84),vec3(.30,.035,.018),vK.y)*(uSunCol*sh*uSunDir.y+irr(N)); a*=.94; o=vec4(haze(c,vW)*a,a); }`;
+  vec3 N=vec3(0,1,0); float sh=mix(1.,shQ(vW,N,.05),mix(.25,1.,ground)); vec3 c=mix(vec3(.86,.88,.84),vec3(.30,.035,.018),vK.y)*(uSunCol*sh*uSunDir.y+irr(N)); c=mix(c,vec3(3.4,1.25,.34)*(.75+.5*n2.b),vL); a*=.94; o=vec4(haze(c,vW)*a,a); }`;
 
 export class Names {
   constructor(scene, terra, team, { stones = [] } = {}) {
@@ -195,7 +195,7 @@ export class Names {
     // other places near the same shore, for when a mountain or another name is in front of the first
     e.spots = [[e.x, e.z]];
     if (e.sea)
-      for (const [, x, z] of all.filter((q) => q[0] < best[0] + 4).sort((a, b) => a[0] - b[0])) if (e.spots.length < 5 && e.spots.every((q) => Math.abs(q[0] - x) > w * 0.2 || Math.abs(q[1] - z) > d * 0.8)) e.spots.push([x, z]);
+      for (const [, x, z] of all.filter((q) => q[0] < best[0] + 4).sort((a, b) => a[0] - b[0])) if (e.spots.length < 7 && e.spots.every((q) => Math.abs(q[0] - x) > w * 0.2 || Math.abs(q[1] - z) > d * 0.8)) e.spots.push([x, z]);
     if (!c) I.name = { x: e.x, z: e.z + e.d / 2, w: e.w, h: e.d };
   }
   /** where the world is first seen from. Every name finds its place again, so that as many as can be are in view */
@@ -219,6 +219,12 @@ export class Names {
       iD.setXYZ(i, e.size, e.a, 0);
     });
     for (const k in this.at) this.at[k].needsUpdate = true;
+  }
+  /** the name of this place takes the light: you point at it, or are typing it. null for none */
+  hover(key) {
+    if (key === this.hot) return;
+    this.hot = key;
+    this.wait = 0;
   }
   rename(key, name) {
     const e = this.L.find((q) => q.g.key === key);
@@ -266,7 +272,7 @@ export class Names {
           break;
         }
     }
-    return n > (this.map ? 4 : 1);
+    return n > (this.map ? 2 : 1);
   }
   /** quiet: nobody should be named now, because you are looking at someone or at a work */
   step(dt, cam, W, H, quiet, all) {
@@ -278,13 +284,15 @@ export class Names {
     if (this.wait <= 0 || all) {
       this.wait = 0.12;
       const taken = this.block ? [...this.block] : []; // what floats above the land comes first
+      if (this.map) this.people = this.crowds();
       this.order ||= [...this.L].sort((a, b) => b.rank - a.rank);
-      for (const e of this.order) {
+      const hot = this.hot != null && this.order.find((e) => e.g.key === this.hot);
+      for (const e of hot ? [hot, ...this.order.filter((q) => q !== hot)] : this.order) {
         e.want = 0;
         if (quiet) continue;
         // it only moves while nobody can see it
         const spots = e.a < 0.05 && e.spots?.length > 1 ? e.spots : [null];
-        for (const at of spots) if (this.fits(e, at, taken, W, H)) break;
+        if (![1, 0.76].some((less) => spots.some((at) => this.fits(e, at, taken, W, H, less)))) continue;
       }
     }
     if (this.moved) this.fill((this.moved = false));
@@ -294,16 +302,44 @@ export class Names {
     this.L.forEach((e, i) => {
       const a = e.a + (e.want - e.a) * f,
         s = e.a < 0.02 ? (e.aim ?? e.k) : e.size + ((e.aim ?? e.k) - e.size) * f;
-      if (Math.abs(a - e.a) + Math.abs(s - e.size) < 1e-4) return;
+      const lit = e.g.key === this.hot ? 1 : 0,
+        l = (e.l || 0) + (lit - (e.l || 0)) * (all ? 1 : 1 - Math.exp(-dt * 10));
+      if (Math.abs(a - e.a) + Math.abs(s - e.size) + Math.abs(l - (e.l || 0)) < 1e-4) return;
+      e.l = l;
       e.a = a;
       e.size = s;
-      D.setXYZ(i, s, a, 0);
+      D.setXYZ(i, s, a, l);
       any = true;
     });
     if (any) D.needsUpdate = true;
   }
+  // from high above a name keeps off the places where people live, as they stand on the glass
+  over(R, e) {
+    if (e.c) return false;
+    const c = this.cam.position,
+      far = Math.hypot(c.x - e.x, c.z - e.z);
+    return this.people.some((p) => p[2] < far && p[0] > R[0] - 2 && p[0] < R[2] + 2 && p[1] > R[1] && p[1] < R[3]);
+  }
+  crowds() {
+    const L = [],
+      c = this.cam.position,
+      p = this.p;
+    for (const q of this.terra.map.cells)
+      for (const [x, z] of [[0, 0], [-0.6, 0], [0.6, 0], [0, 0.6], [0, -0.6]]) {
+        p.set(q.x + x * q.r, q.y + 0.6, q.z + z * q.r).project(this.cam);
+        L.push([((p.x + 1) / 2) * this.W, ((1 - p.y) / 2) * this.H, Math.hypot(c.x - q.x, c.z - q.z)]);
+      }
+    for (const I of this.terra.map.isles)
+      for (const M of I.lands || [])
+        if (M.top)
+          for (const k of [1, 0.6]) {
+            p.set(M.x + M.top.x, M.top.y * k, M.z + M.top.z).project(this.cam);
+            L.push([((p.x + 1) / 2) * this.W, ((1 - p.y) / 2) * this.H, Math.hypot(c.x - M.x, c.z - M.z)]);
+          }
+    return L;
+  }
   // is there room for it here, and is it in view?
-  fits(e, at, taken, W, H) {
+  fits(e, at, taken, W, H, less = 1) {
     const was = [e.x, e.z];
     if (at) [e.x, e.z] = at;
     const no = () => {
@@ -317,10 +353,10 @@ export class Names {
       least = e.c ? 9 : 11,
       most = e.c ? 24 : 40;
     if (e.c && px < 7.5) return no();
-    const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1);
+    const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1) * less;
     if ((px * k) / e.k < (e.c ? 7 : 5)) return no();
     R = this.box(e, k);
-    if (!R || this.hidden(e, k) || taken.some((q) => R[0] < q[2] + 6 && R[2] > q[0] - 6 && R[1] < q[3] + 3 && R[3] > q[1] - 3)) return no();
+    if (!R || this.hidden(e, k) || (this.map && this.over(R, e)) || taken.some((q) => R[0] < q[2] + 6 && R[2] > q[0] - 6 && R[1] < q[3] + 3 && R[3] > q[1] - 3)) return no();
     taken.push(R);
     e.want = 1;
     e.aim = k;

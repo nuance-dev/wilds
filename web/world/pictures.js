@@ -82,7 +82,11 @@ export class Pictures {
     const L = this.shows(e.id),
       key = (s) => (s ? s.id + ' ' + s.t + ' ' + (s.src || '') : 'none');
     const ok = this.isles.put(e.i, (g, w, h) => paintShot(g, w, h, L[0], L[0] ? {} : this.says(e.id), time));
-    if (ok === false) this.todo.add(e.id);
+    if (ok === false) {
+      this.todo.add(e.id);
+      // until the picture has come, it says what is going on: never an empty black face
+      if (!e.key) this.isles.put(e.i, (g, w, h) => paintShot(g, w, h, null, this.says(e.id), time));
+    }
     e.shot = L[0] || null;
     e.key = key(L[0]);
     const had = new Set(L[0] ? [L[0].src || L[0].id] : []);
@@ -93,7 +97,10 @@ export class Pictures {
       if (s) had.add(s.src || s.id);
       q.shot = s;
       if (q.key === k && s) continue;
-      if (this.isles.put(q.i, (g, w, h) => paintShot(g, w, h, s, s ? {} : this.says(q.id), time)) === false) this.todo.add(e.id);
+      if (this.isles.put(q.i, (g, w, h) => paintShot(g, w, h, s, s ? {} : this.says(q.id), time)) === false) {
+        this.todo.add(e.id);
+        if (!q.key) this.isles.put(q.i, (g, w, h) => paintShot(g, w, h, null, this.says(q.id), time));
+      }
       else q.key = k;
       q.ok = true;
     }

@@ -111,6 +111,7 @@ export class Work {
     const raw = this.world.get(id)
     if (!raw) return
     raw.phase = 'done'
+    raw.turns ||= 1 // only the end of a long conversation was read
     raw.running = null
     raw.moved = Math.max(raw.moved, t ?? this.world.now())
     const asking = lastQuestion(text)
