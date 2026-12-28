@@ -1,5 +1,5 @@
 // Any shot, drawn on a canvas: a picture, a frame of film, or words set as a screen. This is the only door between the world and demo/.
-import { clamp, hash } from './util.js';
+import { clamp, fit, hash } from './util.js';
 
 const INK = '#e9e2d3',
   DIM = '#a39a88',
@@ -67,13 +67,6 @@ export { moves };
 // can a worker paint it, without the page?
 export const portable = (shot) => !shot || (!workOf(shot) && (shot.demo ? whole && shot.demo !== 'look' : !shot.src || shot.kind === 'text'));
 
-function cover(g, el, w, h) {
-  const W = el.videoWidth || el.naturalWidth || 1,
-    H = el.videoHeight || el.naturalHeight || 1,
-    s = Math.max(w / W, h / H),
-    tall = H / W > 1.1; // a phone screen shows its top, not its middle
-  g.drawImage(el, (w - W * s) / 2, tall ? 0 : (h - H * s) / 2, W * s, H * s);
-}
 const cut = (g, s, w) => {
   if (g.measureText(s).width <= w) return s;
   while (s.length > 1 && g.measureText(s + '…').width > w) s = s.slice(0, -1);
@@ -249,7 +242,7 @@ export function paintShot(g, w, h, shot, agent, t) {
       const m = media(shot);
       if (m.bad) carved(g, w, h, agent);
       else if (!m.ok) return false;
-      else cover(g, m.el, w, h);
+      else fit(g, m.el, w, h);
     } else words(g, w, h, shot);
   } catch {
     g.fillStyle = SLATE;

@@ -454,7 +454,8 @@ export class Names {
     R = this.box(e, k);
     e.off = o0;
     if (still) {
-      const hit = !R || R[0] < 10 || R[2] > W - 10 || R[3] > H - 6 || this.coasts.some((q) => R[0] < q[2] && R[2] > q[0] && R[1] + 3 < q[3] && R[3] > q[1]) || taken.some((q) => R[0] < q[2] + 14 && R[2] > q[0] - 14 && R[1] < q[3] + 8 && R[3] > q[1] - 8);
+      const rim = Math.max(10, W * 0.026); // clear of the edge of the picture
+      const hit = !R || R[0] < rim || R[2] > W - rim || R[3] > H - 6 || this.coasts.some((q) => R[0] < q[2] && R[2] > q[0] && R[1] + 3 < q[3] && R[3] > q[1]) || taken.some((q) => R[0] < q[2] + 14 && R[2] > q[0] - 14 && R[1] < q[3] + 8 && R[3] > q[1] - 8);
       if (hit) return no();
     } else if (R && this.map && !this.lax && (R[0] < 4 || R[2] > W - 4)) return no(); // whole, if there is a place for it
     else if (!R || (this.map && !(this.many && this.must.has(e)) && this.over(R, e)) || taken.some((q) => R[0] < q[2] + air && R[2] > q[0] - air && R[1] < q[3] + air / 2 && R[3] > q[1] - air / 2) || this.hidden(e, k, off)) return no();

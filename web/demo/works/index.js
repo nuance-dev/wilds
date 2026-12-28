@@ -4,6 +4,7 @@
 //                                    What takes the chip long to prepare is a photograph here, and alive once you open it
 //   works[name].open(el, { seed })   mounts the real thing in `el` and returns { close() }
 //   works[name].ready()              resolves when still() can paint
+import { fit } from '../../world/util.js';
 
 const list = {
   hand: ['A new hand', 'object'],
@@ -65,8 +66,9 @@ export const works = Object.fromEntries(
             if (window.__still && !PAGES.includes(name)) wake();
             const p = shown();
             if (!p.naturalWidth) return false;
+            if (PAGES.includes(name)) return (fit(ctx, p, w, h), true);
             // looked at from close by, it comes a little nearer while the piece itself gets ready
-            const near = w < 900 || PAGES.includes(name) ? 1 : 1 + (NEAR - 1) * (1 - Math.exp(-t / 3)),
+            const near = w < 900 ? 1 : 1 + (NEAR - 1) * (1 - Math.exp(-t / 3)),
               k = Math.max(w / p.naturalWidth, h / p.naturalHeight) * near,
               [a, b] = [p.naturalWidth * k, p.naturalHeight * k];
             ctx.imageSmoothingQuality = 'high';
