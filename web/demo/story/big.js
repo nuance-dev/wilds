@@ -10,9 +10,9 @@ export const game = {
     dune: [
       'the first dune',
       'the third dune',
-      'the broken arch',
+      'the dry well',
       'the long slope',
-      'the twin towers',
+      'the old arch',
       'the last climb',
       'the salt flat',
       'the ruins',
@@ -159,7 +159,7 @@ export const game = {
         ['level', '{dune} at night', { day: 'night' }],
         ['frame', '{dune}, night', { day: 'night', where: '{dune}' }],
       ],
-      ['Ship the night level today?', 'Ship', 'One more pass', 'It runs well. The towers are still plain.'],
+      ['Ship the night level today?', 'Ship', 'One more pass', 'It runs well. The arch is still plain.'],
     ],
     nightfind: [
       'judge',
@@ -498,7 +498,7 @@ export const flood = {
   look: 'map',
   tint: '#2f7fb5',
   words: {
-    river: ['the Alder', 'the Mill beck', 'the Long Water', 'the Tannery cut', 'the Otter', 'the Upper Wend', 'the Black burn', 'the Low Wend'],
+    river: ['the Alder', 'the Mill beck', 'the Long Water', 'the Tannery cut', 'the Otter', 'the Upper Wend', 'the Black beck', 'the Low Wend'],
     street: ['Mill Lane', 'Lowgate', 'Tanner Row', 'Bridge End', 'Duck Street', 'the school road', 'Weir Close', 'Chapel Steps'],
   },
   lead: ['Agreeing on one map', 'Asking what if it rains twice', 'Sending two back to the gauges', 'Reading every warning'],
