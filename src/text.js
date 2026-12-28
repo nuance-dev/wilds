@@ -26,13 +26,14 @@ export const readable = (text) => String(text ?? '')
   .replace(/!?\[([^\]\n]*)\]\((?:<[^>\n]*>|[^()\s]*(?:\([^()\s]*\)[^()\s]*)*)\)/g, '$1')
   .replace(/<?\bhttps?:\/\/[^\s<>"'`)\]]+>?/gi, (url) => { const [, open, address, end] = url.match(/^(<?)(.*?)([.,;:!?]*)>?$/); return placeOf(address) + end })
   .replace(/(^|[\s("'`])(?:file:\/\/)?(?:~|[A-Za-z]:)?(?:[\\/][\w@%+.-]+){2,}[\\/]?(?=$|[\s)"'`,;:!?.])/g, (path, before) => before + basename(path.trim().replaceAll('\\', '/').replace(/["'`(]/g, '')))
+  .replace(/(^|[\s("'`])(?:\.{0,2}[\w@%+.-]*\/)+([\w@%+.-]+\.[a-z]\w{0,4})(?=$|[\s)"'`,;:!?.])/gi, '$1$2')
 
 // Words a person would say, and not data, code or what a program printed.
 export const isSpeech = (line) => {
   const text = String(line ?? '').trim(), letters = text.match(/[\p{L}\p{M}]/gu)?.length ?? 0
   return letters > 1 && letters / text.replace(/\s/g, '').length > 0.6
     && !/^([{}<>$|\\/]|\[["{\d[]|[\w-]+=\S|["'][\w-]+["']\s*:|(at|import|const|let|var|function|export|return)\s.*[;{]|(npm|yarn|pnpm|error|warn(ing)?|info|debug|traceback)[\s:!]+(err|warn|info|\(|\[|\w+\/))/i.test(text)
-    && !/[;{}]$|=>|\S{45,}/.test(text)
+    && !/^\S+\.[a-z]\w{0,4}$|[;{}]$|=>|\S{45,}/.test(text)
 }
 
 // The part of a message a person reads first.
