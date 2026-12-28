@@ -47,7 +47,7 @@ const DEPTHF = 'precision highp float; out vec4 o; void main(){ o=vec4(1.); }';
 const HGTF = 'precision highp float; in vec3 vW; out vec4 o; void main(){ float h=clamp((vW.y+3.)/24.,0.,1.)*65535.; float a=floor(h/256.); o=vec4(a/255.,(h-a*256.)/255.,0.,1.); }';
 
 // the inverse of post.js: matrix, grade, curve, log, matrix
-const UNFILM = /* glsl */`const mat3 iB=mat3(.84248,.04233,.04238,.07843,.87847,.07843,.07922,.07917,.87914); const mat3 iA=mat3(1.19688,-.0529,-.05297,-.09802,1.1519,-.09804,-.09903,-.09896,1.15107); vec3 c=iB*clamp(t,0.,1.); float l=dot(c,vec3(.2126,.7152,.0722)); c=max(l+(c-l)/1.24,vec3(0)); c=pow(c,vec3(1./1.36)); c=clamp(c,.005,.984); vec3 x=(1.05531)+c*((1.46326)+c*((-0.88514)+c*((0.50977)+c*(-0.11581))))+(-1.32359)*sqrt(c)+(0.18638)*log(c+.002)+(-0.07436)*log(1.01-c); return max(iA*exp2(x*16.5-12.47393),vec3(0))/1.22;`;
+export const UNFILM = /* glsl */`const mat3 iB=mat3(.84248,.04233,.04238,.07843,.87847,.07843,.07922,.07917,.87914); const mat3 iA=mat3(1.19688,-.0529,-.05297,-.09802,1.1519,-.09804,-.09903,-.09896,1.15107); vec3 c=iB*clamp(t,0.,1.); float l=dot(c,vec3(.2126,.7152,.0722)); c=max(l+(c-l)/1.24,vec3(0)); c=pow(c,vec3(1./1.36)); c=clamp(c,.005,.984); vec3 x=(1.05531)+c*((1.46326)+c*((-0.88514)+c*((0.50977)+c*(-0.11581))))+(-1.32359)*sqrt(c)+(0.18638)*log(c+.002)+(-0.07436)*log(1.01-c); return max(iA*exp2(x*16.5-12.47393),vec3(0))/1.22;`;
 
 // The faces: black polished stone. At rest it holds smoke; the work comes up out of it and is shown exactly as it was made.
 const FACEV = /* glsl */`precision highp float; in vec2 position; in vec4 iO,iF,iR,iK; uniform mat4 viewMatrix,projectionMatrix; out vec3 vW,vN,vX; out vec2 vU; flat out vec4 vR,vK,vF;
@@ -83,7 +83,7 @@ export class Altars {
       I.cells.filter((c) => c.stone).forEach((c, i) => { const q = c.stone, k = q.w / TILE.w, b = { x: q.x, y: c.y - .03, z: q.z, a: q.a, s: k }, m = this.at(b, [0, TILE.y, TILE.z]); e.young.push({ i, g: c.g, cellAt: c, base: b, x: m.x, y: m.y, z: m.z, a: b.a, tilt: LEAN, w: q.w, h: TILE.h * k, top: b.y + PATH.young.top * k, show: 0, cell: null, look: 1 + Math.floor(seed * 97 + i) % 4 }); });
       this.L.push(e); I.stage = e; });
     if (far) this.add('far', far); if (lo) this.add('lo', lo); this.faces(prev, tiles); this.sparks(); this.split(null);
-    terra.rtH?.dispose(); terra.rtA?.dispose(); terra.field(); // the ground now knows about it: where to walk, where light is kept out
+    // whoever makes them calls terra.field() next: the ground then knows about it, where to walk, where light is kept out
   }
   at(b, [x, y, z]) { const c = Math.cos(b.a), s = Math.sin(b.a); return new V3(b.x + (x * c + z * s) * b.s, b.y + y * b.s, b.z + (-x * s + z * c) * b.s); }
   seat(c, s) { const H = []; for (let r = 0; r < s * 4 * .8; r += .45) for (let a = 0; a < 6.28; a += .5) H.push(this.terra.height(c.x + Math.sin(a) * r, c.z + Math.cos(a) * r)); H.sort((a, b) => a - b); return H[H.length * .86 | 0]; }

@@ -77,7 +77,7 @@ export function mountGod({ S, w, work, root, whisper }) {
   const think = (began) => { wait = { began, c: chief()?.id }; god.light([]); };
   async function heard(text, files) {
     await coming; const mine = ++turn;
-    asked = text; const seen = files?.length ? null : look(text, w.world); if (seen) { setTimeout(() => mine === turn && answer(seen), 900); return { ok: true, when: 'now', say: '' }; }
+    asked = text; const seen = files?.length ? null : look(text, w.world); if (seen) { setTimeout(() => mine === turn && answer(seen), 1100); return { ok: true, when: 'now', say: '' }; }
     const began = Date.now(), r = await w.tell(text, files); if (!r?.ok) return r;
     if (w.world.mode !== 'live') setTimeout(() => { think(began); setTimeout(() => mine === turn && (wait = null, answer(r)), 1500); }, 60); else setTimeout(() => (think(began), listen()), 60);
     return { ...r, say: '' };
