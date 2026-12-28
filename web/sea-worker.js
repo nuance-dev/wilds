@@ -1,6 +1,6 @@
 // The first thing anyone sees: Wilds' own sea, before a single island is loaded. It runs in a worker, so it keeps moving
 // while the page builds the world, and it is the same water, sky and lens as the world's (world/sky.js), so nobody sees it hand over.
-import { SUN, SUNCOL, AIR, EXPOSURE, EDGE, tanAt, air, SKY, CLOUD, HAZE, HEAVEN, SLOPE, GATHER, DEEPS, AGX } from './world/sky.js';
+import { SUN, SUNCOL, AIR, EXPOSURE, EDGE, tanAt, air, SKY, CLOUD, HAZE, HEAVEN, SLOPE, WAVES, GATHER, DEEPS, AGX } from './world/sky.js';
 
 const VS = `#version 300 es
 void main(){ gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0.,1.); }`;
@@ -9,16 +9,14 @@ precision highp float; uniform vec3 uCam,uSunDir,uSunCol,uAir[3]; uniform vec4 u
 float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float vn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float fbm(vec3 p){ return vn(p)*.5+vn(p*2.03+7.1)*.27+vn(p*4.1+3.7)*.15+vn(p*8.3)*.08; }
-// the light that comes back from the bottom, fitted to the world's own sand
-const vec3 SAND=vec3(.35,.99,.64);
 ${SKY}${CLOUD}
 ${GATHER}
-${HAZE}${HEAVEN}${SLOPE}
+${HAZE}${HEAVEN}${SLOPE}${WAVES}
 ${DEEPS}
 vec3 see(vec3 d){ if(d.y>-.0004) return heaven(d); vec3 w=uCam-d*(uCam.y/d.y),V=-d; float dist=length(uCam-w); if(max(abs(w.x),abs(w.z))>${EDGE[0]}.||dist*dot(d,-uEye[2])>${EDGE[1]}.) return heaven(d);
-  vec2 s=wslope(w.xz,uTime,smoothstep(120.,20.,dist)); s*=smoothstep(170.,50.,dist)*.75+.25; float sh=cloud(w.xz);
-  vec3 N=normalize(vec3(-s.x,1.,-s.y)); float nv=clamp(dot(N,V),.02,1.); float F=.02+.98*pow(1.-nv,5.); vec3 R=reflect(-V,N); R.y=abs(R.y); vec3 H=normalize(V+uSunDir); float nh=max(dot(N,H),0.),sp=pow(nh,700.)*34.+pow(nh,120.)*1.5; float tw=texture(tNoise,w.xz*1.9+uTime*vec2(.05,.03)).r; sp*=.3+2.*smoothstep(.5,.75,tw);
-  float L=13.1/max(sqrt(1.-(1.-V.y*V.y)/1.777),.2); vec3 deep=haze(gather(SAND*(.3+.7*sh)*exp(-ABS*L)+DEEP*uAir[0]*1.25*(1.-exp(-L*vec3(.40,.50,.55))),w.xz),w-vec3(0,2.62,0)); vec3 c=skyCol(R)*.92*F+uSunCol*sp*sh*(F*2.+.03),h0=haze(vec3(0),w); float ff=1.-(haze(vec3(1),w)-h0).g,a=F+(1.-F)*ff; return c*(1.-ff)+h0+deep*(1.-a); }
+  vec2 s=wslope(w.xz,uTime,smoothstep(120.,20.,dist)); s*=smoothstep(170.,50.,dist)*.75+.25; float gust=gusts(w.xz); s+=swell(w.xz,dist,gust); float sh=cloud(w.xz);
+  vec3 N=normalize(vec3(-s.x,1.,-s.y)); float nv=clamp(dot(N,V),.02,1.); float F=.02+.98*pow(1.-nv,5.); vec3 R=reflect(-V,N); R.y=abs(R.y);
+  vec3 deep=haze(gather(DEEP*1.25,w.xz),w-vec3(0,2.62,0)); vec3 c=sheen(w,V,N,skyCol(R)*.92,F,sh,gust,dist),h0=haze(vec3(0),w); float ff=1.-(haze(vec3(1),w)-h0).g,a=F+(1.-F)*ff; return c*(1.-ff)+h0+deep*(1.-a); }
 ${AGX}
 void main(){ vec2 v=gl_FragCoord.xy/uRes,q=v-.5; vec3 c=see(normalize(uEye*vec3((v*2.-1.)*uLens+uShift,-1.))); c*=1.-dot(q,q)*.38; c*=${EXPOSURE}; vec3 a=agx(c); float n=fract(sin(dot(gl_FragCoord.xy+mod(floor(uTime*60.),97.),vec2(12.9898,78.233)))*43758.5453)-.5; a+=n*.016*(1.-a*.6); o=vec4(a,1.); }`;
 
