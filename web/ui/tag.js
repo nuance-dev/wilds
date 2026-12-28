@@ -235,13 +235,16 @@ export function mountTag({ S, w, work, root }) {
   let was = '';
   const put = () => {
     const f = S.feet(),
+      way = S.beyond(),
       R = S.keys.rects(),
-      sig = [f, ...R].flat().map((v) => Math.round(v * 2)).join();
+      sig = [f, [way ?? 9], ...R].flat().map((v) => Math.round(v * 2)).join();
     if (sig === was) return;
     was = sig;
+    calls.classList.toggle('far', way != null);
+    if (way != null) calls.style.setProperty('--way', `${way.toFixed(2)}rad`);
     const half = 104,
-      low = innerHeight - 128;
-    if (f) tag.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, f[0])).toFixed(1)}px,${Math.min(low, f[1] + 20).toFixed(1)}px)`;
+      low = innerHeight - 104;
+    if (f) tag.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, f[0])).toFixed(1)}px,${Math.min(low, f[1] + 26).toFixed(1)}px)`;
     picks.hidden = !R.length;
     R.forEach(([x0, y0, x1, y1], i) => {
       const b = picks.children[i],

@@ -58,12 +58,13 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     if (id >= 0 && L.length > 14) D *= W < HH ? .80 : .88; return { x: X, y: Y, z: Z, d: D, pitch, yaw }; };
   const span = (o) => (o.role === 'painter' ? .62 * o.b.s : (o.role === 'judge' ? .5 * o.b.s : .06 * o.b.s) + o.R(.12) * 1.1); // with its hat on, and what it swings
   // The one you come for sets its stone down beside itself, turned to you: a and its stone always stand side by side in the picture.
-  const apart = (a) => Math.max(a.R(.1), a.role === 'painter' ? .40 * a.b.s : 0) + STONE.w * a.stone.size / 2 + .05;
+  const apart = (a) => Math.max(a.R(.1) * (a.act === 'rest' ? (a.role === 'maker' ? 1.55 : 1.24) : a.role === 'maker' ? 1.08 : 1), a.role === 'painter' ? .40 * a.b.s : 0) + STONE.w * a.stone.size / 2 + .05;
   const pair = (a) => { const S = a.beside, w = span(a); if (!S || !S.side) return [-w, w]; const l = S.side * apart(a), h = STONE.w * a.stone.size / 2 + .04; return [Math.min(-w, l - h), Math.max(w, l + h)]; };
   const ahead = (a) => Math.max(a.R(.06) + .42 * a.big, a.stone ? clamp((1.95 * a.stone.size - (a.b.neck[0] + .1 * a.big)) / .36, 0, 1.5 * a.big) : 0); // on a phone the stone stands in front, large, and its owner looks over it
+  const crown = (a) => a.H * ({ painter: 1.36, scout: 1.66, lead: 1.56, writer: 1.06, keeper: 1.25 }[a.role] || 1.12); // with hat, ears and plume
   // how far away both are seen whole and fill the picture
   const reach = (a) => {
-    const [l, r] = pair(a), x = TAN * W / HH, port = W < HH, tall = a.H * 1.22 / (2 * TAN * (port ? .67 : .80));
+    const [l, r] = pair(a), x = TAN * W / HH, port = W < HH, tall = port ? a.H * 1.22 / (2 * TAN * .67) : crown(a) / (1.66 * TAN);
     return port ? Math.max(4.2 * a.big, tall, (r - l) / 2 / x, a.stone ? ahead(a) + STONE.w * a.stone.size / 2 / (x * .90) : 0) : Math.max(3.6 * a.big, tall, (r - l) / 2 / (x * .68));
   };
   const lens = (a) => {
@@ -137,7 +138,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     a.clear = !!a.beside && !a.beside.side;
     if (a.beside?.side && a.pp) { const X = a.pp.x - a.home.x, Z = a.pp.z - a.home.z, t = X * ex + Z * ez, l = X * ez - Z * ex, S = STONE.w * a.stone.size / 2, m = a.beside.side * apart(a), w = { mast: .3, hoist: .6, menhir: .5, cairn: 2.2, page: .7 }[a.spot.prop] || .4; a.clear = t > (a.spot.prop === 'cairn' ? -1.4 : -.1) && Math.abs(l - m) < S + w; }
     // what has to stay clear at t steps towards you: the two of them, and in front of them most of the picture
-    const clear = (t) => t > d + .8 ? 0 : Math.max(half * (1 - clamp(t / d) * .72), t > d * .22 ? view * (d - t) * .80 : 0) + more;
+    const clear = (t) => t > d + .8 ? 0 : Math.max(half * (1 - clamp(t / d) * .72), t > d * .10 ? view * (d - t) * 1.02 : 0) + more;
     for (const o of actors) {
       if (o === a || o.gone) continue;
       const x = o.home.x - a.home.x, z = o.home.z - a.home.z;
@@ -154,6 +155,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
       }
     }
   };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const mid = new V3();
   const aim = () => {
     if (!open) { goal.sx = goal.sy = 0; return; }
@@ -166,9 +168,11 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     goal.pitch = clamp((a.act === 'hire' || a.act === 'fire' ? .28 : port ? Math.max(.33, Math.min(.6, a.over || 0)) : Math.max(.10, Math.min(.6, a.over || 0))) + tilt, -.02, 1.2);
     goal.yaw = a.lens + orbit;
     if (port && a.beside && !a.beside.side) { // the foot of the stone stays well above the lower edge, with the name under it
-      const p = goal.pitch, f = ahead(a), k = .74 * TAN, u = (f * Math.sin(p) - k * (goal.d - f * Math.cos(p))) / (Math.cos(p) - k * Math.sin(p));
+      const p = goal.pitch, f = ahead(a), k = .68 * TAN, u = (f * Math.sin(p) - k * (goal.d - f * Math.cos(p))) / (Math.cos(p) - k * Math.sin(p));
       goal.y = Math.min(goal.y, a.beside.y - u);
     }
+    // air above the highest part, and ground under the feet for the name
+    if (!port && a.role !== 'chief') goal.y = Math.max(Math.min(goal.y, a.pos.y + .74 * TAN * goal.d), Math.min(a.pos.y + crown(a) - .90 * TAN * goal.d, a.pos.y + .80 * TAN * goal.d));
     goal.sy = port ? -.02 : 0;
     goal.sx = 0;
   };
@@ -178,9 +182,12 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     if (open) U.uStage.value.set(open.home.x, open.home.z, 3.2 * Math.max(1, open.big), staged);
     else U.uStage.value.w = staged < .01 ? 0 : staged;
   };
-  const rate = () => S.pace || (fly > 0 ? 2.0 : open ? 2.6 : 5.5); const spring = (k, g, w, dt) => { const n = Math.max(1, Math.ceil(dt * w)), s = dt / n; for (let i = 0; i < n; i++) { vel[k] += ((g - view[k]) * w * w - 2 * w * vel[k]) * s; view[k] += vel[k] * s; } };
-  const place = (dt) => { aim(); light(dt); if (dt === 0) { for (const k of KEYS) { view[k] = goal[k]; vel[k] = 0; } fly = 0; } else { const w = rate(), gap = Math.hypot(goal.x - view.x, goal.z - view.z); for (const k of KEYS) if (k !== 'd') spring(k, goal[k], w, dt); const g = Math.log(Math.max(goal.d, Math.min(worldD, gap * 1.15))); { let v = Math.log(view.d); const n = Math.max(1, Math.ceil(dt * w)), s = dt / n; for (let i = 0; i < n; i++) { vel.d += ((g - v) * w * w - 2 * w * vel.d) * s; v += vel.d * s; } view.d = Math.exp(v); } fly = Math.max(0, fly - dt); if (gap < .02 * view.d && Math.abs(Math.log(goal.d / view.d)) < .02) fly = 0; }
-    const cp = Math.cos(view.pitch); eye.set(Math.sin(view.yaw) * cp, Math.sin(view.pitch), Math.cos(view.yaw) * cp).multiplyScalar(view.d).add(mid.set(view.x, view.y, view.z)); const clear = open ? .30 : .9; let g = height(eye.x, eye.z) + clear; if (eye.y < g) eye.y = g; cam.position.copy(eye); cam.lookAt(view.x, view.y, view.z); cam.near = open ? clamp(view.d * .26, .5, 3) : clamp(view.d * .06, .12, 6); cam.far = 4000; S.lifted = lift += ((S.lift || 0) - lift) * (1 - Math.exp(-dt * 10)); cam.setViewOffset(W, HH, view.sx * W, view.sy * HH + lift, W, HH); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); U.uCam.value.copy(eye); };
+  let pull = 5.5, hop = 0; const rate = (dt) => { const w = S.pace || (calm.matches ? 9 : P.size && moved > 8 ? 17 : fly > 0 ? 2.0 : open ? 2.6 : 5.5); return (pull = w > pull && w < 10 ? pull + (w - pull) * (1 - Math.exp(-dt * 3)) : w); }; const spring = (k, g, w, dt) => { const n = Math.max(1, Math.ceil(dt * w)), s = dt / n; for (let i = 0; i < n; i++) { vel[k] += ((g - view[k]) * w * w - 2 * w * vel[k]) * s; view[k] += vel[k] * s; } };
+  const place = (dt) => { aim(); light(dt); if (dt === 0) { for (const k of KEYS) { view[k] = goal[k]; vel[k] = 0; } fly = 0; } else { const w = rate(dt), gap = Math.hypot(goal.x - view.x, goal.z - view.z); for (const k of KEYS) if (k !== 'd') spring(k, goal[k], w, dt); const g = Math.log(Math.max(goal.d, Math.min(worldD, gap * 1.15))); { let v = Math.log(view.d); const n = Math.max(1, Math.ceil(dt * w)), s = dt / n; for (let i = 0; i < n; i++) { vel.d += ((g - v) * w * w - 2 * w * vel.d) * s; v += vel.d * s; } view.d = Math.exp(v); } fly = Math.max(0, fly - dt); if (gap < .02 * view.d && Math.abs(Math.log(goal.d / view.d)) < .02) fly = 0; }
+    const cp = Math.cos(view.pitch); eye.set(Math.sin(view.yaw) * cp, Math.sin(view.pitch), Math.cos(view.yaw) * cp).multiplyScalar(view.d).add(mid.set(view.x, view.y, view.z)); const clear = open ? .30 : .9; { // over a mountain in the way the eye rises early and comes down slowly, never in one step
+      const need = height(eye.x, eye.z) + clear - eye.y; let soon = need;
+      if (dt) for (const t of [.2, .45, .75]) soon = Math.max(soon, height(eye.x + vel.x * t, eye.z + vel.z * t) + clear - eye.y - vel.y * t);
+      hop = dt ? hop + (Math.max(0, soon) - hop) * (1 - Math.exp(-dt * (soon > hop ? 7 : 2.5))) : Math.max(0, need); eye.y += Math.max(hop, need); } cam.position.copy(eye); cam.lookAt(view.x, view.y, view.z); cam.near = open ? clamp(view.d * .26, .5, 3) : clamp(view.d * .06, .12, 6); cam.far = 4000; S.lifted = lift += ((S.lift || 0) - lift) * (1 - Math.exp(-dt * 10)); cam.setViewOffset(W, HH, view.sx * W, view.sy * HH + lift, W, HH); cam.updateMatrixWorld(); cam.matrixWorldInverse.copy(cam.matrixWorld).invert(); U.uCam.value.copy(eye); };
   const settle = () => { manual = true; show = null; const f = goal; goal.d = clamp(goal.d, 7, worldD * 1.12); goal.x = clamp(goal.x, map.box.x0 + 8, map.box.x1 - 8); goal.z = clamp(goal.z, map.box.z0 + 10, map.box.z1 - 4); goal.pitch = clamp(pitchFor(goal.d) + tilt, .16, 1.35); goal.y = lerp(Math.max(0, level(goal.x, goal.z)), 2, clamp((goal.d - 40) / 50)); let id = -1; if (goal.d < worldD * .74) { let c = null, b = 1e9; for (const q of map.cells) { if (q.g < 0) continue; const e = Math.hypot(q.x - goal.x, q.z - goal.z) - q.r; if (e < b) { b = e; c = q; } } if (c && b < 6) { let g = c.g; while (G[g].parent >= 0 && frames[G[g].parent].d * .80 < goal.d * 1.6 && frames[g].d * 1.25 < goal.d) g = G[g].parent; id = g; } } here = id; };
   const level = (x, z) => { let W0 = .4, L = 0; for (const c of map.cells) { const d = Math.max(0, Math.hypot(x - c.x, z - c.z) - c.r), w = Math.exp(-d * .8); W0 += w; L += w * c.y; } return L / W0 + .5; }; let frames = [];
   const leave = (a) => { a.attend(null, 0); a.beside = null; }; const shut = () => { part(null); if (open) leave(open); open = null; zoom = 1; orbit = 0; };
@@ -196,12 +203,23 @@ export async function start({ canvas, hud, team, still, from, ready }) {
   // the lens closes in only at the end of a flight: on the way there the world stays sharp, and it costs nothing
   const lensF = [10, 0, 0, 1]; let lensT = 0;
   const sharpen = () => {
-    const dt = time - lensT, near = open ? clamp((3 - Math.max(view.d, goal.d * .8 + eye.distanceTo(mid.set(goal.x + Math.sin(goal.yaw) * goal.d, eye.y, goal.z + Math.cos(goal.yaw) * goal.d))) / goal.d) / 1.8) : clamp((40 - view.d) / 30), at = ink.on ? ink.at : open?.beside && !open.beside.side ? mid.set(open.beside.x, open.beside.y + .6, open.beside.z) : mid.set(view.x, view.y, view.z), k = dt > 0 && dt < .5 && !still ? 1 - Math.exp(-dt * 6) : 1, to = [eye.distanceTo(at), open ? 2.3 * near * near * (3 - 2 * near) : near * .5, open ? 14 : 7, open ? (W < HH ? 1.4 : .8) * open.big : view.d * .30];
+    const dt = time - lensT, near = open ? clamp((3 - Math.max(view.d, goal.d * .8 + eye.distanceTo(mid.set(goal.x + Math.sin(goal.yaw) * goal.d, eye.y, goal.z + Math.cos(goal.yaw) * goal.d))) / goal.d) / 1.8) : clamp((40 - view.d) / 30), at = ink.on ? ink.at : open?.beside && !open.beside.side ? mid.set(open.beside.x, open.beside.y + .6, open.beside.z) : mid.set(view.x, view.y, view.z), k = dt > 0 && dt < .5 && !still ? 1 - Math.exp(-dt * 6) : 1, to = [eye.distanceTo(at), open ? 1.55 * near * near * (3 - 2 * near) : near * .5, open ? 14 : 7, open ? (W < HH ? 1.4 : .8) * open.big : view.d * .30];
     lensT = time; for (let i = 0; i < 4; i++) lensF[i] += (to[i] - lensF[i]) * (i ? k : 1);
     post.focus.value.set(lensF[0], lensF[1] < .02 ? 0 : lensF[1], lensF[2] * HH * dp / 1520, lensF[3]);
   };
   // turf: the clearings you stand near
-  const lawns = new Map(); const mow = (all) => { let n = all ? 9 : 1; for (const c of map.cells) { if (c.court) continue; const d = Math.hypot(eye.x - c.x, eye.y - c.y, eye.z - c.z) - c.r, on = d < 11, l = lawns.get(c); if (on && !l && n > 0) { n--; const skip = []; for (const a of actors) if (a.cellAt === c) { skip.push([a.home.x, a.home.z, a.R(.05) * .8]); if (a.pp) skip.push([a.pp.x, a.pp.z, a.role === 'writer' ? .8 : .55]); } const m = turf(c, terra, GI, skip); for (const o of m) scene.add(o); lawns.set(c, m); dirty = true; } else if (l && d > 26) { for (const o of l) { scene.remove(o); o.geometry.dispose(); } lawns.delete(c); } else if (l) for (const o of l) { o.visible = on; o.geometry.instanceCount = Math.ceil(o.userData.n * clamp(9 / Math.max(d, 1), .3, 1)); } } };
+  // and thicker grass round the one you visit, put down as you arrive, growing in
+  let patch = null; const tufts = () => {
+    if (patch && patch.a !== open) { for (const o of patch.L) { scene.remove(o); o.geometry.dispose(); } patch = null; dirty = true; }
+    if (!open || still && !parts) return;
+    if (!patch) {
+      if (view.d > goal.d * 1.9 || Math.hypot(view.x - goal.x, view.z - goal.z) > goal.d) return;
+      const b = open.beside, skip = [[open.home.x, open.home.z, open.R(.05) * .75]], c = open.spot.cell; if (b) skip.push([b.x, b.z, .34]); if (b?.side) for (const k of [.35, .6]) skip.push([open.pos.x + Math.sin(open.lens) * (open.R(.05) + k), open.pos.z + Math.cos(open.lens) * (open.R(.05) + k), .24]); for (const a of actors) if (a !== open && a.cellAt === c) skip.push([a.home.x, a.home.z, a.R(.05) * .7]);
+      const L = turf(c, terra, GI, skip, { x: open.home.x + Math.sin(open.lens) * (b && !b.side ? 1.7 : .7), z: open.home.z + Math.cos(open.lens) * (b && !b.side ? 1.7 : .7), r: 2.6 * Math.max(1, open.big ** .7) }); for (const o of L) scene.add(o); patch = { a: open, L, t: time }; dirty = true;
+    }
+    const f = still ? 1 : clamp((time - patch.t) / .9); for (const o of patch.L) if (o.material.uniforms.uFat) o.geometry.instanceCount = Math.ceil(o.userData.n * f);
+  };
+  const lawns = new Map(); const mow = (all) => { tufts(); let n = all ? 9 : 1; for (const c of map.cells) { if (c.court) continue; const d = Math.hypot(eye.x - c.x, eye.y - c.y, eye.z - c.z) - c.r, on = d < 11, l = lawns.get(c); if (on && !l && n > 0) { n--; const skip = []; for (const a of actors) if (a.cellAt === c) { skip.push([a.home.x, a.home.z, a.R(.05) * .8]); if (a.pp) skip.push([a.pp.x, a.pp.z, a.role === 'writer' ? .8 : .55]); } const m = turf(c, terra, GI, skip); for (const o of m) scene.add(o); lawns.set(c, m); dirty = true; } else if (l && d > 26) { for (const o of l) { scene.remove(o); o.geometry.dispose(); } lawns.delete(c); } else if (l) for (const o of l) { o.visible = on; o.geometry.instanceCount = Math.ceil(o.userData.n * clamp(9 / Math.max(d, 1), .3, 1)); } } };
   const wants = () => actors.filter((a) => !a.gone && a.agent.key && (a === open || (a.seen && a.px > 40 && /pool|menhir/.test(a.spot.prop)))).sort((a, b) => (b === open) - (a === open) || b.px - a.px).map((a) => a.agent);
   let calls = 0; // how many projects ask for you: many smokes stand lower, so that the land is still seen
   const awake = new Awake(), hearths = new Map(); // tribe -> { a, v }: whose fire burns there, and how high
@@ -224,7 +242,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
       h.next = null;
       n++;
     }
-    return clamp((8 / Math.max(n, 1)) ** .6, .24, 1); // one fire on a quiet sea stands tall, many stay low: the red smoke comes first
+    return clamp((8 / Math.max(n, 1)) ** .6 * (W < HH ? .62 : 1), .2, 1); // one fire on a quiet sea stands tall, many stay low: the red smoke comes first
   };
   // smoke that would blow across the one you visit thins out
   const veil = (a) => { const x = a.home.x - eye.x, z = a.home.z - eye.z, X = open.home.x - eye.x, Z = open.home.z - eye.z, D = Math.hypot(X, Z) || 1, t = (x * X + z * Z) / D; return t < -1 || t > D + 3 ? 1 : clamp((Math.abs(x * Z - z * X) / D - 1.5) / 5); };
@@ -304,7 +322,9 @@ export async function start({ canvas, hud, team, still, from, ready }) {
       over(i) { stones.keys.over = i; }, down(i) { stones.keys.down = i; },
     },
     // where someone stands, on the glass
-    feet() { if (!open) return null; const a = open; if (a.beside && !a.beside.side) { mid.set(a.beside.x, a.beside.y, a.beside.z).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH + 6]; } mid.set(a.pos.x, a.pos.y, a.pos.z).addScaledVector(new V3(Math.sin(view.yaw), 0, Math.cos(view.yaw)), a.R(.05)).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]; },
+    beyond() { // the nearest one who waits for you outside the picture: which way, as an angle on the glass
+      let b = null, bd = 1e9; for (const a of actors) { if (a.gone || a.act !== 'ask' || a === open) continue; mid.copy(a.home).applyMatrix4(cam.matrixWorldInverse); const z = -mid.z, x = mid.x, y = mid.y, k = Math.max(z, .1) * TAN; if (z > 0 && Math.abs(x) < k * W / HH && Math.abs(y) < k) return null; const d = x * x + y * y + z * z; if (d < bd) { bd = d; b = Math.atan2(-(z > 0 ? y : -Math.abs(y)), x); } } return b; },
+    feet() { if (!open) return null; const a = open; if (a.beside && !a.beside.side) { mid.set(a.beside.x, a.beside.y, a.beside.z).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH + 6]; } mid.set(a.pos.x, a.pos.y, a.pos.z).addScaledVector(new V3(Math.sin(view.yaw), 0, Math.cos(view.yaw)), a.R(.05) + .16).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]; },
     // the four corners of the face that shows a project's work, on screen, clockwise from top left
     face({ project, agent }) { const hung = wall?.face({ project, agent }), st = hung || agent != null && actors.find((q) => q.agent.key === agent && !q.gone)?.stone; if (st && st.rise > .5) { const q = stones.corners(st).map((p) => { mid.set(...p).project(cam); return mid.z > 1 ? null : [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]; }); if (q.every((p) => p && p[0] > -W * .2 && p[0] < W * 1.2 && p[1] > -HH * .2 && p[1] < HH * 1.2)) return q; }
       const g = project != null ? G.find((q) => q.key === project) : G[team.agents.find((q) => q.key === agent)?.group]; let r = g, s = null; for (const e of stages.L) for (const q of e.young) if (g && q.g === g.id) s = q; while (r && r.parent >= 0) r = G[r.parent]; s ||= r && stages.L.find((q) => q.I.root === r.id); if (!s) return null; const c = Math.cos(s.a), n = Math.sin(s.a), q = []; for (const [u, v] of [[-.5, .5], [.5, .5], [.5, -.5], [-.5, -.5]]) { mid.set(s.x + u * s.w * c, s.k === 2 ? s.y : s.y + v * s.h, s.k === 2 ? s.z - v * s.h : s.z - u * s.w * n).project(cam); if (mid.z > 1) return null; q.push([(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]); } return q.every(([x, y]) => x < -W * .2 || x > W * 1.2 || y < -HH * .2 || y > HH * 1.2) ? null : q; },
@@ -316,7 +336,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     step(dt) { time += dt; frame++; stages.step(dt, eye); U.uTime.value = time; U.uWind.value.w = .55 + .25 * Math.sin(time * .23) + .12 * Math.sin(time * .61); if (coast.on && !open) { const e = Math.exp(-dt * 3.6); goal.x += coast.x * dt; goal.z += coast.z * dt; coast.x *= e; coast.z *= e; if (Math.hypot(coast.x, coast.z) < .01 * view.d) coast.on = false; settle(); } place(dt); world.wide = !open; sort(still); mow(still); trees.thin(view.d); terra.thin(view.d, U.uPix.value); air.o.visible = air.n > 0 && eye.y < 75; gulls.o.visible = view.d < 260; for (let i = 0; i < actors.length; i++) { const a = actors[i]; if (a.gone && a.t > 14) continue; a.acc += dt; if (a.near || (a.seen && a.px > 120) || (i + frame) % (a.seen ? 3 : 9) === 0) { a.step(Math.min(a.acc, .16)); a.acc = 0; } } crowd(dt); awake.step(dt, map, actors, still, lights); tState.needsUpdate = true; parts?.update(); shown.step(time, frame, wants()); wall?.step(dt); stones.step(dt, fr, eye, U.uPix.value, { held: open?.stone, all: still, dpr: dp, hush: shown.hush }); cam.updateMatrixWorld(); sheetNames.step(dt, cam, W, HH, !!open || !!show || ink.on || !!wall?.on, still); terra.u.uNameOn.value = 1; ink.step(dt, { eye, yaw: view.yaw, pitch: view.pitch, px: 2 * TAN / HH, W, H: HH, cam, bottom: HH + deep() }); S.bodies(); },
     bodies() { let n = 0; const B = terra.u.uBod.value; for (const a of actors) { if (n >= 16) break; if (!a.near || a.gone) continue; B[n++].set(a.pos.x, a.pos.z, a.R(.05) * 1.25 * (a.role === 'scout' ? .7 : 1) * a.sp.v * (1 - clamp(a.dis * .5)), a.pos.y); } terra.u.uNB.value = n; },
     draw() { renderer.info.reset(); shown.look(time); if (dirty) { order(); dirty = false; } const K = scene.children, D = (k) => { for (const o of K) if (o.userData[k]) o.material = o.userData[k]; }, keep = K.map((o) => o.visible), only = (f) => { for (const o of K) o.visible = !!(o.visible && f(o.userData, o)); }, all = () => K.forEach((o, i) => (o.visible = keep[i]));
-      const haze = clamp((view.d - 20) / 60); U.uHaze.value.set(lerp(30, view.d * .84, haze), lerp(.0068, Math.min(.0040, .56 / view.d), haze), 0, 0);
+      const haze = clamp((view.d - 20) / 60); U.uHaze.value.set(lerp(30, view.d * .84, haze), lerp(.0068, Math.min(.0032, .42 / view.d), haze), 0, 0);
       // stones and trees stand still: their shadow is drawn when you move somewhere else
       const cx = view.x, cz = view.z, wl = clamp(view.d * (W > HH ? 1.75 : 1.5), 30, Math.hypot(terra.W, terra.D) * .82); if ((Math.hypot(focusAt.x - cx, focusAt.z - cz) > litW * .16 || wl > litW * 1.25 || wl < litW * .62) && frame - litF > (still ? 0 : 10)) { litF = frame; litW = wl; focusAt.set(cx, view.y, cz); const near = view.d < 45; if (terra.rock && rockHi()) terra.split(eye, near ? 24 : 0); trees.split(eye, near ? 20 : 0); keep.forEach((v, i) => { keep[i] = K[i].visible; }); shL.fit(focusAt, wl, U.uDeep = Math.max(260, wl * 2.3)); U.uShL2.value.set(wl / shL.size, 1 / wl, 0, 0); only((u) => u.depth && u.still); D('depth'); renderer.setRenderTarget(shL.rt); renderer.clear(); renderer.render(scene, shL.cam); all(); D('lit'); }
       const wc = open ? clamp(view.d * .62, 2.4, 14) : clamp(view.d * (W > HH ? 1.25 : 1.05), 6, Math.max(terra.W, terra.D) * .9), dc = open ? 40 : Math.max(150, wc * 2.3); shC.fit(mid.set(view.x, view.y, view.z).clone(), wc, dc); U.uShInfo.value.set(1 / 2048, wc, dc, U.uDeep || 260); const M = strandMats(); for (const a of actors) if (a.near) { a.lod = clamp(8.5 * a.big ** .7 / a.dist, .30, 1); if (phone) a.lod = Math.min(a.lod, a === open ? .85 : .36); state[(a.i * COLS + 9) * 4 + 1] = 1; for (const o of a.meshes) if (o.userData.n) o.geometry.instanceCount = Math.ceil(o.userData.n * Math.min(.34, a.lod * .7)); }
@@ -342,6 +362,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
   on(canvas, 'pointerleave', () => point()); on(canvas, 'pointerdown', (e) => { clearTimeout(held); long = false; if (e.pointerType === 'touch' && !P.size && S.onCall) held = setTimeout(() => { if (P.size === 1 && moved < 9) { long = true; S.onCall(e.clientX, e.clientY); } }, 430); canvas.setPointerCapture?.(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 1) { moved = 0; coast.on = false; coast.x = coast.z = 0; } pinch = null; lastT = performance.now(); });
   const notice = (x, y) => { if (!open && view.d > 34) return; const r = shoot(x, y), m = new V3(), p = r.origin.clone().addScaledVector(r.direction, view.d * .72); for (const a of actors) { if ((!a.near && a.px < 26) || !a.seen || a === open || a === ear) continue; a.mid(m); const d = Math.sqrt(r.distanceSqToPoint(m)) / view.d; a.attend(p, d < .09 ? 1 : 0); } };
   on(canvas, 'pointermove', (e) => { const p = P.get(e.pointerId); if (e.pointerType !== 'touch') { notice(e.clientX, e.clientY); point(e.clientX, e.clientY); } if (!p || long) return; const dx = e.clientX - p[0], dy = e.clientY - p[1], now = performance.now(), dt = Math.max(.004, (now - lastT) / 1000); lastT = now; moved += Math.abs(dx) + Math.abs(dy); p[0] = e.clientX; p[1] = e.clientY;
+    if (fly > 0 && moved > 8 && !open) { for (const k of KEYS) goal[k] = view[k]; fly = 0; } // caught in flight: the world stays where your hand takes it
     if (P.size === 1 && moved > 8) { if (open) { orbit = clamp(orbit - dx * .0050, -2.4, 2.4); tilt = clamp(tilt + dy * .0036, -.14, .75); } else if (e.shiftKey || e.buttons === 2) { goal.yaw = clamp(goal.yaw - dx * .005, -1.3, 1.3); tilt = clamp(tilt + dy * .004, -.35, .6); settle(); } else { const [X, Z] = drag(dx, dy); goal.x += X; goal.z += Z; fly = 0; const q = Math.min(1, dt * 18); coast.x = lerp(coast.x, X / dt, q); coast.z = lerp(coast.z, Z / dt, q); const cv = Math.hypot(coast.x, coast.z), cm = goal.d * .9; if (cv > cm) { coast.x *= cm / cv; coast.z *= cm / cv; } settle(); } }
     else if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), an = Math.atan2(b[1] - a[1], b[0] - a[0]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (pinch) { const f = pinch.d / d; if (open) { zoom = clamp(zoom * f, .42, 3.2); orbit = clamp(orbit + wrap(an - pinch.an), -2.4, 2.4); if (zoom > 2.9) S.back(); } else { near(m[0], m[1], f); goal.yaw = clamp(goal.yaw + wrap(an - pinch.an), -1.3, 1.3); const [X, Z] = drag(m[0] - pinch.m[0], m[1] - pinch.m[1]); goal.x += X; goal.z += Z; fly = 0; settle(); } } pinch = { d, an, m }; moved = 99; } });
   // ---------- pointing: whoever and whatever is under your hand notices
