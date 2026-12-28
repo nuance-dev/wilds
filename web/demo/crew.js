@@ -165,6 +165,13 @@ export const shot = (id, t, s) => ({
 });
 export const askOf = (id, a) => ({ id: 'ask-' + id, kind: a.kind, q: a.q, options: a.options, detail: a.detail });
 
+/** Which app a demo agent lives in. Taken from its id, so that nobody else in the cast changes. */
+export const appOf = (id) => {
+  let h = 7;
+  for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return ['claude', 'claude', 'codex', 'claude', 'codex', 'opencode', 'codex'][((h ^ (h >>> 13)) >>> 0) % 7];
+};
+
 export function makeCrew({ seed, size, now }) {
   const r = rng(seed),
     name = namer(rng(seed + 1)),
@@ -193,6 +200,7 @@ export function makeCrew({ seed, size, now }) {
       updated: now,
       ...o,
     };
+    if (a.role !== 'chief') a.app = appOf(a.id);
     agents.push(a);
     return a;
   };
@@ -214,6 +222,7 @@ export function makeCrew({ seed, size, now }) {
         kind: last && a.state === 'ask' ? 'say' : last && a.state === 'proven' ? 'done' : DOES[a.role],
       };
     });
+    if (a.state === 'work') a.busy = a.log[0].t - Math.round(a.seed * a.seed * 40 * 60e3);
     const m = p.shots.length,
       n = p.key === 'lead' ? m : 3 + Math.floor(r() * 4),
       done = a.state === 'claims' || a.state === 'proven' || a.state === 'ask',

@@ -15,16 +15,30 @@ export function mount({ S, w }) {
   // the Chief is not one of the crowd: whoever asks for it gets the god
   const open = S.open;
   S.open = (id) => (w.agent(id)?.role === 'chief' ? god.call() : open(id));
+  // whoever changes a project's name, you, its own app or an empty field, the painted one follows
+  const names = new Map(w.world.projects.map((p) => [p.id, p.name])),
+    called = (id, name) => names.get(id) !== name && (names.set(id, name), S.renamed?.(id, name));
+  w.on('change', ({ projects }) => {
+    for (const id of projects) if (names.has(id) && w.project(id)) called(id, w.project(id).name);
+  });
   // a name that is painted on the world becomes a field in the same place
   S.onName = ({ project, x, y, size }) => {
     const at = Object.assign(document.createElement('b'), { className: 'land' });
     at.style.cssText = `left:${x}px;top:${y}px;font-size:${Math.max(18, Math.min(64, size))}px`;
     root.append(at);
-    edit(at, w.project(project)?.name ?? '', async (s) => {
-      const r = await w.rename?.(project, s);
-      if (r?.ok) S.renamed?.(project, w.project(project)?.name ?? s);
-    });
-    new MutationObserver((_, o) => at.isConnected && (at.remove(), o.disconnect())).observe(root, { childList: true });
+    S.renamed?.(project, ' '); // the painted one makes way for the field
+    edit(
+      at,
+      w.project(project)?.name ?? '',
+      async (s) => {
+        const r = await w.rename?.(project, s);
+        if (r?.ok && s) called(project, s);
+      },
+      () => {
+        at.remove();
+        S.renamed?.(project, names.get(project) ?? w.project(project)?.name ?? '');
+      },
+    );
   };
   return { work, tag, whisper, keys, god, step: (dt) => (tag.step(dt), god.step(dt)) };
 }
