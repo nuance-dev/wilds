@@ -27,6 +27,7 @@ export class Actor {
   mid(out) { if (this.act === 'fire' && this.maskIt?.f) { const k = ss(2, 4.5, this.t), e = this.maskIt.m.elements; this.def(0, this.b.neck[0] + .1 * this.big, this.b.neck[1], out); return out.lerp(_w.set(e[12], e[13] + .25 * this.big, e[14]), k); } return this.def(0, this.b.neck[0] + .1 * this.big, this.b.neck[1], out); }
   set(act) { if (this.gone) return; this.act = act; this.t = 0;  }
   attend(p, amt = 1) { this.look = p; this.att = amt; }
+  nod() { this.nodT = 1.1; }
 
   think(dt) { // where each part wants to be
     const t = (this.life += dt), T = (this.t += dt), r = this.role, sd = this.seed * 97, big = this.big, sp = this.slow; const cam = this.w.eye; let a = this.act;
@@ -57,7 +58,8 @@ export class Actor {
     // you: they notice, each in its own time
     this.attT = mix(this.attT, this.att, 1 - Math.exp(-dt * (1.4 + h(sd) * 1.6) * sp)); if (this.look && this.attT > .35 && a !== 'quiet' && a !== 'fire' && a !== 'scold') { look = this.look.clone(); yaw = mix(yaw, yaw + wrap(this.toward(this.look, 1) - yaw) * .45, this.attT); lz -= .03; tilt += .10 * Math.sin(t * .4 + sd); }
     this.yaw.t = this.yaw.v + wrap(yaw - this.yaw.v); this.lx.t = lx; this.lz.t = lz; this.st.t = st; this.sp.t = spd; this.pf.t = pf; this.fl.t = fl; this.hd.t = hd; this.hf.t = hf; this.mu.t = mu; this.mossS.t = moss; this.hr.t = tilt; this.handMode = hands; this.roll.t = roll; this.wantTip = tip; this.beatT = beat;
-    let hy = ns(t * .15, sd + 13) * .35, hp = -.04 + ns(t * .12, sd + 17) * .07; if (look) { this.mid(_v); _v.sub(look).negate(); const d = Math.hypot(_v.x, _v.z); hy = clamp(wrap(Math.atan2(_v.x, _v.z) - this.yaw.v), -1.05, 1.05); hp = clamp(-Math.atan2(_v.y, d) - this.lz.v * .4, -.55, .62); if (a === 'work' && this.attT < .35) { hp = Math.min(hp, this.w.wide ? .16 : .26); hy = clamp(hy, -.55, .55); } } if (a === 'rest' && this.attT < .35) { hy = .22 * (this.seed > .5 ? 1 : -1); hp = .50; } if (a === 'quiet') { hy = .3 * (this.seed > .5 ? 1 : -1); hp = .62; } if (this.bow) hp = Math.max(hp, 0) + this.bow; this.hy.t = hy; this.hp.t = hp;
+    if (this.hot) { this.st.t += .05; this.pf.t += .22; } // you are pointing at them
+    let hy = ns(t * .15, sd + 13) * .35, hp = -.04 + ns(t * .12, sd + 17) * .07; if (look) { this.mid(_v); _v.sub(look).negate(); const d = Math.hypot(_v.x, _v.z); hy = clamp(wrap(Math.atan2(_v.x, _v.z) - this.yaw.v), -1.05, 1.05); hp = clamp(-Math.atan2(_v.y, d) - this.lz.v * .4, -.55, .62); if (a === 'work' && this.attT < .35) { hp = Math.min(hp, this.w.wide ? .16 : .26); hy = clamp(hy, -.55, .55); } } if (a === 'rest' && this.attT < .35) { hy = .22 * (this.seed > .5 ? 1 : -1); hp = .50; } if (a === 'quiet') { hy = .3 * (this.seed > .5 ? 1 : -1); hp = .62; } if (this.bow) hp = Math.max(hp, 0) + this.bow; if (this.nodT > 0) { this.nodT -= dt; hp += .42 * Math.max(0, Math.sin((1.1 - this.nodT) / 1.1 * TAU * 1.5)); } this.hy.t = hy; this.hp.t = hp;
   }
   toward(p, k) { const y = Math.atan2(p.x - this.pos.x, p.z - this.pos.z); return this.face + wrap(y - this.face) * k; }
 
@@ -87,7 +89,7 @@ export class Actor {
   // what the wind can't carry falls: the mask stays
   shed(it, P, q, s, w, dt) { const T = this.t - 1.5, mask = it === this.maskIt, d = mask ? 1.0 : .5 + h(w.p.x * 7 + w.p.y * 3) * .9; if (T < d) return; if (!it.f) it.f = { p: P.clone(), q: q.clone(), v: new V(ns(1, w.p.x) * .3 + (mask ? 0 : .25), .2, ns(2, w.p.x) * .3 + (mask ? .35 : 0)), w: new V(mask ? -1.7 : 3 * ns(3, w.p.x), .4, 2 * ns(4, w.p.y)), s: s.clone(), rest: 0 }; const f = it.f; const g = this.pos.y + (mask ? .055 : .05) * this.big; f.v.y -= 9.8 * dt * .8; f.p.addScaledVector(f.v, dt); if (f.p.y < g) { f.p.y = g; if (f.v.y < -.6) f.v.y *= -.12; else f.v.y = 0; f.v.x *= .6; f.v.z *= .6; f.w.multiplyScalar(.55); f.rest += dt; } if (f.rest < .01) f.q.premultiply(_q2.setFromEuler(_e.set(f.w.x * dt, f.w.y * dt, f.w.z * dt))); if (mask && f.rest > 0) { _q2.setFromEuler(_e.set(-1.42, this.yaw.v + .4, .06, 'YXZ')); f.q.slerp(_q2, 1 - Math.exp(-dt * 7)); } const k = mask ? 1 : 1 - ss(1.2 + d, 3.2 + d, T); it.m.compose(f.p, f.q, _x.copy(f.s).multiplyScalar(Math.max(k, .0001))); if (k <= .001) it.hide = true; }
   hold(dt) { const q = this.stone, H = this.beside || q.home, T = this.t, s = q.size, up = 1 - clamp(this.tuck.v); q.state = this.act; q.rise = Math.min(up, this.rise < 1 ? ss(.5, 1, this.rise) : 1) * (this.dis ? 1 - ss(.5, 3, this.dis) : 1);
-    const u = this.slabMode === 'hold' && !this.beside ? ss(.35, 1.3, T) : 0; if (!u && !this.lifted && !this.beside) return; this.lifted = 1;
+    if (q.air) return; const u = this.slabMode === 'hold' && !this.beside ? ss(.35, 1.3, T) : 0; if (!u && !this.lifted && !this.beside) return; this.lifted = 1;
     // held out under the chin. whoever is too low for that holds it beside the face
     const mp = this.b.mP, bs = this.b.s, chin = _z.set(mp[0] * bs, mp[1] * bs, mp[2] * bs).applyMatrix4(this.head).y - this.pos.y - .34 * this.big - 1.12 * s, low = clamp((.12 - chin) / .3), sd = Math.sign(H.x - this.home.x) || 1;
     _x.set(sd * low * (.62 * s + .34 * this.big), Math.max(.06, chin), this.R(.4) + .22 * this.big).applyAxisAngle(UP, this.yaw.v).add(this.pos); const w = TAU * 1.0 * this.slow, v = (this.sv ||= new V());

@@ -1,11 +1,13 @@
 // The controls: a stone tag for whoever you look at, names you can change, and the work itself.
 import { mountWork } from './work.js';
 import { mountTag, edit } from './tag.js';
+import { mountWhisper } from './whisper.js';
 export function mount({ S, w }) {
   const work = mountWork({ S, w }),
     root = Object.assign(document.createElement('div'), { id: 'ui' });
   document.body.append(root);
-  const tag = mountTag({ S, w, work, root });
+  const tag = mountTag({ S, w, work, root }),
+    whisper = mountWhisper({ S, w, work, tag });
   // a name that is painted on the world becomes a field in the same place
   S.onName = ({ project, x, y, size }) => {
     const at = Object.assign(document.createElement('b'), { className: 'land' });
@@ -17,5 +19,5 @@ export function mount({ S, w }) {
     });
     new MutationObserver((_, o) => at.isConnected && (at.remove(), o.disconnect())).observe(root, { childList: true });
   };
-  return { work, tag, step: (dt) => tag.step(dt) };
+  return { work, tag, whisper, step: (dt) => tag.step(dt) };
 }

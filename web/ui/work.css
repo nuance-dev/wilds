@@ -13,6 +13,7 @@
 .wk-film .wk-slab::before,.wk-film .wk-face::after{opacity:0}.wk-film .wk-face{border-radius:0;box-shadow:none}
 .wk-slab::before,.wk-face::after{transition:opacity .3s}
 .wk-media{position:absolute;inset:0;width:100%;height:100%;border:0;display:block;object-fit:contain;opacity:0;transition:opacity .28s;pointer-events:none}
+.wk-piece{position:absolute;inset:0;opacity:0;transition:opacity .3s;pointer-events:none}.wk-piece.in{opacity:1}.wk-now .wk-piece{pointer-events:auto}.wk-talking .wk-piece{pointer-events:none!important}
 .wk-media.in{opacity:1}iframe.wk-media{background:#fff}.wk-now iframe.wk-media,.wk-now canvas.wk-own{pointer-events:auto}
 .wk-film :is(.wk-k-video,.wk-k-image) .wk-face{background:#000}
 
