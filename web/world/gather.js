@@ -176,7 +176,15 @@ export class Gather {
     if (c < (small ? 3 : 6) && this.items.length < 9) c = small ? 2 : 5;
     c = Math.round(clamp(c / this.zoomTo, small ? 1 : 2, small ? 7 : Math.max(least, Math.floor(full / 54))));
     this.cols = c;
-    this.tall = Math.max(0, put(c, true) - H);
+    const all = put(c, true),
+      down = Math.max(0, (H - all) / 2) * 0.8; // a few hang in the middle, not under the ceiling
+    if (down)
+      for (const r of this.rows) {
+        r.y += down;
+        if (r.head) r.head.ty += down;
+        for (const q of r.items) q.ty += down;
+      }
+    this.tall = Math.max(0, all - H);
     this.to = clamp(this.to, 0, this.tall);
     this.fit = `${W} ${H} ${this.zoomTo}`;
   }

@@ -260,13 +260,13 @@ export class Stones {
         }
       }
       if (s.tier && s.seen && want === s.tier) this.shelves[s.tier].when[s.slot] = now;
-      if (!s.seen && !(all && !s.shown)) {
+      if (!s.seen && !s.guest && !(all && !s.shown)) {
         if (s.shown || !s.dirty) continue;
       }
       const alive = moves(s.shot()),
         age = now - s.last,
         every = s.held ? 0.12 : s.great ? (s.tier ? 0.25 : 2.5) : s.tier === 2 ? 0.8 : s.tier === 1 ? 4 : 30;
-      s.asked = s.dirty ? 1e3 + s.px : alive && s.seen && age > every ? (age / every) * (s.tier + 1) : 0;
+      s.asked = s.dirty ? 1e3 + s.px + (s.guest ? 1e4 : 0) : alive && s.seen && age > every ? (age / every) * (s.tier + 1) : 0;
       if (s.asked) Q.push(s);
     }
     Q.sort((a, b) => b.asked - a.asked);
