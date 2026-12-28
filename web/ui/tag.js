@@ -60,7 +60,7 @@ export function mountTag({ S, w, work, root }) {
   const name = el('button', 'name', { type: 'button' }),
     role = el('p', 'role'),
     ask = el('p', 'q'),
-    detail = el('code'),
+    detail = el('p', 'why'),
     picks = el('div', 'picks'),
     row = el('div', 'row'),
     rest = el('div', 'row rest', { hidden: true }),
@@ -78,6 +78,7 @@ export function mountTag({ S, w, work, root }) {
 
   // ---------- saying something: the same field as on a piece of work
   const box = el('div', 'wk tag-say');
+  box.style.setProperty('--stone', `url(${stoneTile()})`);
   document.body.append(box);
   const reply = mountReply({
     w,
@@ -148,6 +149,7 @@ export function mountTag({ S, w, work, root }) {
     ask.textContent = q ? q.q : '';
     detail.hidden = !(q && q.detail);
     detail.textContent = (q && q.detail) || '';
+    detail.classList.toggle('code', q?.kind === 'allow');
     const L = !q ? [] : q.options?.length ? q.options : q.kind === 'allow' ? ['Allow', 'Refuse'] : [];
     picks.replaceChildren(
       ...L.slice(0, 4).map((s, i) => {
