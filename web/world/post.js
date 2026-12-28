@@ -153,7 +153,7 @@ export class Post {
       [x, y] = [e[8], e[9]],
       draw = (to) => {
         r.setRenderTarget(to);
-        r.setClearColor(0x9fb4b8, 1);
+        r.setClearColor(0x2f6684, 1);
         r.clear();
         r.render(scene, cam);
         // the samples have become a picture: they need not be written out
