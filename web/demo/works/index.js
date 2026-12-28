@@ -7,7 +7,6 @@ const list = {
   film: ['The Long Tide', 'film'],
   game: ['Dune Runner', 'game'],
   house: ['House in the pines', 'house'],
-  science: ['Malaria vaccine', 'science'],
   sheet: ['Harbour market', 'spreadsheet'],
   music: ['Slow weather', 'music'],
   website: ['Noon', 'website'],

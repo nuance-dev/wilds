@@ -326,7 +326,7 @@ export function makeCrew({ seed, size, now }) {
 
   // the few who need you, many of them with the same kind of question
   const want =
-    'compiler:bug compiler:bug compiler:fastcode bus.rider-app.tickets:ticket shop.pages:pay bakery:site vaccine.supply:cold shop.customers:back film:grade film:grade flood:warn dunes:glide letter:solo';
+    'compiler:bug compiler:bug compiler:fastcode bus.rider-app.tickets:ticket shop.pages:pay bakery:site shop.customers:back film:grade film:grade flood:warn dunes:glide letter:solo';
   let open = Math.max(2, Math.round(Math.min(1, 0.35 + k) * 13));
   for (const w of want.split(' ')) {
     if (!open) break;
