@@ -10,6 +10,7 @@ import { layout, spot, PROP, GROUNDS, roomiest } from './layout.js';
 import { Terra } from './terra.js';
 import { Far, Tools, Props, Plumes, Kites } from './crowd.js';
 import { Trees, turf, Air } from './veg.js';
+import { Awake } from './awake.js';
 import { Gulls } from './gulls.js';
 import { names } from './names.js';
 import { Altars, carving } from './altar.js';
@@ -138,9 +139,79 @@ export async function start({ canvas, hud, team, still, from }) {
   const lawns = new Map(); const mow = (all) => { let n = all ? 9 : 1; for (const c of map.cells) { if (c.court) continue; const d = Math.hypot(eye.x - c.x, eye.y - c.y, eye.z - c.z) - c.r, on = d < 11, l = lawns.get(c); if (on && !l && n > 0) { n--; const skip = []; for (const a of actors) if (a.cellAt === c) { skip.push([a.home.x, a.home.z, a.R(.05) * .8]); if (a.pp) skip.push([a.pp.x, a.pp.z, a.role === 'writer' ? .8 : .55]); } const m = turf(c, terra, GI, skip); for (const o of m) scene.add(o); lawns.set(c, m); dirty = true; } else if (l && d > 26) { for (const o of l) { scene.remove(o); o.geometry.dispose(); } lawns.delete(c); } else if (l) for (const o of l) { o.visible = on; o.geometry.instanceCount = Math.ceil(o.userData.n * clamp(9 / Math.max(d, 1), .3, 1)); } } };
   const wants = () => actors.filter((a) => !a.gone && a.agent.key && (a === open || (a.seen && a.px > 40 && /pool|menhir/.test(a.spot.prop)))).sort((a, b) => (b === open) - (a === open) || b.px - a.px).map((a) => a.agent);
   let calls = 0; // how many projects ask for you: many smokes stand lower, so that the land is still seen
-  const crowd = () => { far.begin(); props.begin(); plumes.begin(); kites.begin(); const T = [], smoking = new Set(), low = Math.max(.4, Math.min(1, (14 / Math.max(calls, 1)) ** .4)); for (const a of actors) { const cold = a.gone || /fire|quiet|rest/.test(a.act) ? 1 : 0, vis = a.seen || (a.gone && sees(a)), S = a.spot; const L = a.px < (map.isles.length > 120 ? 9 : 6) ? 3 : a.px < 10 ? 2 : a.px > 60 && !a.gone ? 0 : 1; if (a.seen && !a.near && !a.gone) far.put(a, a.role === 'chief' ? 0 : L); if (vis && S.prop && a.tuck.v < .97) { const up = 1 - a.tuck.v; const near = a.px < 6 ? 3 : a.px < 10 ? 2 : a.dist < 13 ? 0 : 1, c = tints(a); props.put(S.prop, near, S.pp[0], S.pp[1], S.pp[2], S.pyaw, S.psc * up, S.pseed, a.i, cold, c, shown.cell(a.agent.key)); if (a.act === 'proven') { const y = a.face, sd = -(S.side || 1), X = sd * (a.R(.1) + .22), Z = -.28; const x = a.home.x + X * Math.cos(y) + Z * Math.sin(y), z = a.home.z - X * Math.sin(y) + Z * Math.cos(y); props.put('disc', near, x, height(x, z), z, y * .4 - .25, (.85 + .2 * S.pseed) * Math.min(1, a.t * .8), S.pseed, -1, 0, c, 0); } if (S.prop === 'fire' && !cold) plumes.put(3, S.pp[0], S.pp[1] + .08, S.pp[2], .62 + .14 * a.beat, S.pseed, 1); }
-      if (!a.gone) { const near = (open === a ? .35 : 1) * (1 - clamp(a.tuck.v)); if (near < .03) { if (a.seen) T.push(a); continue; } if (a.act === 'ask' && (a.dist < 60 || open === a || !smoking.has(S.cell.isle) && smoking.add(S.cell.isle))) plumes.put(0, a.home.x - .35, a.home.y + a.H * .4, a.home.z - .55, S.cell.isle.size < 10 ? 2.8 : 6.5, S.pseed || .3, Math.min(1, a.t * .5) * near, a.dist < 60 ? 1 : low); else if (a.act === 'claims' && (!open || open === a || a.dist > 16)) { const y = a.yaw.v; kites.put(a.pos.x - Math.cos(y) * a.R(.6) * .8, a.pos.y + a.H * .62, a.pos.z + Math.sin(y) * a.R(.6) * .8, a.H * .5 + 1.5, S.pseed || .3, open === a ? .8 : 1, Math.min(1, a.t * .45) * (1 - clamp(a.tuck.v))); } else if (a.act === 'quiet' && a.dist < 40) plumes.put(2, a.home.x, a.home.y, a.home.z + .3, 1.55, S.pseed || .3, Math.min(1, a.t * .2) * (open === a ? .4 : 1)); }
-      if (a.seen) T.push(a); } far.end(); props.end(); stages.fires((x, y, z, h, k) => plumes.put(3, x, y, z, h, k, 1)); plumes.end(eye); kites.end(); tools.set(T); calls = smoking.size; };
+  const awake = new Awake(), hearths = new Map(); // tribe -> { a, v }: whose fire burns there, and how high
+  const COLD = /fire|quiet|rest/;
+  // where one works a fire burns: the keeper's own, or a small one beside whoever is at it
+  const hearth = (dt) => {
+    for (const h of hearths.values()) h.on = false;
+    for (const a of actors) {
+      if (a.gone || COLD.test(a.act) || a.act === 'ask' || a.act === 'claims' || a.role === 'chief') continue;
+      const c = a.spot.cell, h = hearths.get(c);
+      if (!h) hearths.set(c, { a, v: 0, on: true });
+      else if (h.a === a) h.on = true;
+      else if (!h.next || (a.spot.prop === 'fire' && h.next.spot.prop !== 'fire')) h.next = a;
+    }
+    let n = 0;
+    for (const [c, h] of hearths) {
+      h.v += ((h.on ? 1 : 0) - h.v) * (dt ? 1 - Math.exp(-dt * 1.4) : 1);
+      if (!h.on && h.v < .03) { if (h.next) { h.a = h.next; h.spot = null; } else hearths.delete(c); }
+      h.next = null;
+      n++;
+    }
+    return clamp((14 / Math.max(n, 1)) ** .5, .30, 1);
+  };
+  const beside = (h) => {
+    const a = h.a, S = a.spot;
+    if (S.prop === 'fire') return S.pp;
+    if (h.spot) return h.spot;
+    let best = null, b = -1e9;
+    for (let k = 0; k < 10; k++) { // the free side of the one who works
+      const t = a.face + (k % 2 ? 1 : -1) * (.5 + (k >> 1) * .42), r = a.R(.08) + .55, x = a.home.x + Math.sin(t) * r, z = a.home.z + Math.cos(t) * r, y = height(x, z);
+      let q = -k * .05 - Math.abs(y - a.home.y) * 4;
+      for (const o of actors) if (!o.gone && o !== a) q -= clamp(1 - (Math.hypot(o.home.x - x, o.home.z - z) - o.R(.1) - .2) / .5);
+      if (a.stone) q -= 2 * clamp(1 - (Math.hypot(a.stone.home.x - x, a.stone.home.z - z) - .5) / .5);
+      if (a.pp) q -= 1.4 * clamp(1 - (Math.hypot(a.pp.x - x, a.pp.z - z) - .5) / .5);
+      if (q > b) { b = q; best = [x, y, z]; }
+    }
+    return (h.spot = best);
+  };
+  const crowd = (dt = 0) => {
+    far.begin(); props.begin(); plumes.begin(); kites.begin();
+    const T = [], smoking = new Set(), low = Math.max(.4, Math.min(1, (14 / Math.max(calls, 1)) ** .4)), tall = hearth(dt);
+    // whoever says it is done lifts the stone into the light: one for each island from afar, all of them from near
+    const raised = new Set();
+    for (const a of actors) if (a.stone) { a.stone.flag = !a.gone && !a.near && a.act === 'claims' && (a.dist < 60 || !raised.has(a.spot.cell.isle)) ? a.H + .3 : 0; if (a.stone.flag) raised.add(a.spot.cell.isle); }
+    for (const a of actors) {
+      const S = a.spot, cold = a.gone || COLD.test(a.act) ? 1 : 0, vis = a.seen || (a.gone && sees(a)), up = 1 - a.tuck.v;
+      const L = a.px < (map.isles.length > 120 ? 9 : 6) ? 3 : a.px < 10 ? 2 : a.px > 60 && !a.gone ? 0 : 1;
+      if (a.seen && !a.near && !a.gone) far.put(a, a.role === 'chief' ? 0 : L);
+      // whoever rests has put the tools away: seen from afar only those who work have something in hand
+      const out = cold && !a.gone ? clamp((a.px - 34) / 30) : 1;
+      if (vis && S.prop && a.tuck.v < .97 && out > .02) {
+        const near = a.px < 6 ? 3 : a.px < 10 ? 2 : a.dist < 13 ? 0 : 1, c = tints(a);
+        props.put(S.prop, near, S.pp[0], S.pp[1], S.pp[2], S.pyaw, S.psc * up * out, S.pseed, a.i, cold, c, shown.cell(a.agent.key));
+        if (a.act === 'proven') {
+          const y = a.face, sd = -(S.side || 1), X = sd * (a.R(.1) + .22), Z = -.28, x = a.home.x + X * Math.cos(y) + Z * Math.sin(y), z = a.home.z - X * Math.sin(y) + Z * Math.cos(y);
+          props.put('disc', near, x, height(x, z), z, y * .4 - .25, (.85 + .2 * S.pseed) * Math.min(1, a.t * .8), S.pseed, -1, 0, c, 0);
+        }
+      }
+      if (!a.gone) {
+        const near = (open === a ? .35 : 1) * (1 - clamp(a.tuck.v));
+        if (near < .03) { if (a.seen) T.push(a); continue; }
+        if (a.act === 'ask' && (a.dist < 60 || open === a || !smoking.has(S.cell.isle) && smoking.add(S.cell.isle))) plumes.put(0, a.home.x - .35, a.home.y + a.H * .4, a.home.z - .55, S.cell.isle.size < 10 ? 2.8 : 6.5, S.pseed || .3, Math.min(1, a.t * .5) * near, a.dist < 60 ? 1 : low);
+        else if (a.act === 'claims' && a.dist < 60 && (!open || open === a || a.dist > 16)) { const y = a.yaw.v; kites.put(a.pos.x - Math.cos(y) * a.R(.6) * .8, a.pos.y + a.H * .62, a.pos.z + Math.sin(y) * a.R(.6) * .8, a.H * .5 + 1.5, S.pseed || .3, open === a ? .8 : 1, Math.min(1, a.t * .45) * (1 - clamp(a.tuck.v))); }
+        else if (a.act === 'quiet' && a.dist < 40) plumes.put(2, a.home.x, a.home.y, a.home.z + .3, 1.55, S.pseed || .3, Math.min(1, a.t * .2) * (open === a ? .4 : 1));
+      }
+      if (a.seen) T.push(a);
+    }
+    for (const h of hearths.values()) {
+      const p = beside(h), a = h.a, v = h.v * (a === open ? 1 : 1 - clamp(a.tuck.v));
+      if (!p || v < .03) continue;
+      if (a.spot.prop !== 'fire' && a.dist < 90) props.put('fire', a.dist < 13 ? 0 : 1, p[0], p[1], p[2], a.face, .62 * Math.min(1, v * 1.5), a.spot.pseed || .4, -1, 0, tints(a), 0);
+      plumes.put(3, p[0], p[1] + .08, p[2], (a.spot.prop === 'fire' ? .62 : .46) * (.6 + .4 * v) + .14 * a.beat, a.spot.pseed || .4, 1, a === open ? 0 : tall * v);
+    }
+    far.end(); props.end(); stages.fires((x, y, z, h, k) => plumes.put(3, x, y, z, h, k, 1, 0)); plumes.end(eye); kites.end(); tools.set(T); calls = smoking.size;
+  };
   const TN = new Map(); const DY = [[.42, .05, .028], [.030, .085, .21], [.62, .36, .03], [.10, .16, .045], [.55, .12, .09], [.045, .17, .19]]; const tints = (a) => { let t = TN.get(a); if (!t) { const r = a.cellAt?.isle.cl.rock; t = a.spot.prop === 'mast' ? DY[(a.agent.group * 5 + 1) % DY.length] : [0, 1, 2].map((i) => lerp(r[0][i], r[1][i], .55) * 1.05 + .02); TN.set(a, t); } return t; };
 
   const detail = ([pb, rh, fh, ph, pj]) => { parts = new Parts(pb, pj, shown.agents.texture, scene); terra.detail(rh); far.load(fh, 0); props.load(ph, 0); focusAt.set(1e9, 0, 0); dirty = true; carving('lo').then((c) => { stages.detail(c, 'lo'); dirty = true; return carving('hi'); }).then((c) => { stages.detail(c); focusAt.set(1e9, 0, 0); dirty = true; S.full = 1; }); }; const focusAt = new V3(1e9, 0, 0); let litW = 0, litF = -99; if (late) detail(await late);
@@ -163,7 +234,7 @@ export async function start({ canvas, hud, team, still, from }) {
     hire(role, more) { const at = more?.group ?? here, r = rng(1 + time * 1000 | 0), c = !more && open?.cellAt.g >= 0 ? open.cellAt : roomiest(at >= 0 ? map.groups[at].cells : map.cells); if (!c) return null; let best = null; const L = actors.filter((a) => a.cellAt === c && !a.gone); for (let i = 0; i < 400; i++) { const a = r() * 6.283, q = Math.sqrt(r()) * (c.r - .5), x = Math.sin(a) * q, z = Math.cos(a) * q; let d = 9; for (const o of L) { d = Math.min(d, Math.hypot(o.home.x - c.x - x, o.home.z - c.z - z)); if (o.pp) d = Math.min(d, Math.hypot(o.pp.x - c.x - x, o.pp.z - c.z - z) + .25); } d += z / c.r * .25; if (!best || d > best[0]) best = [d, x, z]; } const like = team.agents.find((a) => a.role === role && a.project === c.isle.project) || team.agents.find((a) => a.role === role) || team.agents[0], n = S._n = (S._n || 0) + 1; const ag = { ...like, id: team.agents.length, name: FRESH[(n - 1) % FRESH.length], seed: r(), rank: role === 'lead' ? 3 : 0, state: 'work', ask: undefined, praise: 0, scold: 0, log: ['just arrived'], lesson: [], project: c.isle.project, group: c.g, boss: G[c.g].lead, role, ...more?.agent }; team.agents.push(ag); G[c.g].members.push(ag.id); c.members.push(ag.id); const a = enter(ag, spot(c, best[1], best[2], role, r)); a.rise = 0; stoneFor(a); a.set('hire'); mates(); return ag.id; },
     cut() { place(0); for (let k = 0; k < 3; k++) { sort(true); } mow(true); focusAt.set(1e9, 0, 0); litF = -99; },
     resize(w, h, dpr) { const turn = (W < HH) !== (w < h) || !home; W = w; HH = h; dp = dpr; renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); post.size(Math.round(w * dpr), Math.round(h * dpr)); cam.aspect = w / h; cam.updateProjectionMatrix(); U.uPix.value = 2 * TAN / (h * dpr); home = frameOf(-1); worldD = home.d; sheetNames.from(new V3(home.x + Math.sin(home.yaw) * Math.cos(home.pitch) * home.d, home.y + Math.sin(home.pitch) * home.d, home.z + Math.cos(home.yaw) * Math.cos(home.pitch) * home.d), h / 2 / TAN); frames = G.map((g) => frameOf(g.id)); if (turn || (!open && !manual)) { Object.assign(goal, here < 0 ? home : frames[here]); if (!S._in) { S._in = 1; place(0); if (from) { Object.assign(view, from(home, worldD)); fly = 3; } } } },
-    step(dt) { time += dt; frame++; stages.step(dt, eye); U.uTime.value = time; U.uWind.value.w = .55 + .25 * Math.sin(time * .23) + .12 * Math.sin(time * .61); if (coast.on && !open) { const e = Math.exp(-dt * 3.6); goal.x += coast.x * dt; goal.z += coast.z * dt; coast.x *= e; coast.z *= e; if (Math.hypot(coast.x, coast.z) < .01 * view.d) coast.on = false; settle(); } place(dt); world.wide = !open; sort(still); mow(still); trees.thin(view.d); terra.thin(view.d, U.uPix.value); air.o.visible = air.n > 0 && eye.y < 75; gulls.o.visible = view.d < 260; for (let i = 0; i < actors.length; i++) { const a = actors[i]; if (a.gone && a.t > 14) continue; a.acc += dt; if (a.near || (a.seen && a.px > 120) || (i + frame) % (a.seen ? 3 : 9) === 0) { a.step(Math.min(a.acc, .16)); a.acc = 0; } } crowd(); tState.needsUpdate = true; parts?.update(); shown.step(time, frame, wants()); wall?.step(dt); stones.step(dt, fr, eye, U.uPix.value, { held: open?.stone, all: still, dpr: dp }); cam.updateMatrixWorld(); sheetNames.step(dt, cam, W, HH, !!open || !!show || ink.on || !!wall?.on, still); terra.u.uNameOn.value = 1; ink.step(dt, { eye, yaw: view.yaw, pitch: view.pitch, px: 2 * TAN / HH, W, H: HH, cam, bottom: S.floor }); S.bodies(); },
+    step(dt) { time += dt; frame++; stages.step(dt, eye); U.uTime.value = time; U.uWind.value.w = .55 + .25 * Math.sin(time * .23) + .12 * Math.sin(time * .61); if (coast.on && !open) { const e = Math.exp(-dt * 3.6); goal.x += coast.x * dt; goal.z += coast.z * dt; coast.x *= e; coast.z *= e; if (Math.hypot(coast.x, coast.z) < .01 * view.d) coast.on = false; settle(); } place(dt); world.wide = !open; sort(still); mow(still); trees.thin(view.d); terra.thin(view.d, U.uPix.value); air.o.visible = air.n > 0 && eye.y < 75; gulls.o.visible = view.d < 260; for (let i = 0; i < actors.length; i++) { const a = actors[i]; if (a.gone && a.t > 14) continue; a.acc += dt; if (a.near || (a.seen && a.px > 120) || (i + frame) % (a.seen ? 3 : 9) === 0) { a.step(Math.min(a.acc, .16)); a.acc = 0; } } crowd(dt); awake.step(dt, map, actors, still); tState.needsUpdate = true; parts?.update(); shown.step(time, frame, wants()); wall?.step(dt); stones.step(dt, fr, eye, U.uPix.value, { held: open?.stone, all: still, dpr: dp }); cam.updateMatrixWorld(); sheetNames.step(dt, cam, W, HH, !!open || !!show || ink.on || !!wall?.on, still); terra.u.uNameOn.value = 1; ink.step(dt, { eye, yaw: view.yaw, pitch: view.pitch, px: 2 * TAN / HH, W, H: HH, cam, bottom: S.floor }); S.bodies(); },
     bodies() { let n = 0; const B = terra.u.uBod.value; for (const a of actors) { if (n >= 16) break; if (!a.near || a.gone) continue; B[n++].set(a.pos.x, a.pos.z, a.R(.05) * 1.25 * (a.role === 'scout' ? .7 : 1) * a.sp.v * (1 - clamp(a.dis * .5)), a.pos.y); } terra.u.uNB.value = n; },
     draw() { renderer.info.reset(); shown.look(time); if (dirty) { order(); dirty = false; } const K = scene.children, D = (k) => { for (const o of K) if (o.userData[k]) o.material = o.userData[k]; }, keep = K.map((o) => o.visible), only = (f) => { for (const o of K) o.visible = !!(o.visible && f(o.userData, o)); }, all = () => K.forEach((o, i) => (o.visible = keep[i]));
       const haze = clamp((view.d - 20) / 60); U.uHaze.value.set(lerp(30, view.d * .84, haze), lerp(.0068, Math.min(.0040, .56 / view.d), haze), 0, 0);

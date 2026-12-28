@@ -80,7 +80,7 @@ export class Props { constructor(scene, meta, tn, tPic, cap) { Object.assign(thi
 const PLV = /* glsl */`precision highp float; in vec2 position; in vec4 iT,iK; uniform mat4 viewMatrix,projectionMatrix; uniform vec3 uCam; uniform vec4 uWind; uniform float uTime; out vec2 v; out vec3 vW; flat out vec4 vK; void main(){ float t=position.y,x=position.x,k=iK.x; float d=length(uCam-iT.xyz); vec3 to=uCam-iT.xyz; vec3 sd=normalize(vec3(to.z,0.,-to.x)); vec3 p=iT.xyz; float H=iT.w,w; if(k<.5){ H=max(H*.8,d*.078*iK.w); w=H*(.045+.17*t); float s=uTime*.22+iK.y*20.; p+=vec3(0.,t*H*(1.-.12*t),0.)+uWind.xyz*vec3(1,0,1)*(.06*t+.62*t*t)*H*.55+vec3(sin(t*4.-s*2.),0.,cos(t*3.-s*1.7))*.030*H*t; p+=sd*x*w; }
   else if(k<1.5){ H=max(H,d*.05); w=max(.12,d*.0022)+H*.13*sqrt(t); float s=uTime*.3+iK.y*20.; p+=vec3(0.,t*H,0.)+uWind.xyz*vec3(1,0,1)*(.45*t*t)*H*.6+vec3(sin(t*4.-s),0.,cos(t*3.-s))*.05*H*t; p+=sd*x*w; }
   else if(k<2.5){ vec3 up=vec3(0,1,0); p+=sd*x*H*1.35+up*(t-.12)*H*.62; }
-  else { p+=sd*x*H*.42+vec3(0.,t*H,0.)+uWind.xyz*t*t*.12*H; }
+  else { H=max(H,d*.0135*iK.w); p+=sd*x*H*.42+vec3(0.,t*H,0.)+uWind.xyz*t*t*.12*H; } // a fire is seen from any distance
   v=vec2(x,t); vW=p; vK=vec4(k,iK.y,iK.z,H); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
 const PLF = /* glsl */`precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in vec4 vK; out vec4 o; uniform sampler2D tNoise; ${LIGHT} float hh(float p){ return fract(sin(p*12.9898)*43758.5453); } void main(){ float k=vK.x,s=vK.y,t=v.y,x=v.x; vec3 V=normalize(uCam-vW); float bk=pow(max(dot(-V,uSunDir),0.),4.); vec3 lit=uSunCol*.42+irr(vec3(0,1,0))*.9;
  if(k<.5){ // red smoke: balls that swell as they rise, each one round and lit by the sun, until the wind takes them apart

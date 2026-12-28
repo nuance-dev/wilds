@@ -11,6 +11,8 @@ import { Keys, KEYS_U, KEYS } from './keys.js';
 const FACE = { w: 1.57, h: 0.98, y: 0.93 },
   FOOT = { h: 0.17, y: 0.325 };
 export const STONE = { w: 1.77, h: 1.53, mid: FACE.y };
+// how wide the stone of someone who is done stands in the picture from afar, in pixels
+const LIFTED = 34;
 const FAR = { w: 64, h: 40, cols: 32, rows: 51 };
 
 const VS = /* glsl */ `precision highp float; precision highp int;
@@ -292,22 +294,24 @@ export class Stones {
       // from afar only the giants and the stones of the tribes are to be read
       const far = s.held || s.px > (s.far ? 58 : 48) * dpr ? 0 : 1;
       s.far = far;
+      s.fly = (s.fly || 0) + ((far && s.flag ? 1 : 0) - (s.fly || 0)) * k * 0.4;
       s.up = (s.up ?? 1 - far) + (1 - far - (s.up ?? 1 - far)) * k;
-      const rise = s.rise * s.up;
+      const rise = s.rise * Math.max(s.up, s.fly),
+        size = s.size * (1 - s.fly) + s.fly * Math.max(s.size, (LIFTED * dpr * s.dist * px) / FACE.w);
       if (rise <= 0.01) continue;
-      const m = this.lod[s.held || (s.seen && s.px > 260) ? 0 : s.seen && s.px > 90 ? 1 : s.seen && s.px > 34 ? 2 : 3];
+      const m = this.lod[s.held || (s.seen && s.px > 260) ? 0 : s.seen && s.px > 90 ? 1 : s.fly > 0.1 || (s.seen && s.px > 34) ? 2 : 3];
       if (m.n >= this.cap) continue;
       const o = m.n++ * 20,
         d = m.b.array;
       d[o] = s.x;
-      d[o + 1] = s.y + this.keys.lift(s) - (1 - rise) * s.size * 1.7;
+      d[o + 1] = s.y + this.keys.lift(s) + s.fly * (s.flag || 0) - (1 - rise) * size * 1.7;
       d[o + 2] = s.z;
       d[o + 3] = s.yaw;
-      d[o + 4] = s.size;
+      d[o + 4] = size;
       d[o + 5] = s.seed;
       d[o + 6] = s.tilt;
       s.hot = (s.hot || 0) + ((+s.lit || 0) - (s.hot || 0)) * Math.min(1, dt * 9);
-      d[o + 7] = s.hot * 0.9 + Math.round((s.air || 0) * 10);
+      d[o + 7] = Math.max(s.hot, s.fly * 0.8) * 0.9 + Math.round((s.air || s.fly) * 10);
       d[o + 8] = s.tier;
       d[o + 9] = Math.max(0, s.cell);
       d[o + 10] = Math.max(0, s.slot);
