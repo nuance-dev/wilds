@@ -32,9 +32,9 @@ uniform vec4 uStage; float stage(vec2 p){ return uStage.w<=0.?0.:uStage.w*smooth
 float shBodies(vec3 wp,float bias,float soft){
   vec3 q=(uShC*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))) return 1.;
   float a=ign(gl_FragCoord.xy)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float D=uShInfo.z,W=uShInfo.y; float z=min(q.z,1.)*D-bias; float bs=0.,bn=0.;
-  for(int i=0;i<6;i++){ float d=texture(tShC,q.xy+R*VG[i*2]*(.13/W)).r*D; if(d<z){ bs+=d; bn+=1.; } }
+  for(int i=0;i<6;i++){ float d=texture(tShC,q.xy+R*VG[i*2]*(.095/W)).r*D; if(d<z){ bs+=d; bn+=1.; } }
   if(bn<.5) return 1.; float fill=.38*stage(wp.xz); float gap=z-bs/bn; float r=clamp(gap*.060+.006,.006,.20)/W; float s=0.;
-  for(int i=0;i<10;i++){ float d=z-texture(tShC,q.xy+R*VG[i]*r).r*D; s+=soft>0.?exp(-max(d,0.)*soft):step(d,0.); } return mix(s/10.,1.,fill); }
+  for(int i=0;i<8;i++){ float d=z-texture(tShC,q.xy+R*VG[i]*r).r*D; s+=soft>0.?exp(-max(d,0.)*soft):step(d,0.); } return mix(s/8.,1.,fill); }
 ${CLOUD}
 float shLand(vec3 wp,float bias){ float on=stage(wp.xz); if(on>.99) return 1.; vec3 q=(uShL*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))) return mix(cloud(wp.xz),1.,on);
   float a=ign(gl_FragCoord.yx+3.)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float s=0.; for(int i=0;i<6;i++) s+=step((min(q.z,1.)-texture(tShL,q.xy+R*VG[i*2]*uShL2.x*1.4*uShL2.y).r)*uShInfo.w,bias+uShL2.x*1.3); return mix(s/6.*cloud(wp.xz),1.,on); }
