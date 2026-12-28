@@ -91,7 +91,7 @@ export function mountGod({ S, w, work, root, whisper }) {
   const stop = w.on('change', ({ agents }) => { still(); if (wait && agents.has(wait.c)) listen(); });
 
   // ---------- calling and letting go
-  async function call(then) { if (work.on) return; const first = !on; on = true; away = 0; S.audience(); if (first) reply.open(); coming = S.call().catch((e) => (console.error(e), { rise() {}, light() {}, nod() {} })); god = await coming; if (!on) return; god.rise(); if (typeof then === 'string') heard(then); else reply.open(); }
+  async function call(then) { if (work.on) return; const first = !on; on = true; away = 0; S.audience(); if (first) reply.open(); coming = S.call().catch((e) => (console.error(e), { rise() {}, light() {}, nod() {} })); god = await coming; if (!on) return god.rise(false); god.rise(); if (typeof then === 'string') heard(then); else reply.open(); }
   function leave() { if (!on) return; on = false; wait = null; L = []; hush(); reply.close(); god?.rise(false); }
   const keys = (e) => {
     if (work.on || reply.on || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key;
