@@ -56,9 +56,15 @@ export class Tide {
       if (I.court) top = Math.max(top, terra.height(I.court.x, I.court.z) + (I.court.w ?? I.court.r * 1.8));
       return { I, top: top + 3, up: 1, down: 0, wet: 0, v: 0 };
     });
-    this.px = new Float32Array(N * N * 4);
-    this.tex = new THREE.DataTexture(this.px, N, N, THREE.RGBAFormat, THREE.FloatType);
-    U.tSink.value = this.tex;
+    // one picture that never changes says whose water it is, and a single row how far down each island is: only that is sent anew
+    const who = new Uint8Array(N * N * 4);
+    this.own.forEach((o, k) => ((who[k * 4] = o & 255), (who[k * 4 + 1] = o >> 8)));
+    this.who = new THREE.DataTexture(who, N, N);
+    this.px = new Float32Array(Math.max(1, this.isles.length) * 4);
+    this.tex = new THREE.DataTexture(this.px, this.px.length / 4, 1, THREE.RGBAFormat, THREE.FloatType);
+    this.who.needsUpdate = true;
+    U.tSink.value = this.who;
+    U.tRise.value = this.tex;
     U.uSink.value.set(B.x0, B.z0, 1 / W, 1 / D);
   }
   of(isle) {
@@ -78,18 +84,14 @@ export class Tide {
     s.wet = wet;
   }
   show() {
-    const { own, px, isles } = this;
+    const { px, isles } = this;
     if (!isles.length) return;
-    for (let k = 0; k < own.length; k++) {
-      const s = isles[own[k]];
-      px[k * 4] = s.down;
-      px[k * 4 + 1] = s.wet;
-      px[k * 4 + 2] = s.v;
-    }
+    isles.forEach((s, k) => px.set([s.down, s.wet, s.v], k * 4));
     this.tex.needsUpdate = true;
   }
   off() {
     U.uSink.value.set(0, 0, 0, 0);
+    this.who.dispose();
     this.tex.dispose();
   }
 }

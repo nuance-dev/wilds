@@ -6,6 +6,22 @@ export const smooth = (a, b, x) => {
   const t = clamp((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 };
+// Long work in short pieces. The work is a generator that yields wherever it can wait, now and then with something to wait for;
+// breath() lets the page do everything else it has to, but not more often than every few milliseconds
+export const breather = (still) => {
+  const { port1, port2 } = new MessageChannel();
+  let t = performance.now(),
+    go;
+  port1.onmessage = () => ((t = performance.now()), go());
+  return () => (still || performance.now() - t < 9 ? null : new Promise((r) => ((go = r), port2.postMessage(0))));
+};
+export const pieces = async (work, breath) => {
+  for (;;) {
+    const { value, done } = work.next();
+    if (done) return value;
+    await (value || breath());
+  }
+};
 export const len = (x, z) => Math.sqrt(x * x + z * z); // Math.hypot is far slower, and we ask often
 export const rng = (seed) => {
   let s = seed >>> 0 || 1;
