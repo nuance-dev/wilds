@@ -165,8 +165,9 @@ export function paintShot(g, w, h, shot, agent, t) {
   g.save();
   try {
     if (!shot) carved(g, w, h, agent);
-    else if (workOf(shot)?.still) workOf(shot).still(g, w, h, t);
-    else if (shot.demo && demo) demo(g, w, h, shot, t);
+    else if (workOf(shot)?.still) {
+      if (workOf(shot).still(g, w, h, t) === false) return false;
+    } else if (shot.demo && demo) demo(g, w, h, shot, t);
     else if (shot.src && shot.kind !== 'text') {
       const m = media(shot);
       if (m.bad) words(g, w, h, { kind: 'text', text: shot.alt || 'Picture not found' });

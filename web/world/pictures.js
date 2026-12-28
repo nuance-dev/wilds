@@ -161,7 +161,7 @@ export class Pictures {
       if (p) this.stages.bring(n.e.id, p, swap);
       else this.stages.wake(n.e.id, swap);
     } else if (n && time - n.e.was <= 25) this.news.push(this.news.shift());
-    if (this.todo.size && frame % 20 === 0) {
+    if (this.todo.size && frame % 4 === 0) {
       const [id] = this.todo;
       this.todo.delete(id);
       const e = this.L.find((q) => q.id === id);

@@ -36,7 +36,7 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 #ui .calls::before{z-index:-1;background:var(--ember);box-shadow:inset 1.5px 1.5px 1px #ffb08a99,inset -1.5px -2px 2px #5a1a0880,0 5px 10px -2px #1b140c80}
 @media(hover:hover){#ui .peb:hover::before{transform:scale(1.07)}#ui .name:hover{box-shadow:0 2px 0 #2a231b40}}
 #ui .land{position:absolute;translate:-50% -50%;font-weight:600;color:#fffaf0;pointer-events:auto;text-align:center;width:auto;text-shadow:0 2px 12px #0d3a4080;caret-color:#fffaf0;box-shadow:0 2px 0 #fffaf0}
-.tag-say{pointer-events:none;z-index:4!important;background:none}.tag-say:not(.on){visibility:hidden}.tag-say .wk-say{pointer-events:auto}
+.tag-say{pointer-events:none;z-index:4!important;background:none}.tag-say .wk-say{pointer-events:auto}
 @media(max-width:640px){#ui .tag{left:14px;right:14px;width:auto;max-width:none;bottom:calc(14px + env(safe-area-inset-bottom));padding:15px 16px 11px 20px}#ui .name,#ui .edit{font-size:30px!important}}
 @media(prefers-reduced-motion:reduce){#ui *{transition-duration:.01s!important;transition-delay:0s!important}}
 #ui ::selection{background:#d9854f66}
