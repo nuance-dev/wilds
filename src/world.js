@@ -16,8 +16,11 @@ const earlierAfter = { helper: 24 * 60 * MINUTE, other: 3 * 24 * 60 * MINUTE }
 const alwaysHere = 3 // the newest few of a project stay, however old
 export const chiefId = 'chief'
 
-const outcome = /^(out|outputs?|renders?|rendered|dist|exports?|frames?|results?|artifacts?|generated|screenshots?|captures?|recordings?|logs?|previews?|thumbnails?)([-_ .].*)?$/i
+const outcome = /^(out|outputs?|renders?|rendered|dist|exports?|frames?|results?|artifacts?|generated|screenshots?|captures?|recordings?|logs?|previews?|thumbnails?)([-_ .]?(v?\d[\w-]*|final|old|new))?$/i
 const isRepository = (dir) => existsSync(join(dir, '.git'))
+// Someone made this folder to work in, even without a repository.
+const marks = ['package.json', 'README.md', 'readme.md', 'CLAUDE.md', 'AGENTS.md', 'pyproject.toml', 'requirements.txt', 'Cargo.toml', 'go.mod', 'Package.swift', 'project.godot', 'index.html', 'Makefile']
+export const isProject = (dir) => isRepository(dir) || (dir !== user && marks.some((name) => existsSync(join(dir, name))))
 
 // The folder a piece of work belongs to: its repository, or the folder itself.
 const roots = new Map()
@@ -52,13 +55,17 @@ export function projectRoot(cwd) {
 }
 
 // A folder called "game" says little, so the one above it joins in: "Moon game".
-const plainName = /^(app|apps|web|www|site|website|game|demo|test|src|source|code|client|server|api|frontend|backend|ui|docs|main|repo|project|build|new|v?\d+)$/i
+const plainName = /^(app|apps|web|www|site|website|game|demo|test|src|source|code|client|server|api|frontend|backend|ui|docs|main|repo|project|build|new|landing|pages?|tools?|scripts?|misc|stuff|playground|sandbox|experiments?|prototypes?|examples?|samples?|tests|v?\d+)$/i
 const shelfName = /^(projects?|work|works|code|dev|src|repos?|git|github|documents|desktop|downloads|developer|sites|users|home|tmp|temp|worktrees?|packages|apps|[\da-f]{4,}|.*\d{4,}.*)$/i
 const spaced = (name) => name.replace(/[-_.]+/g, ' ').trim()
-// "ui", "a3f9" or "2026-12-28" say nothing to a reader.
+// "ui", "a3f9", "2026-12-28", "three" or "option 2" say nothing to a reader.
+const number = /^(v?\d+|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|final|copy)$/i
 const code = (name) => (name.match(/[\p{L}]/gu)?.length ?? 0) < 4 && !/[^\x00-\x7f]/.test(name) || /^(?=.*\d)[\da-f-]{4,}$/i.test(name)
+  || (spaced(name).split(' ').some((word) => number.test(word)) && spaced(name).split(' ').every((word) => number.test(word) || plainName.test(word) || /^(option|version|part|take|round|try|idea|variant|step|phase|day|week)s?$/i.test(word)))
 const tells = (name) => !!name && !code(name) && !plainName.test(name) && !shelfName.test(name)
 const starter = /\b(vite|react|next\.?js|vue|svelte|astro|expo|electron|create|template|starter|boilerplate|getting started|untitled|readme|welcome|installation|overview|usage)\b/i
+// A date at the end says when, not what.
+const undated = (name) => name.replace(/(?<=\p{L}.*)[-_ .]*(19|20)\d\d[-_ .]?[01]\d[-_ .]?[0-3]\d$/u, '') || name
 
 // What the project calls itself: its repository, its package, or the title of its readme.
 function ownName(root) {
@@ -75,11 +82,14 @@ const told = new Map()
 export const vague = (root) => { projectName(root); return told.get(root).vague }
 export function projectName(root, twin = false) {
   if (!told.has(root)) {
-    const name = basename(root), above = basename(dirname(root))
-    const shared = root !== user && dirname(root) !== root && dirname(root) !== user && !shelfName.test(above) && !code(above) ? spaced(above) : null
+    const name = undated(basename(root)), nowhere = root === user || dirname(root) === root
+    // The nearest folder around it that says something.
+    let shared = null
+    for (let dir = dirname(root); !nowhere && dir !== user && dirname(dir) !== dir && dirname(dir) !== dirname(user); dir = dirname(dir)) { if (shelfName.test(basename(dir))) break; if (tells(undated(basename(dir)))) { shared = spaced(undated(basename(dir))); break } }
     let words = spaced(name) || 'Project', joined = shared
-    if (root === user || dirname(root) === root) words = 'Odds and ends'
-    else if (plainName.test(name) || code(name)) {
+    const small = !isRepository(root) && !/\s/.test(words) && words.length < 5
+    if (nowhere) words = 'Odds and ends'
+    else if (plainName.test(name) || code(name) || small) {
       const own = code(name) || !shared ? ownName(root) : null
       if (own) words = spaced(own)
       else if (shared) { words = `${shared} ${words}`; joined = null }
@@ -104,6 +114,9 @@ export const inside = (child, parent) => {
 }
 
 const breathe = () => new Promise((done) => setImmediate(done))
+
+// "Ran node" or "Searched the files": true, but nobody needs to read it.
+const isNote = (line) => line.kind === 'look' || /^Ran /.test(line.say)
 
 export class World {
   constructor({ file = at('people.json'), now = Date.now, passing = isPassing } = {}) {
@@ -277,14 +290,14 @@ export class World {
 
   // One true sentence behind the state, for whoever looks closer.
   why(raw, state) {
-    const last = (kinds) => raw.log.findLast((line) => kinds.includes(line.kind))?.say
+    const last = (kinds) => (raw.log.findLast((line) => kinds.includes(line.kind) && !isNote(line)) ?? raw.log.findLast((line) => kinds.includes(line.kind)))?.say
     if (state === 'ask') return raw.ask.kind === 'allow' ? 'Waiting for your yes' : raw.ask.kind === 'choice' ? 'Waiting for you to choose' : 'Waiting for your answer'
     if (state === 'work') return last(['read', 'make', 'run', 'look', 'say']) ?? 'Just started'
     if (state === 'quiet') return raw.phase === 'lost' ? 'It closed before it finished' : 'No news for a while, so it may be stuck'
     if (state === 'proven' && !raw.checked) return 'You checked it'
     if (state === 'proven') return 'A check passed after its last change'
     if (state === 'claims') return raw.failed ? 'Its last check failed' : 'Nothing has checked its last change yet'
-    return raw.turns ? 'Nothing to do right now' : 'Has not started yet'
+    return raw.turns || raw.log.length ? 'Nothing to do right now' : 'Has not started yet'
   }
 
   // Once it has done enough to tell, a role stays, so nobody changes face between visits.
@@ -343,13 +356,13 @@ export class World {
     return !(note?.named || note?.praise || note?.scold || note?.accepted)
   }
 
-  // A helper in a plain folder works for its boss's project.
+  // A helper in a folder of results works for its boss's project.
   // The newest few of every project are worked out here too, before anyone is hidden.
   gather() {
     const teams = new Map()
     for (const raw of this.raw.values()) {
       const boss = raw.boss && this.raw.get(raw.boss)
-      if (boss?.root && !raw.homed) { raw.homed = true; if (raw.root && raw.root !== boss.root && !isRepository(raw.root)) { raw.root = boss.root; this.dirty.add(raw.id) } }
+      if (boss?.root && !raw.homed) { raw.homed = true; if (raw.root && raw.root !== boss.root && !isProject(raw.root) && (outcome.test(basename(raw.root)) || inside(raw.root, boss.root))) { raw.cameFrom = raw.root; raw.root = boss.root; this.dirty.add(raw.id) } }
       if (!raw.root || raw.id === this.kept.chief || this.kept.agents[raw.id]?.fired) continue
       teams.get(raw.root)?.push(raw) ?? teams.set(raw.root, [raw])
     }
@@ -384,7 +397,7 @@ export class World {
       role, rank: rankFor({ role, praise, scold, turns: raw.turns }), project,
       boss: isChief ? null : raw.boss && raw.boss !== this.kept.chief && this.raw.has(raw.boss) && !this.earlier.has(raw.boss) ? raw.boss : chiefId,
       state, why: this.why(raw, state), task, line: raw.log.findLast(({ kind }) => kind === 'say' || kind === 'done')?.say ?? task, ask: state === 'ask' ? raw.ask : null,
-      log: raw.log.map(({ t, say, kind }) => ({ t, say, kind })), shots: raw.shots,
+      log: raw.log.filter((line) => !isNote(line)).map(({ t, say, kind }) => ({ t, say, kind })), shots: raw.shots,
       praise, scold,
       can: raw.can ?? [], since: raw.started, updated: raw.moved, ...(raw.model && { model: raw.model }),
     }
@@ -500,13 +513,14 @@ export class World {
     return changed
   }
 
-  // A folder that says nothing about itself is called after the biggest job done there, for good.
+  // A folder that says nothing about itself takes the title its app gave the biggest job there, for good.
+  // What a person typed is never used: it is a request, not a name.
   called(id, team) {
-    const known = (this.kept.called ??= {})
+    const known = (this.kept.titles ??= {})
     if (!known[id]) {
-      const job = [...team].sort((a, b) => !!(a.boss && a.boss !== chiefId) - !!(b.boss && b.boss !== chiefId) || (this.raw.get(b.id)?.turns ?? 0) - (this.raw.get(a.id)?.turns ?? 0)).find((one) => one.task.split(' ').length > 1 && one.task !== 'Settling in')
-      if (!job || this.reading) return job && short(job.task, 28)
-      known[id] = short(job.task, 28)
+      const job = [...team].sort((a, b) => !!(a.boss && a.boss !== chiefId) - !!(b.boss && b.boss !== chiefId) || (this.raw.get(b.id)?.turns ?? 0) - (this.raw.get(a.id)?.turns ?? 0)).find((one) => this.raw.get(one.id)?.title)
+      if (!job || this.reading) return job && short(this.raw.get(job.id).title, 28)
+      known[id] = short(this.raw.get(job.id).title, 28)
       this.save()
     }
     return known[id]
