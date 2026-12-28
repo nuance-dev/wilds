@@ -40,7 +40,7 @@ export class Claude {
 
   start() {
     this.world.open.then(() => this.census())
-    this.timers = [setInterval(() => this.follow(), 1500), setInterval(() => this.scan(), 8000), setInterval(() => this.rounds(), 5000)]
+    this.timers = [setInterval(() => this.follow(), 1500), setInterval(() => this.scan(), 8000), setInterval(() => this.rounds(), 2000)]
     return this.scan()
   }
   stop() { this.timers?.forEach(clearInterval) }
@@ -260,10 +260,18 @@ export class Claude {
   census() { return (this.counting ??= this.count().finally(() => { this.counting = null })) }
 
   // The command takes about half a second of work, so it is asked less often the longer it takes,
-  // and once a minute while nobody is busy.
+  // and once a minute while nobody is busy. Someone who went still in the middle of a step may be
+  // waiting in their own window, which only this command knows until Claude Code is connected.
   rounds() {
-    const busy = [...this.files.values()].some((file) => { const raw = this.world.get(file.id); return raw?.phase === 'work' || raw?.ask?.id === 'window' })
-    if (Date.now() - (this.counted ?? 0) > Math.max(busy ? 5000 : 60_000, 30 * (this.took ?? 0)) - 500) this.census()
+    const now = Date.now(), { counted = 0, took = 0 } = this
+    let gap = 60_000
+    for (const file of this.files.values()) {
+      const raw = this.world.get(file.id), waits = raw?.ask?.id === 'window'
+      if (!waits && raw?.phase !== 'work') continue
+      const news = file.last > counted && !this.hears.has(file.session)
+      gap = Math.min(gap, Math.max(5000, (news && (waits || (file.pending.size && now - file.last > 2000)) ? 10 : 30) * took))
+    }
+    if (now - counted > gap - 500) this.census()
   }
 
   async count() {
