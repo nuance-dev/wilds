@@ -9,7 +9,7 @@ const IN = ['a', 'e', 'i', 'o', 'u', 'a', 'o', 'i'];
 const MID = ['l', 'm', 'n', 'nn', 'r', 'rl', 'sk', 'lm', 'v', 'nd', 'lv', 'rn', 'll', 'mb', 'z', 'st'];
 const END = ['a', 'o', 'i', 'e', 'el', 'en', 'is', 'a', 'o', 'ek', 'u'];
 const NO =
-  /^(h|f|p|d|k|s)[iu](t|n|m)|nig|neg|fag|rap|nazi|ana[ls]|pen[ie]s|jap|kill|slav|gull|moron|dumb|bimb|turd|pist|pest|hors|bast|dild|poon|coon|goll|nust/i;
+  /^(h|f|p|d|k|s)[iu](t|n|m)|nig|neg|fag|rap|nazi|ana[ls]|pen[ie]s|jap|kill|slav|gull|moron|dumb|bimb|turd|pist|pest|hors|bast|dild|poon|coon|goll|nust|volvo|travis|boris|sora|elmo|siskel|lando|bandi|homb|bomu|lamb|^hande$|^have$|kilo|damen|gerne|salve|dilv|sele$|yamb|vumb|zamb|munn|kista/i;
 export function namer(r) {
   const used = new Set(),
     list = FIRST.split(' ');

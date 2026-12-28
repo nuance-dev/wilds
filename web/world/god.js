@@ -99,7 +99,7 @@ void main(){ vec3 d=normalize(vW-uCam); vec2 p=vec2(v.x*16.,v.y*16.-.5);
   if(vF>.5){ float k=1.-v.y; k*=mix(k,1.,.35)*smoothstep(1.,.30,abs(v.x))*(.80+.4*(fbm(vec3(vW.xz*.03+vec2(uTime*.05,0.),uTime*.03))-.5)*(1.-k))*uVeil; k=min(k*1.2,.97); o=vec4(heaven(normalize(vec3(d.x,.004,d.z)))*k,k); return; } // and it lies on the water before it
   if(vW.y<.42) discard;
   vec2 q=p*vec2(.19,.30)+vec2(uTime*.026,uTime*.006); q+=vec2(vn(vec3(p*.35,uTime*.05)),vn(vec3(p*.35+9.,uTime*.05)))*.55; float n=fbm(vec3(q,uTime*.021)); float fine=fbm(vec3(p*vec2(.7,1.2)+vec2(uTime*.07,0.),uTime*.05+4.));
-  float low=smoothstep(4.6,-.3,p.y); float k=smoothstep(.30,.60,n+(fine-.5)*.22+low*.16); float w=exp(-dot((p-uWin.xy)/uWin.z,(p-uWin.xy)/uWin.z))*uWin.w; k*=1.-w; float a=mix(uFog-.30*w,1.,k); a=mix(a,1.,low*.72); float base=smoothstep(1.6,0.,p.y); a=mix(a,.97,base); 
+  float low=smoothstep(4.6,-.3,p.y); float k=smoothstep(.30,.60,n+(fine-.5)*.22+low*.16); float w=exp(-dot((p-uWin.xy)/uWin.z,(p-uWin.xy)/uWin.z))*uWin.w; k*=1.-w; float a=mix(uFog-.30*w,1.,k); a=mix(a,1.,low*.72); float base=smoothstep(1.6,0.,p.y); a=mix(a,.97,base);
   vec2 h=((uCam+d*((uBody.z-uCam.z)/d.z)).xy-uBody.xy)/uBody.w-vec2(0.,10.42); float ring=(length(vec2(h.x/cos(uHead.x),h.y))-2.58)*1.7; a=min(a,1.-.20*exp(-ring*ring)*smoothstep(-2.4,-1.2,h.y)); // the horns are how you know it: a line of them always shows
   a*=smoothstep(1.,.30,abs(v.x))*smoothstep(1.,.84,v.y)*uVeil;
   vec3 c=heaven(normalize(vec3(d.x,max(d.y,.004),d.z)))*(1.+(n-.45)*.10); o=vec4(c*a,a); }`;

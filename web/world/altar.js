@@ -3,8 +3,8 @@
 // An island of three or fewer has no giant yet: one of the young ones holds its work, alone, until the project has grown.
 import { coarse } from './coarse.js';
 import * as THREE from 'three';
-import { LIGHT, NOISE, SKY, V3, U } from './gl.js';
-import { raw } from './terra.js';
+import { soon, LIGHT, NOISE, SKY, V3, U } from './gl.js';
+import { raw, PALS } from './terra.js';
 import { GROUNDS } from './layout.js';
 import { FEW, REACH, stoneOf, roomOf } from './size.js';
 export { FEW, REACH, stoneOf, roomOf };
@@ -74,6 +74,7 @@ const picture = async (f, repeat) => { const b = await (await fetch(at(f))).arra
 export const carving = async (k) => { const [bin, meta, ...tex] = await Promise.all([fetch(at(`altar-${k}.bin`)).then((r) => r.arrayBuffer()), fetch(at('altar.json')).then((r) => r.json()), ...['n', 'a', 'c'].map((c) => picture(`altar-${k}-${c}.avif`))]); return { bin, meta: meta[k], tex }; };
 
 const NI = 24; // numbers for each stone standing somewhere
+soon(0, STONEV, HGTF, { side: THREE.DoubleSide }); soon(1, STONEV, STONEF(PALS.length, true)); soon(1, FACEV, FACEF, { side: THREE.DoubleSide }); soon(3, STONEV, DEPTHF, { side: THREE.DoubleSide });
 export class Altars {
   /** map: from layout, with isle.court. prev: { atlas, big }. tiles: a picture sheet for the young ones. far, lo: from carving(), either will do. cell(isle): where its picture lies on prev.atlas */
   constructor(scene, terra, prev, tn, rock, { far, lo, tiles, tints, cell }) {

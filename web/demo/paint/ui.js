@@ -480,7 +480,7 @@ export const ui = {
       p.text('Find a hut', 220, 903, 31, '#f4efe4', { a: 'center', w: 600 });
     } else if (v === 1) {
       p.fill('#101417');
-      p.text(d.brand || 'Lumen', 70, 82, 34, '#f1f4ee', { w: 700 });
+      p.text(d.brand || 'Evenlight', 70, 82, 34, '#f1f4ee', { w: 700 });
       p.text('Story', 1330, 80, 25, '#8c979b');
       p.box('#f1f4ee', 1420, 44, 120, 54, 27);
       p.text('Buy', 1480, 80, 25, '#101417', { a: 'center', w: 650 });

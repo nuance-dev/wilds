@@ -64,3 +64,6 @@ export class Shadow { // one sun depth map, fitted round what is looked at
     const p = c.clone().applyMatrix4(cam.matrixWorld.clone().invert()), t = w / this.size; p.x = Math.round(p.x / t) * t; p.y = Math.round(p.y / t) * t; p.applyMatrix4(cam.matrixWorld); cam.position.copy(p).addScaledVector(s, depth / 2); cam.updateMatrixWorld(); cam.updateProjectionMatrix(); this.mat.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); }
 }
 export const srgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+
+// Shaders that will be needed whatever the world turns out to hold: [when, vertex, fragment, how]. ready.js asks for them at the very start, the lowest number first
+export const KINDS = [], soon = (...k) => KINDS.push(k);

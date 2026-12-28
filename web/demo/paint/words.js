@@ -115,7 +115,7 @@ export const words = {
     mark(p, 820, Y - 26, 452, 104);
     p.at(1296, Y + 10, 1, 0.05, () => {
       p.box('#ffd84d', 0, -44, 246, 150, 3);
-      p.para(d.say || 'same dose, half the fever', 22, 6, 210, 34, 42, '#4a3b06', { f: F.hand });
+      p.para(d.say || 'this one to trust', 22, 6, 210, 34, 42, '#4a3b06', { f: F.hand });
     });
   },
   // something found in the box of papers
@@ -127,7 +127,7 @@ export const words = {
       p.sheet('#f3eddd', x, y, 860, 1120, 0, 2);
       p.alpha(0.5, () => p.fill(p.down(['#cbbf9f', '#f3eddd'], y, y + 60), x, y, 860, 60));
       const o = { f: F.courier };
-      p.text(d.from || 'Hollis & Brand Lettings', x + 80, y + 120, 34, '#26262b', { f: F.serif, w: 650 });
+      p.text(d.from || 'The Lettings Office', x + 80, y + 120, 34, '#26262b', { f: F.serif, w: 650 });
       p.text(d.date || '14 March 2019', x + 780, y + 170, 26, '#26262b', { ...o, a: 'right' });
       let Y = y + 250;
       const B = d.body || [

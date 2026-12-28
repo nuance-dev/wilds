@@ -158,54 +158,6 @@ export const data = {
     p.ring(S.ink, px, py, 24, 5);
     p.text(d.mark || 'enough, and no more', px + 42, py + 54, 31, S.ink, { w: 600 });
   },
-  // each study a square and its doubt
-  forest(p, d) {
-    const S = house(p, { ...d, house: d.house ?? p.seed % 2 }),
-      top = head(p, d, S),
-      R = d.rows || ['Coast', 'Hills', 'City', 'Lake', 'North', 'Camp'],
-      step = (870 - top) / (R.length + 1),
-      X = (v) => 620 + v * 720;
-    p.line(
-      S.dim,
-      [
-        [X(0.62), top - 10],
-        [X(0.62), 890],
-      ],
-      3,
-    );
-    p.text(d.left || 'helps', X(0.6), 926, 27, S.dim, { a: 'right' });
-    p.text(d.right || 'does not', X(0.64), 926, 27, S.dim);
-    let sum = 0;
-    R.forEach((s, i) => {
-      const v = 0.16 + 0.5 * noise(i * 2.3, p.seed % 77),
-        e = 0.06 + 0.16 * noise(i * 1.7 + 9, p.seed % 77),
-        y = top + (i + 0.5) * step,
-        q = 40 - e * 130;
-      sum += v;
-      p.text(s, 90, y + 11, 32, S.ink, { w: 500 });
-      p.text(`${(200 + noise(i, 3 + (p.seed % 9)) * 2400) | 0} people`, 560, y + 10, 25, S.dim, { a: 'right' });
-      p.line(
-        S.ink,
-        [
-          [X(v - e), y],
-          [X(v + e), y],
-        ],
-        4,
-      );
-      p.fill(d.tint, X(v) - q / 2, y - q / 2, q, q);
-      p.text(`${Math.round(60 + 30 * (0.7 - v))}%`, 1510, y + 11, 30, S.ink, { a: 'right' });
-    });
-    const v = sum / R.length,
-      y = top + (R.length + 0.45) * step;
-    p.fill(S.rule, 90, y - step * 0.5, 1420, 3);
-    p.text(d.all || 'All together', 90, y + 12, 34, S.ink, { w: 700 });
-    p.shape(d.tint, [
-      [X(v - 0.05), y],
-      [X(v), y - 24],
-      [X(v + 0.05), y],
-      [X(v), y + 24],
-    ]);
-  },
   // a grid of colour, warm where it matters. d.cols, d.rows: names
   heat(p, d) {
     const S = house(p, d),

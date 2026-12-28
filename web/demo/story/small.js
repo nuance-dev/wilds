@@ -278,7 +278,7 @@ export const shop = {
           },
         ],
       ],
-      ['Refund after 40 days for {item}?', 'Give it', 'Say no', 'Our page says 30. She was in hospital.'],
+      ['Refund after 40 days for {item}?', 'Give it', 'Say no', 'Our page says 30. She was away.'],
     ],
     back: [
       'scout',
@@ -1192,7 +1192,7 @@ export const tenant = {
           'scan',
           '{box}, page 215',
           {
-            from: 'Hollis & Brand Lettings',
+            from: 'The Lettings Office',
             date: '2 May 2019',
             body: ['Dear Tenant,', 'The repair has been completed', '*on a day when nobody was at home.*', 'We consider the matter closed.'],
             stamp: 'COPY',
@@ -1260,7 +1260,7 @@ export const tenant = {
               ['No heat for 61 days', 'p. 214, p. 301, meter', 'yes'],
               ['They knew', 'Letter of 14 March', 'yes'],
               ['Rent went up anyway', 'Bank record, May', 'yes'],
-              ['It made him ill', 'One doctor’s note', 'part'],
+              ['He slept in the kitchen', 'Two photos of the bed', 'part'],
             ],
           },
         ],

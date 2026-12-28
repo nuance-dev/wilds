@@ -1,6 +1,6 @@
 // Trees, turf and what is in the air.
 import * as THREE from 'three';
-import { LIGHT, NOISE, DEFORM, SKY } from './gl.js';
+import { soon, LIGHT, NOISE, DEFORM, SKY } from './gl.js';
 import { raw } from './terra.js';
 import { add, ib, SHQ } from './crowd.js';
 import { GROUNDS } from './layout.js';
@@ -28,6 +28,7 @@ const TF = /* glsl */`precision highp float; precision highp sampler2D; in vec3 
 const TD = `precision highp float; precision highp sampler2D; in vec4 vU; out vec4 o; uniform sampler2D tNoise; void main(){ ${CUT} o=vec4(1.); }`;
 const KIND = { turf: ['pine', 'birch'], snow: ['pine', 'birch'], heather: ['birch', 'pine'], straw: ['birch'], fern: ['pine', 'pine', 'birch'], sand: ['pine'], redsand: ['thorn'], dry: ['thorn'], salt: ['thorn'], jungle: ['palm'], ash: ['pine'] };
 const HUE = { pine: [[.040, .085, .030], [.070, .115, .035], [.030, .070, .040]], birch: [[.62, .37, .055], [.70, .28, .045], [.42, .36, .075]], thorn: [[.22, .20, .055], [.36, .25, .075], [.17, .19, .07]], palm: [[.070, .165, .030], [.11, .20, .035], [.055, .13, .035]] };
+soon(2, TV, TF, { side: THREE.DoubleSide }); soon(3, TV, TD, { side: THREE.DoubleSide });
 export class Trees {
   constructor(scene, terra, tn) { this.scene = scene; const map = terra.map, L = this.L = { pine: [], birch: [], thorn: [], palm: [] }, r0 = rng(3131), all = [];
     // groves, not a scatter: trees keep together on the ledges nobody uses, small beside the mountain, and leave the fronts open

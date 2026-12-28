@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { Body } from './cast.js';
 import { hull } from './strands.js';
 import { Parts } from './parts.js';
+import { KINDS } from './gl.js';
+import { raw } from './terra.js';
 
 const next = () => new Promise((r) => setTimeout(r, 24));
 export const mark = (name) => performance.mark(`wilds:${name}`);
@@ -18,6 +20,85 @@ export function ask(r, scene, cam, target) {
   r.compile(scene, cam);
   scene.children.forEach((o, i) => (o.material = all[i]));
   r.setRenderTarget(was);
+}
+
+/** Asks for every kind of shader the world is made of, before there is a world. The chip works on them while the land is laid. */
+export function askAll(r, post) {
+  const cam = new THREE.PerspectiveCamera(),
+    scene = new THREE.Scene(),
+    film = new THREE.Scene(),
+    shape = new THREE.BufferGeometry();
+  for (const [, vs, fs, how] of [...KINDS].sort((a, b) => a[0] - b[0])) scene.add(new THREE.Mesh(shape, raw(vs, fs, {}, how)));
+  for (const m of Object.values(post)) if (m?.isMaterial) film.add(new THREE.Mesh(shape, m));
+  r.setRenderTarget(post.hdr);
+  r.compile(scene, cam);
+  r.compile(film, cam);
+  r.setRenderTarget(null);
+}
+
+/**
+ * The first time a thing is drawn, the chip stops to fit its shader to the shape of its data. The usher has that done one kind at a
+ * time, on a few points of a picture nobody sees, as soon as the shader is there: in the pauses of the loading, and never two at once.
+ */
+export class Usher {
+  constructor(r, scene, cam, lit, dark) {
+    Object.assign(this, { r, scene, cam, lit, dark, on: false, done: new Set(), ready: new Set(), fence: null, left: 1 });
+    this.stage = new THREE.Scene();
+  }
+  free() {
+    const g = this.r.getContext();
+    if (!this.fence) return true;
+    if (g.clientWaitSync(this.fence, 0, 0) === g.TIMEOUT_EXPIRED) return false;
+    g.deleteSync(this.fence);
+    this.fence = null;
+    return true;
+  }
+  /** One kind, if the chip has time for it. */
+  pump() {
+    if (!this.on || !this.free()) return;
+    let left = 0;
+    for (const o of this.scene.children) {
+      const { lit = o.material, depth } = o.userData;
+      for (const m of [lit, depth]) {
+        const p = m && this.r.properties.get(m).currentProgram;
+        if (!p) continue;
+        const key = `${p.id} ${m === depth} ${this.shape(o.geometry)}`;
+        if (this.done.has(key)) continue;
+        left++;
+        if (!this.ready.has(p) && !p.isReady()) continue;
+        this.ready.add(p);
+        this.done.add(key);
+        this.draw(o.geometry, m, m === depth ? this.dark : this.lit);
+        this.left = left;
+        return;
+      }
+    }
+    this.left = left;
+  }
+  shape(g) {
+    return (g.userData.shape ??= Object.entries(g.attributes)
+      .map(([k, a]) => k + a.itemSize + a.normalized + a.array.constructor.name + (a.data ? a.offset + '/' + a.data.stride : ''))
+      .join());
+  }
+  draw(geometry, material, to) {
+    const { r, stage, cam } = this,
+      g = r.getContext(),
+      o = new THREE.Mesh(geometry, material),
+      n = geometry.instanceCount;
+    o.frustumCulled = false;
+    stage.add(o);
+    if (geometry.isInstancedBufferGeometry) geometry.instanceCount = 1;
+    to.scissor.set(0, 0, 8, 8);
+    to.scissorTest = true;
+    r.setRenderTarget(to);
+    r.render(stage, cam);
+    to.scissorTest = false;
+    r.setRenderTarget(null);
+    if (geometry.isInstancedBufferGeometry) geometry.instanceCount = n;
+    stage.remove(o);
+    this.fence = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    g.flush();
+  }
 }
 
 /** One spirit and one carved piece nobody sees: made of all that a spirit up close is made of. */

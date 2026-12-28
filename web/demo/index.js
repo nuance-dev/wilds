@@ -312,7 +312,11 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
       const it = byA.get(id) || byP.get(id);
       if (!it) return { ok: false, when: 'now', say: 'It has left' };
       it.first ??= it.name;
-      it.name = String(to ?? '').replace(/\s+/g, ' ').trim().slice(0, 28) || it.first;
+      it.name =
+        String(to ?? '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 28) || it.first;
       (byA.has(id) ? A : P).add(id);
       flush();
       return { ok: true, when: 'now', say: it.name };
