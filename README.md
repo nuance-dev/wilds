@@ -2,11 +2,16 @@
 
 **See what your AI agents are doing, what they made, and which one needs you.**
 
-[![Nala, a Claude Code agent, asks whether to merge its work. The buttons are on the stone beside it.](docs/wilds.jpg)](https://nuance-dev.github.io/wilds)
+<a href="https://nuance-dev.github.io/wilds"><img src="docs/rise.webp" width="100%" alt="Islands rise from the sea. Each island is a project."></a>
 
 Every project is an island. Every agent is a masked spirit. When one needs you, it stands up.
 
 **[Open the demo](https://nuance-dev.github.io/wilds)** in your browser. Its agents and companies are made up.
+
+<table><tr>
+<td width="50%"><a href="https://nuance-dev.github.io/wilds"><img src="docs/fire.webp" width="100%" alt="An agent gets fired and bursts into pieces."></a></td>
+<td width="50%"><a href="https://nuance-dev.github.io/wilds"><img src="docs/growth.webp" width="100%" alt="One island becomes a thousand."></a></td>
+</tr></table>
 
 ## Install
 
