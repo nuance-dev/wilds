@@ -23,7 +23,7 @@ export const FACE = { chief: [.92, [0, .06, .40]], lead: [.45, [0, .10, .28]], s
 export class Body {
   constructor(agent, lite = false) {
     this.agent = agent; this.lite = lite; const r = this.r = rng(Math.floor(agent.seed * 4294967295)), role = this.role = agent.role, k = agent.rank; this.rank = k; this.look = agent.look ?? lookOf(agent); this.rv = rng(1009 * (this.look + 1) + role.length * 77 + role.charCodeAt(0)); [this.mSc, this.mP] = FACE[role]; this.S = new Strands(); this.worn = []; this.ex = 1; this.ez = 1;
-    this.s = (role === 'chief' ? 1.72 : [0.64, 0.96, 1.14, 1.36, 1][k]) * lerp(0.93, 1.07, r()); this.fat = lerp(0.88, 1.16, r()); this.tall = lerp(0.92, 1.12, r()); this.wear = r();
+    this.s = (role === 'chief' ? 1.72 : agent.solo ? 1.5 : [0.64, 0.96, 1.14, 1.36, 1][k]) * lerp(0.93, 1.07, r()); this.fat = lerp(0.88, 1.16, r()); this.tall = lerp(0.92, 1.12, r()); this.wear = r();
     this.hw = [.30, .40]; this.hull = 'walnut'; this[role](); if (lite) return; this.hullCol = lin[this.hull].map((x) => Math.sqrt(x * .8));
   }
   j(a = 1) { return (this.r() - 0.5) * 2 * a; }

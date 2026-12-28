@@ -72,12 +72,11 @@ export class Pictures {
   // an island with nothing to show says what is going on there
   says(id) {
     const p = this.w.project(id);
-    const log = this.w.world.agents
-      .filter((a) => a.project && this.inside(a.project, id))
-      .flatMap((a) => a.log.slice(-2))
-      .sort((a, b) => a.t - b.t)
-      .slice(-5);
-    return { name: p?.name || '', task: p?.name || '', log };
+    // whoever moved last speaks for the island. The name is in the sea already
+    const a = this.w.world.agents
+      .filter((q) => q.project && this.inside(q.project, id) && (q.line || q.task))
+      .reduce((b, q) => (!b || (q.updated || 0) > (b.updated || 0) ? q : b), null);
+    return { name: p?.name || '', task: a?.line || a?.task || '', line: '', log: [] };
   }
   isle(e, time) {
     const L = this.shows(e.id),

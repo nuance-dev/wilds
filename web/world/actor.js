@@ -93,7 +93,11 @@ export class Actor {
     // held out under the chin. whoever is too low for that holds it beside the face
     const mp = this.b.mP, bs = this.b.s, chin = _z.set(mp[0] * bs, mp[1] * bs, mp[2] * bs).applyMatrix4(this.head).y - this.pos.y - .34 * this.big - 1.12 * s, low = clamp((.12 - chin) / .3), sd = Math.sign(H.x - this.home.x) || 1;
     _x.set(sd * low * (.62 * s + .34 * this.big), Math.max(.06, chin), this.R(.4) + .22 * this.big).applyAxisAngle(UP, this.yaw.v).add(this.pos); const w = TAU * 1.0 * this.slow, v = (this.sv ||= new V());
-    _y.set(mix(H.x, _x.x, u) - q.x, mix(H.y, _x.y, u) - q.y, mix(H.z, _x.z, u) - q.z).multiplyScalar(w * w).addScaledVector(v, -2 * w); v.addScaledVector(_y, dt); q.x += v.x * dt; q.y += v.y * dt; q.z += v.z * dt; const k = 1 - Math.exp(-dt * w * .8); q.yaw += wrap(mix(H.yaw, this.yaw.v + .05 * Math.sin(this.life * .5), u) - q.yaw) * k; q.tilt += (mix(H.tilt, -.16, u) - q.tilt) * k;
+    { // the same path at any frame rate: a spring without overshoot, solved, not stepped
+      const e = Math.exp(-w * dt);
+      for (const c of ['x', 'y', 'z']) { const to = mix(H[c], _x[c], u), d = q[c] - to, j = v[c] + w * d; q[c] = to + (d + j * dt) * e; v[c] = (v[c] - w * j * dt) * e; }
+    }
+    const k = 1 - Math.exp(-dt * w * .8); q.yaw += wrap(mix(H.yaw, this.yaw.v + .05 * Math.sin(this.life * .5), u) - q.yaw) * k; q.tilt += (mix(H.tilt, -.16, u) - q.tilt) * k;
     if (!u && !this.beside && v.length() < .004 && Math.abs(q.y - H.y) < .003) { Object.assign(q, H); this.lifted = 0; v.set(0, 0, 0); }
     for (const it of this.straps || []) { it.hide = u < .02 || q.rise < .9; const c = Math.cos(q.yaw), n = Math.sin(q.yaw), X = it.sd * .78 * s; _x.set(q.x + X * c, q.y + 1.15 * s, q.z - X * n); this.def(it.sd * .10 * this.big, this.b.neck[0] + .02 * this.big, -.02, _z); _y.copy(_z).sub(_x); const L = _y.length(); _y.divideScalar(L || 1); _q.setFromUnitVectors(UP, _y); it.m.compose(_z.clone(), _q, _w.set(.42 * .66, L, .42 * .66)); } }
   // what comes out of the coat: a rope, a brush, a reed, a staff. nobody has hands

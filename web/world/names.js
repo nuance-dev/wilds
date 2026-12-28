@@ -167,8 +167,9 @@ export class Names {
     const own = c ? (c.land && !c.land.main ? { x: c.land.x, z: c.land.z, rx: c.land.R, rz: c.land.R } : null) : I,
       A = !own ? null : { x: c ? c.x * 0.5 + own.x * 0.5 : I.x, z: own.z, rx: own.rx, rz: own.rz };
     let best = null;
+    const all = [];
     if (A)
-      for (let k = 0; k < 15 && (!best || best[0] > 0.6 + k * 0.12); k++) {
+      for (let k = 0; k < 15 && (!best || k < 9 || best[0] > 0.6 + k * 0.12); k++) {
         const dx = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.17 * A.rx;
         // down from the middle until the water begins, and a little on
         let shore = null;
@@ -178,6 +179,7 @@ export class Names {
           if (shore === null || z < shore + 0.5) continue;
           const cost = this.wet(A.x + dx, z, w, d) + Math.abs(dx) * 0.09 + (z - shore) * 0.16 + this.astray(e, A.x + dx, z);
           if (!best || cost < best[0]) best = [cost, A.x + dx, z];
+          all.push([cost, A.x + dx, z]);
           if (z > shore + 3.5) break;
         }
       }
@@ -190,6 +192,10 @@ export class Names {
       Object.assign(e, { x: best?.[1] ?? I.x, z: best?.[2] ?? I.z + I.rz + 1, y: 0, k: 1, sea: true });
       this.busy.push([e.x, e.z + d / 2, w / 2, d / 2, e]);
     }
+    // other places near the same shore, for when a mountain or another name is in front of the first
+    e.spots = [[e.x, e.z]];
+    if (e.sea)
+      for (const [, x, z] of all.filter((q) => q[0] < best[0] + 4).sort((a, b) => a[0] - b[0])) if (e.spots.length < 5 && e.spots.every((q) => Math.abs(q[0] - x) > w * 0.2 || Math.abs(q[1] - z) > d * 0.8)) e.spots.push([x, z]);
     if (!c) I.name = { x: e.x, z: e.z + e.d / 2, w: e.w, h: e.d };
   }
   /** where the world is first seen from. Every name finds its place again, so that as many as can be are in view */
@@ -251,52 +257,44 @@ export class Names {
     }
     return R;
   }
-  // more than a third of it behind a mountain is not a name any more
+  // a name behind a mountain is not a name any more. From high above it is written over the land, as on a map
   hidden(e, k) {
     const c = this.cam.position;
     let n = 0;
-    for (let i = 0; i < 6; i++) {
-      const x = e.x + (i / 5 - 0.5) * e.w * k * 0.9,
+    for (let i = 0; i < 9; i++) {
+      const x = e.x + (i / 8 - 0.5) * e.w * k * 0.96,
         z = e.z + e.d * k * 0.5,
         L = Math.hypot(c.x - x, c.z - z),
         up = (c.y - e.y) / L;
-      for (let s = 1.2; s < Math.min(L, 40); s *= 1.32)
-        if (this.terra.height(x + ((c.x - x) / L) * s, z + ((c.z - z) / L) * s) > e.y + s * up + (s > 5 ? -1.7 : 0.1)) {
+      for (let s = 1.2; s < Math.min(L, 40); s += Math.min(s * 0.32, 1.6))
+        if (this.terra.height(x + ((c.x - x) / L) * s, z + ((c.z - z) / L) * s) > e.y + s * up + (s > 5 ? -0.5 : 0.1)) {
           n++;
           break;
         }
     }
-    return n > 1;
+    return n > (this.map ? 4 : 1);
   }
   /** quiet: nobody should be named now, because you are looking at someone or at a work */
   step(dt, cam, W, H, quiet, all) {
     Object.assign(this, { cam, W, H });
     this.p ||= new THREE.Vector3();
+    this.map = !quiet && cam.position.y > 48;
+    this.mesh.material.depthTest = !this.map;
     this.wait = (this.wait || 0) - dt;
     if (this.wait <= 0 || all) {
       this.wait = 0.12;
-      const taken = [];
+      const taken = this.block ? [...this.block] : []; // what floats above the land comes first
       this.order ||= [...this.L].sort((a, b) => b.rank - a.rank);
       const hot = this.hot != null && this.order.find((e) => e.g.key === this.hot);
       for (const e of hot ? [hot, ...this.order.filter((q) => q !== hot)] : this.order) {
         e.want = 0;
         if (quiet) continue;
-        let R = this.box(e, e.k);
-        if (!R || R[2] < 0 || R[0] > W || R[3] < 0 || R[1] > H) continue;
-        // letters, as tall as they come out on the glass
-        const px = (R[3] - R[1]) / e.tall,
-          least = e.c ? 9 : 11,
-          most = e.c ? 24 : 40;
-        if (e.c && px < 7.5) continue;
-        const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1);
-        if ((px * k) / e.k < (e.c ? 7 : 5)) continue;
-        R = this.box(e, k);
-        if (!R || this.hidden(e, k) || taken.some((q) => R[0] < q[2] + 6 && R[2] > q[0] - 6 && R[1] < q[3] + 3 && R[3] > q[1] - 3)) continue;
-        taken.push(R);
-        e.want = 1;
-        e.aim = k;
+        // it only moves while nobody can see it
+        const spots = e.a < 0.05 && e.spots?.length > 1 ? e.spots : [null];
+        for (const at of spots) if (this.fits(e, at, taken, W, H)) break;
       }
     }
+    if (this.moved) this.fill((this.moved = false));
     const f = all ? 1 : 1 - Math.exp(-dt * 6),
       D = this.at.iD;
     let any = false;
@@ -313,6 +311,31 @@ export class Names {
       any = true;
     });
     if (any) D.needsUpdate = true;
+  }
+  // is there room for it here, and is it in view?
+  fits(e, at, taken, W, H) {
+    const was = [e.x, e.z];
+    if (at) [e.x, e.z] = at;
+    const no = () => {
+      [e.x, e.z] = was;
+      return false;
+    };
+    let R = this.box(e, e.k);
+    if (!R || R[2] < 0 || R[0] > W || R[3] < 0 || R[1] > H) return no();
+    // letters, as tall as they come out on the glass
+    const px = (R[3] - R[1]) / e.tall,
+      least = e.c ? 9 : 11,
+      most = e.c ? 24 : 40;
+    if (e.c && px < 7.5) return no();
+    const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1);
+    if ((px * k) / e.k < (e.c ? 7 : 5)) return no();
+    R = this.box(e, k);
+    if (!R || this.hidden(e, k) || taken.some((q) => R[0] < q[2] + 6 && R[2] > q[0] - 6 && R[1] < q[3] + 3 && R[3] > q[1] - 3)) return no();
+    taken.push(R);
+    e.want = 1;
+    e.aim = k;
+    if (at && (at[0] !== was[0] || at[1] !== was[1])) this.moved = true;
+    return true;
   }
   /** which name is under the finger */
   hit(x, y) {
