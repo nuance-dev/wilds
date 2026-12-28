@@ -91,6 +91,10 @@ export async function serve(hub, { port = 4747, tools } = {}) {
       if (path === '/api/open' && person) return reply(200, await hub.open(String(body.id ?? '')))
       if (path === '/api/everyone' && person) return reply(200, hub.world.everyone(body.on))
       if (path === '/api/rename' && person) return reply(200, hub.world.rename(String(body.id ?? ''), body.name))
+      if (path === '/api/opened' && person) {
+        console.log(`A page opened: ${['files', 'land', 'shaders', 'up'].map((step) => `${step} ${(Number(body[step]) / 1000).toFixed(1)}`).join(', ')} s`)
+        return reply(200, { ok: true })
+      }
       if (path === '/api/tell' && person) return reply(200, await hub.tell(String(body.text ?? ''), body.files))
       if (path === '/api/setup' && person) return reply(200, await tools.change(body))
       if (path === '/api/sort') return reply(200, await tools.sort())

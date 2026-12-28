@@ -10,12 +10,14 @@ const FONT = (s) => `600 ${s}px "Host Grotesk", Host, system-ui, sans-serif`,
   LINE = 1.02, // from one line to the next, in letters
   clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 
-const VS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 position; in vec4 iA,iB,iC; in vec3 iD; flat out float vL; uniform mat4 viewMatrix,projectionMatrix; uniform float uNameOn; ${FIELD}
+const VS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 position; in vec4 iA,iB,iC; in vec3 iD; flat out float vL; uniform mat4 viewMatrix,projectionMatrix; uniform float uNameOn,uStand; ${FIELD}
 out vec2 v; out vec3 vW; flat out float vA; flat out vec2 vK;
 void main(){ vec2 q=position; vA=iD.y*(iC.x<.5?uNameOn:1.); vK=iC.xy; vL=iD.z; vec3 p=vec3(iA.x+(q.x-.5)*iA.z*iD.x,.10,iA.y+(1.-q.y)*iA.w*iD.x); if(iC.x>.5) p.y=max(landH(p.xz),iC.z-.05)+.05;
+  if(uStand>0.&&iC.x<.5){ vec3 r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),u=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); p=mix(p,vec3(iA.x,.1,iA.y)+r*(q.x-.5)*iA.z*iD.x-u*(1.-q.y)*iA.w*iD.x,uStand); }
   vW=p; v=iB.xy+q*iB.zw; gl_Position=vA<.01?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(p,1.); }`;
-const FS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in float vA; flat in vec2 vK; flat in float vL; out vec4 o; uniform sampler2D tName,tNoise; ${LIGHT}${NOISE}${SHQ}
-void main(){ float ground=vK.x; vec2 w=vW.xz; vec3 n=texture(tNoise,w*.55).rgb,n2=texture(tNoise,w.yx*1.9+uTime*.006*(1.-ground)).rgb; vec2 q=v+(n.rg-.5)*.0011*(1.-ground);
+const FS = /* glsl */ `precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in float vA; flat in vec2 vK; flat in float vL; out vec4 o; uniform float uStand; uniform sampler2D tName,tNoise; ${LIGHT}${NOISE}${SHQ}
+float coarse(vec2 q){ vec2 d=fwidth(q)*2048.; return max(0.,log2(max(d.x,d.y))); }
+void main(){ float ground=vK.x; if(uStand>.6&&ground<.5){ float t=smoothstep(.30,.52,texture(tName,v,uBias-.5).r),s=textureLod(tName,v,coarse(v)+2.2).r; vec3 c=mix(vec3(2.6,2.5,2.3),vec3(3.4,1.6,.5),vL); float a=max(t,smoothstep(.0,.7,s)*.55)*vA; if(a<.004) discard; o=vec4(c*t*vA,a); return; } vec2 w=vW.xz; vec3 n=texture(tNoise,w*.55).rgb,n2=texture(tNoise,w.yx*1.9+uTime*.006*(1.-ground)).rgb; vec2 q=v+(n.rg-.5)*.0011*(1.-ground);
   float t=texture(tName,q,uBias).r,a=smoothstep(.32,.60,t+(n.r-.5)*.30+(n2.g-.5)*.34)*vA; if(a<.004) discard;
   vec3 N=vec3(0,1,0); float sh=mix(1.,shQ(vW,N,.05),mix(.25,1.,ground)); vec3 c=mix(vec3(.86,.88,.84),vec3(.30,.035,.018),vK.y)*(uSunCol*sh*uSunDir.y+irr(N)); c=mix(c,vec3(3.4,1.25,.34)*(.75+.5*n2.b),vL); a*=.94; o=vec4(haze(c,vW)*a,a); }`;
 
@@ -242,6 +244,15 @@ export class Names {
       x0 = e.x - (e.w * k) / 2,
       Z = e.z + (e.off || 0),
       R = [1e9, 1e9, -1e9, -1e9];
+    if (this.upright && e.sea) {
+      // it hangs from its shore, as wide as it is and straight
+      p.set(e.x, 0.1, Z).project(this.cam);
+      if (p.z > 1) return null;
+      const X = ((p.x + 1) / 2) * this.W,
+        Y = ((1 - p.y) / 2) * H,
+        s = (H / 2 / Math.tan((this.cam.fov * Math.PI) / 360) / p.set(e.x, 0.1, Z).applyMatrix4(this.cam.matrixWorldInverse).z) * -k;
+      return [X - (e.w * s) / 2, Y, X + (e.w * s) / 2, Y + e.d * s];
+    }
     for (const [x, z] of [
       [x0, Z],
       [x0 + e.w * k, Z],
@@ -291,7 +302,8 @@ export class Names {
   step(dt, cam, W, H, quiet, all) {
     Object.assign(this, { cam, W, H });
     this.p ||= new THREE.Vector3();
-    this.map = !quiet && cam.position.y > 28;
+    this.upright = !quiet && this.stand > 0.5;
+    this.map = !quiet && (this.upright || cam.position.y > 28);
     this.mesh.material.depthTest = !this.map;
     const ord = this.map ? 9 : 7; // on the map a name is never lost in smoke
     if (this.mesh.userData.ord !== ord) (this.mesh.userData.ord = ord), this.sorted?.();
@@ -300,10 +312,11 @@ export class Names {
       this.wait = 0.12;
       const taken = this.block ? [...this.block] : []; // what floats above the land comes first
       if (this.map) this.people = this.crowds();
+      if (this.upright) this.coasts = this.shores();
       // a great map names few of its places: who needs you, then the largest. The rest are read as you come closer
       const seen = this.map ? this.within() : 0;
-      this.many = seen > 70;
-      let room = this.many ? 34 : 1e9;
+      this.many = !this.upright && seen > 70;
+      let room = this.upright ? Math.max(7, Math.min(12, W / 130)) : this.many ? 34 : 1e9;
       const asks = this.many ? new Set(this.team.agents.filter((a) => a.state === 'ask').map((a) => a.project)) : null;
       this.order ||= [...this.L].sort((a, b) => b.rank - a.rank);
       const hot = this.hot != null && this.order.find((e) => e.g.key === this.hot);
@@ -312,11 +325,12 @@ export class Names {
         this.must = new Set([...L.slice(0, 6), ...L.filter((e) => !e.c && asks.has(e.g.id))]);
         L = [...this.must, ...L.filter((e) => !this.must.has(e))];
       }
+      if (this.upright) L = this.first();
       if (hot) L = [hot, ...L.filter((q) => q !== hot)];
       const unseen = this.terra.u.uNameOn.value < 0.05; // while the land still rises
       for (const e of L) {
         e.want = 0;
-        if (quiet || room < 1) continue;
+        if (quiet || room < 1 || (this.upright && e.c)) continue;
         // it only moves while nobody can see it
         const spots = (e.a < 0.05 || unseen) && e.spots?.length > 1 ? e.spots : [null];
         // first where nothing stands before a single letter, then where a peak may touch one
@@ -347,6 +361,36 @@ export class Names {
       any = true;
     });
     if (any) D.needsUpdate = true;
+  }
+  // from afar few places are named: the large and the near, and whoever needs you. The rest when you point at them
+  first() {
+    const c = this.cam.position,
+      asks = new Set(this.team.agents.filter((a) => a.state === 'ask').map((a) => this.team.groups[a.project]?.root ?? a.project)),
+      L = this.L.filter((e) => !e.c);
+    for (const e of L) e.worth = (Math.sqrt(e.g.size) + 2 + (asks.has(e.g.id) ? 4 : 0)) / Math.hypot(c.x - e.x, c.z - e.z) ** 0.6;
+    return [...L.sort((a, b) => b.worth - a.worth), ...this.L.filter((e) => e.c)];
+  }
+  // every land as it stands on the glass, from its peak to its near shore
+  shores() {
+    const L = [],
+      p = this.p,
+      on = (x, y, z) => (p.set(x, y, z).project(this.cam), [((p.x + 1) / 2) * this.W, ((1 - p.y) / 2) * this.H, p.z]);
+    for (const I of this.terra.map.isles)
+      for (const M of I.lands) {
+        const [l, y, z] = on(M.x - M.R * 0.85, 0, M.z),
+          [r] = on(M.x + M.R * 0.85, 0, M.z),
+          [, low] = on(M.x, 0, M.z + M.R * 0.7),
+          [, top] = on(M.x, M.top ? M.top.y * 0.8 : 1, M.z);
+        if (z < 1) L.push([l, Math.min(top, y) - 3, r, low + 2, I]);
+      }
+    for (const c of this.terra.map.cells) {
+      if (!c.court) continue;
+      const [l, y, z] = on(c.x - 2.6, c.y, c.z),
+        [r] = on(c.x + 2.6, c.y, c.z),
+        [, top] = on(c.x, c.y + 6.5, c.z);
+      if (z < 1) L.push([l, top, r, y]);
+    }
+    return L;
   }
   // how many islands are in view
   within() {
@@ -399,17 +443,21 @@ export class Names {
     if (!R || R[2] < 0 || R[0] > W || R[3] < 0 || R[1] > H) return no();
     // letters, as tall as they come out on the glass
     const px = (R[3] - R[1]) / e.tall,
-      least = e.c ? 9 : 11,
-      most = e.c ? 24 : 40;
+      still = this.upright && 12.5 + Math.max(5 * clamp(Math.sqrt(e.g.size) / 9), 11 * clamp(1.4 - this.terra.map.isles.length / 7)),
+      least = still || (e.c ? 9 : 11),
+      most = still || (e.c ? 24 : 40);
     if (e.c && px < 7.5) return no();
-    const k = e.k * clamp(clamp(px, least, most) / px, 0.3, !e.sea ? 1 : this.many ? 4 : 1.9) * less;
+    const k = still ? (e.k * still) / px : e.k * clamp(clamp(px, least, most) / px, 0.3, !e.sea ? 1 : this.many ? 4 : 1.9) * less;
     if ((px * k) / e.k < (e.c ? 7 : 5)) return no();
-    const off = this.afloat(e, k);
+    const off = still ? 0 : this.afloat(e, k);
     e.off = off;
     R = this.box(e, k);
     e.off = o0;
-    if (R && this.map && !this.lax && (R[0] < 4 || R[2] > W - 4)) return no(); // whole, if there is a place for it
-    if (!R || (this.map && !(this.many && this.must.has(e)) && this.over(R, e)) || taken.some((q) => R[0] < q[2] + air && R[2] > q[0] - air && R[1] < q[3] + air / 2 && R[3] > q[1] - air / 2) || this.hidden(e, k, off)) return no();
+    if (still) {
+      const hit = !R || R[0] < 10 || R[2] > W - 10 || R[3] > H - 6 || this.coasts.some((q) => R[0] < q[2] && R[2] > q[0] && R[1] + 3 < q[3] && R[3] > q[1]) || taken.some((q) => R[0] < q[2] + 14 && R[2] > q[0] - 14 && R[1] < q[3] + 8 && R[3] > q[1] - 8);
+      if (hit) return no();
+    } else if (R && this.map && !this.lax && (R[0] < 4 || R[2] > W - 4)) return no(); // whole, if there is a place for it
+    else if (!R || (this.map && !(this.many && this.must.has(e)) && this.over(R, e)) || taken.some((q) => R[0] < q[2] + air && R[2] > q[0] - air && R[1] < q[3] + air / 2 && R[3] > q[1] - air / 2) || this.hidden(e, k, off)) return no();
     taken.push(R);
     e.want = 1;
     e.aim = k;

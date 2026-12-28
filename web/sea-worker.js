@@ -1,11 +1,11 @@
 // The first thing anyone sees: Wilds' own sea, before a single island is loaded. It runs in a worker, so it keeps moving
 // while the page builds the world, and it is the same water, sky and lens as the world's (world/sky.js), so nobody sees it hand over.
-import { SUN, SUNCOL, AIR, EXPOSURE, DIM, EDGE, tanAt, air, SKY, CLOUD, HAZE, HEAVEN, SLOPE, WAVES, GATHER, DEEPS, AGX } from './world/sky.js';
+import { SUN, SUNCOL, AIR, EXPOSURE, DIM, EDGE, tanAt, wide, air, SKY, CLOUD, HAZE, HEAVEN, SLOPE, WAVES, GATHER, DEEPS, AGX } from './world/sky.js';
 
 const VS = `#version 300 es
 void main(){ gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0.,1.); }`;
 const FS = `#version 300 es
-precision highp float; uniform vec3 uCam,uSunDir,uSunCol,uAir[3]; uniform vec4 uHaze; uniform vec2 uRes,uLens,uShift; uniform mat3 uEye; uniform float uTime; uniform sampler2D tNoise; out vec4 o;
+precision highp float; uniform vec3 uCam,uSunDir,uSunCol,uAir[3]; uniform vec4 uHaze; uniform vec2 uRes,uLens,uShift; uniform mat3 uEye; uniform float uTime,uStir; uniform vec2 uMid; uniform sampler2D tNoise; out vec4 o;
 float h31(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
 float vn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float fbm(vec3 p){ return vn(p)*.5+vn(p*2.03+7.1)*.27+vn(p*4.1+3.7)*.15+vn(p*8.3)*.08; }
@@ -13,14 +13,19 @@ ${SKY}${CLOUD}
 ${GATHER}
 ${HAZE}${HEAVEN}${SLOPE}${WAVES}
 ${DEEPS}
+// something is about to come up: rings go out over the water from there
+vec2 stir(vec2 p){ if(uStir<=0.) return vec2(0); vec2 d=p-uMid; float r=length(d),k=exp(-r*r/1400.)*smoothstep(0.,6.,r); return d/max(r,.01)*cos(r*.62-uTime*2.6)*k*uStir*.16; }
+// seen from above a slope shows little, so the crests catch some light
+float crest(vec2 p){ if(uStir<=0.) return 0.; float r=length(p-uMid); return pow(.5+.5*sin(r*.62-uTime*2.6),3.)*exp(-r*r/1400.)*uStir; }
 vec3 see(vec3 d){ if(d.y>-.0004) return heaven(d); vec3 w=uCam-d*(uCam.y/d.y),V=-d; float dist=length(uCam-w); if(max(abs(w.x),abs(w.z))>${EDGE[0]}.||dist*dot(d,-uEye[2])>${EDGE[1]}.) return heaven(d);
-  vec2 s=wslope(w.xz,uTime,smoothstep(120.,20.,dist)); s*=smoothstep(170.,50.,dist)*.75+.25; float gust=gusts(w.xz); s+=swell(w.xz,dist,gust); float sh=cloud(w.xz);
+  vec2 s=wslope(w.xz,uTime,smoothstep(120.,20.,dist)); s*=smoothstep(170.,50.,dist)*.75+.25; float gust=gusts(w.xz); s+=swell(w.xz,dist,gust)+stir(w.xz); float sh=cloud(w.xz);
   vec3 N=normalize(vec3(-s.x,1.,-s.y)); float nv=clamp(dot(N,V),.02,1.); float F=.02+.98*pow(1.-nv,5.); vec3 R=reflect(-V,N); R.y=abs(R.y);
-  vec3 deep=haze(gather(DEEP*1.25,w.xz),w-vec3(0,2.62,0)); vec3 c=sheen(w,V,N,skyCol(R)*.92,F,sh,gust,dist),h0=haze(vec3(0),w); float ff=1.-(haze(vec3(1),w)-h0).g,a=F+(1.-F)*ff; return c*(1.-ff)+h0+deep*(1.-a); }
+  vec3 deep=haze(gather(DEEP*1.25,w.xz),w-vec3(0,2.62,0)); vec3 c=sheen(w,V,N,skyCol(R)*.92,F,sh,gust,dist),h0=haze(vec3(0),w); float ff=1.-(haze(vec3(1),w)-h0).g,a=F+(1.-F)*ff; return c*(1.-ff)+h0+deep*(1.-a)+vec3(.05,.10,.10)*crest(w.xz)*V.y; }
 ${AGX}
 void main(){ vec2 v=gl_FragCoord.xy/uRes,q=v-.5; vec3 c=see(normalize(uEye*vec3((v*2.-1.)*uLens+uShift,-1.))); c*=1.-dot(q,q)*${DIM.toFixed(3)}; c*=${EXPOSURE.toFixed(3)}; vec3 a=agx(c); float n=fract(sin(dot(gl_FragCoord.xy+mod(floor(uTime*60.),97.),vec2(12.9898,78.233)))*43758.5453)-.5; a+=n*.016*(1.-a*.6); o=vec4(a,1.); }`;
 
-const SOON = 0.7; // a wait shorter than this shows nothing but the sea
+const SOON = 0.7, // a wait shorter than this shows nothing but the sea
+  LATE = 1.2; // and after this one something stirs in it
 const PATH = ['x', 'y', 'z', 'd', 'pitch', 'sx', 'sy', 'home'];
 
 /** Draws on canvas until stop(). view: { x, y, z, d, pitch, sx, sy, home } as in world/eye.js. born: when the clock of the page began */
@@ -50,7 +55,7 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
   g.generateMipmap(g.TEXTURE_2D);
   g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR_MIPMAP_LINEAR);
   const at = (n) => g.getUniformLocation(p, n),
-    U = Object.fromEntries(['uCam', 'uHaze', 'uRes', 'uLens', 'uEye', 'uTime', 'uShift', 'uLight', 'uLand'].map((n) => [n, at(n)])),
+    U = Object.fromEntries(['uCam', 'uHaze', 'uRes', 'uLens', 'uEye', 'uTime', 'uShift', 'uLight', 'uLand', 'uStir', 'uMid'].map((n) => [n, at(n)])),
     l = Math.hypot(...SUN);
   g.uniform3f(at('uSunDir'), ...SUN.map((x) => x / l));
   g.uniform3f(at('uSunCol'), ...SUNCOL);
@@ -105,13 +110,24 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
     since = clock(),
     light = 0,
     asked = 0;
+  // a chip that is busy with something else gets a smaller sea to draw, and has more left for the world that is being made
+  let fine = 1,
+    slow = 0;
   const size = (a) => {
     ({ w, h, dpr } = a);
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
+    canvas.width = Math.round(w * dpr * fine);
+    canvas.height = Math.round(h * dpr * fine);
+  };
+  const ease = (gap) => {
+    slow = gap > 0.04 ? slow + 1 : 0;
+    if (slow < 5 || fine < 0.5) return;
+    slow = 0;
+    fine *= 0.7;
+    size({ w, h, dpr });
   };
   const draw = (t) => {
-    const dt = Math.max(0, Math.min(0.05, t - last)),
+    const gap = Math.max(0, t - last),
+      dt = Math.min(0.05, gap),
       k = still ? 1 : 1 - Math.exp(-dt * 2.6);
     last = t;
     if (goal) {
@@ -124,15 +140,18 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
       paint();
       if (!left) goal = null;
     }
-    if (t - since > SOON) light += (asked - light) * (1 - Math.exp(-dt * 1.5));
+    if (t - since > SOON) light += (asked - light) * (1 - Math.exp(-Math.min(gap, 1) * 1.5)); // by the clock: few frames are no reason to say less
     g.uniform1f(U.uLight, light);
+    g.uniform1f(U.uStir, asked && t - since > LATE ? Math.min(1, (t - since - LATE) / 0.8) : 0);
+    g.uniform2f(U.uMid, view.x, view.z);
     for (const q of PATH) eye[q] += ((want[q] || 0) - eye[q]) * k;
     const c = Math.cos(eye.pitch),
       s = Math.sin(eye.pitch),
-      T = tanAt(eye.d);
+      far = wide(eye.d, eye.home),
+      T = tanAt(far);
     g.viewport(0, 0, canvas.width, canvas.height);
     g.uniform3f(U.uCam, eye.x, eye.y + s * eye.d, eye.z + c * eye.d);
-    g.uniform4f(U.uHaze, ...air(eye.d, eye.home), 0, 0);
+    g.uniform4f(U.uHaze, ...air((eye.d * T) / tanAt()), far, 1 / eye.d);
     g.uniform2f(U.uRes, canvas.width, canvas.height);
     g.uniform2f(U.uLens, (T * w) / h, T);
     g.uniform2f(U.uShift, (2 * eye.sx * T * w) / h, -2 * eye.sy * T);
@@ -142,7 +161,9 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
   };
   const tick = () => {
     if (!live) return;
-    draw(clock());
+    const t = clock();
+    ease(t - last);
+    draw(t);
     if (!still) requestAnimationFrame(tick);
   };
   land({ px: null, n: 96, box: [view.x - 130, view.z - 110, 260, 220] });

@@ -79,6 +79,7 @@ if (!still) {
   sea.light(0.65); sea.land(land); await warm(S, (p) => sea.light(0.7 + 0.3 * p)); mark('shaders');
   await prime(S); mark('up');
   S.opening = opening(S, { full: sea.full, still: sea.still, land, lit: 1 }); rising = true;
+  w.opened?.(Object.fromEntries(performance.getEntriesByType('mark').filter((m) => m.name.startsWith('wilds:')).map((m) => [m.name.slice(6), m.startTime])));
   S.clock(now()); S.step(1e-4); S.draw(); await drawn(S);
   // how long one frame takes says how sharp the rise can be: smooth matters more while everything moves
   const t1 = performance.now(); S.step(1e-4); S.draw(); await drawn(S); const ms = performance.now() - t1; const q0 = q, fit = (goal) => Math.min(1, q0 * Math.sqrt(goal / ms)); sharp(Math.max(0.5, fit(13)));

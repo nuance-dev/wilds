@@ -268,11 +268,16 @@ export function mountTag({ S, w, work, root }) {
       sig = [f, [way ?? 9], ...R].flat().map((v) => Math.round(v * 2)).join();
     if (sig === was) return;
     was = sig;
+    tag.classList.toggle('pale', !!S.pale);
     calls.classList.toggle('far', way != null);
     if (way != null) calls.style.setProperty('--way', `${way.toFixed(2)}rad`);
+    // where the glass ends close under the name, what can be done opens above it
     const half = 104,
-      low = innerHeight - 122;
-    if (f) tag.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, f[0])).toFixed(1)}px,${Math.min(low, f[1] + (innerWidth > innerHeight ? 42 : 26)).toFixed(1)}px)`;
+      wide = innerWidth > innerHeight,
+      up = wide && !!f && f[1] + 42 > innerHeight - 122,
+      low = innerHeight - (wide ? 62 : 122);
+    tag.classList.toggle('up', up);
+    if (f) tag.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, f[0])).toFixed(1)}px,${Math.min(low, f[1] + (wide ? 42 : 26)).toFixed(1)}px)`;
     picks.hidden = !R.length;
     R.forEach(([x0, y0, x1, y1], i) => {
       const b = picks.children[i],

@@ -21,6 +21,14 @@ window.sea = (() => {
     view = first ? down : full || !eye ? low : eye,
     none = () => {},
     nothing = { born, full, still, to: none, light: none, found: none, land: none, rise: none, lit: async () => 0, leave: none, up: null };
+  // nobody waits long without a word. The page's own style brings it in, so it comes even while everything else is busy
+  let word;
+  if (!window.__still && !first) {
+    word = Object.assign(document.createElement('p'), { id: 'wait', role: 'status', textContent: full ? 'The first time takes a little longer' : 'One moment' });
+    here.before(word);
+  }
+  const said = () => word?.remove();
+  nothing.leave = said;
   document.documentElement.classList.add(view === low ? 'low' : 'high');
   if (full && !first) document.documentElement.classList.add('opening'); // the controls wait until there is something to control
   if (window.__still || !window.Worker || !HTMLCanvasElement.prototype.transferControlToOffscreen) return nothing;
@@ -58,6 +66,7 @@ window.sea = (() => {
     // the world is there, in the same place, behind it
     leave(calm) {
       removeEventListener('resize', fit);
+      said();
       c.classList.add('off');
       // it stands still while it fades, so that the chip has only one sea to draw, and is cleared away when nothing else is going on
       w.postMessage(['rest']);

@@ -112,6 +112,8 @@ export async function connect({ demo, reading } = {}) {
     history: (id) => fetch(`/api/history?id=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => []),
     // Opens a piece of work, a project's folder, or an agent's conversation (its folder if its app has no link for that).
     open: (id) => send('/api/open', { id }),
+    // How long this visit took to open goes into Wilds' own log on this computer, and nowhere else.
+    opened: (times) => send('/api/opened', times),
     setup: (change) => (change ? send('/api/setup', change) : fetch('/api/setup').then((r) => r.json()).catch(() => lost)),
     tidy: () => send('/api/sort', {}),
     quit: () => send('/api/quit', {}),
