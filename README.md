@@ -26,7 +26,7 @@ Windows:
 irm https://raw.githubusercontent.com/nuance-dev/wilds/main/install.ps1 | iex
 ```
 
-Claude Code, Codex and OpenCode on Mac and Linux. Claude Code on Windows.
+Works with Claude Code, Codex and OpenCode.
 
 ## What you get
 

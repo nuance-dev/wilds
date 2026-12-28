@@ -80,3 +80,31 @@ export function localPages(text) {
   // Only addresses that look like a page, so nothing else on the computer gets called.
   return [...new Set((found ?? []).filter((url) => /:\d+(\/|\/[\w./-]*(\/|\.html?))?$/.test(url)).map((url) => url.replace('127.0.0.1', 'localhost').replace('[::1]', 'localhost')))]
 }
+
+// Apps wrap what a person typed in blocks of their own: <context>…</context> before it, or
+// <message>…</message> around it. This finds the person's words, or nothing if there are none.
+const machine = /^(system|command|local-command|bash|task-notification|environment|user_instructions|skills?_|permissions|instructions$|turn_aborted|ide_|session|project-memory|user_memory|memory|subagent|hook|function|tool|agent-|recommended|attached|available|teammate|coordinator|relay|peer|project_|artifact-)/i
+export function personWords(text) {
+  const all = String(text ?? '').slice(0, 200_000).trim()
+  const people = [...all.matchAll(/<(message|cited)\b[^>]*(?:from="human"|author="user")[^>]*>/g)]
+  const typed = people.find(([tag]) => tag.includes('trigger="true"')) ?? people.at(-1)
+  if (typed) {
+    const from = typed.index + typed[0].length, to = all.indexOf(`</${typed[1]}`, from)
+    return all.slice(from, to < 0 ? undefined : to).trim()
+  }
+  const order = all.match(/^<command-(?:name|message)>[\s\S]{0,400}?<command-args>([\s\S]*?)<\/command-args>/)
+  if (order) return order[1].trim()
+  let rest = all
+  const blocks = []
+  for (let i = 0; i < 60; i++) {
+    const open = rest.match(/^<([A-Za-z][\w:-]*)(?:\s[^<>]*)?(\/?)>/)
+    if (!open) break
+    const from = open[0].length, close = open[2] ? from : rest.indexOf(`</${open[1]}`, from)
+    if (close < 0) { rest = rest.slice(from).trim(); continue }
+    if (!machine.test(open[1]) && !open[2]) blocks.push(rest.slice(from, close))
+    rest = rest.slice(open[2] ? from : rest.indexOf('>', close) + 1 || rest.length).trim()
+  }
+  if (rest) return rest
+  for (const block of blocks.reverse()) { const words = block.length < all.length ? personWords(block) : ''; if (words) return words }
+  return ''
+}
