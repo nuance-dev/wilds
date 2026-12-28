@@ -55,19 +55,18 @@ $('go').onclick = async () => {
   const here = setup.apps.filter((app) => app.state !== 'missing')
   if (!here.length) { location.href = '/index.html?demo'; return }
   $('go').disabled = true
-  const trouble = [], joined = []
+  const trouble = []
   for (const app of here.filter((one) => one.state === 'off' && !off.has(one.id))) {
     $('go').textContent = `Connecting ${app.name}`
-    if (await change({ connect: app.id })) joined.push(app); else { trouble.push(`${app.name}: ${$('note').textContent}`); off.add(app.id) }
+    if (!await change({ connect: app.id })) { trouble.push(`${app.name}: ${$('note').textContent}`); off.add(app.id) }
     $('go').disabled = true
   }
   await change({ met: true, tidy: tidy.checked })
   // Tidying takes a while. The names change in front of them.
   if (tidy.checked) post('/api/sort', {}).catch(() => {})
   $('go').disabled = false
-  const again = joined.filter((app) => app.id !== 'codex' && app.agents)
-  if (!trouble.length && !again.length) return enter()
-  $('note').textContent = [...trouble, again.length && `Restart open ${names(again.map((app) => app.name))} windows so their agents can hear you.`].filter(Boolean).join(' ')
+  if (!trouble.length) return enter()
+  $('note').textContent = trouble.join(' ')
   $('go').textContent = 'Enter'
   $('go').onclick = enter
 }
