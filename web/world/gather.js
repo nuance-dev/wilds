@@ -37,9 +37,16 @@ export class Gather {
   open(key, now = 0) {
     const g = this.groups.find((q) => q.key === key);
     if (!g || this.on) return;
-    if (this.items.length) this.land();
     let root = g;
     while (root.parent >= 0) root = this.groups[root.parent];
+    if (this.items.length) {
+      // still sinking: the same ones turn round where they are, others wait until these are home
+      if (root !== this.root) return void (this.next = key);
+      this.on = true;
+      for (const q of this.items) q.wait = 0;
+      this.tops.classList.add('on');
+      return;
+    }
     const top = (id) => {
         let k = this.groups[id];
         while (k && k.parent >= 0 && k.parent !== root.id) k = this.groups[k.parent];
@@ -104,6 +111,7 @@ export class Gather {
     return s;
   }
   close() {
+    this.next = null;
     if (!this.on) return;
     this.on = false;
     this.over(null);
@@ -122,6 +130,9 @@ export class Gather {
     }
     this.items = [];
     for (const t of this.tops.querySelectorAll('i')) t.remove();
+    const k = this.next;
+    this.next = null;
+    if (k) this.open(k);
   }
 
   // ---------- where each one hangs, in CSS pixels
@@ -165,7 +176,15 @@ export class Gather {
     if (c < (small ? 3 : 6) && this.items.length < 9) c = small ? 2 : 5;
     c = Math.round(clamp(c / this.zoomTo, small ? 1 : 2, small ? 7 : Math.max(least, Math.floor(full / 54))));
     this.cols = c;
-    this.tall = Math.max(0, put(c, true) - H);
+    const all = put(c, true),
+      down = Math.max(0, (H - all) / 2) * 0.8; // a few hang in the middle, not under the ceiling
+    if (down)
+      for (const r of this.rows) {
+        r.y += down;
+        if (r.head) r.head.ty += down;
+        for (const q of r.items) q.ty += down;
+      }
+    this.tall = Math.max(0, all - H);
     this.to = clamp(this.to, 0, this.tall);
     this.fit = `${W} ${H} ${this.zoomTo}`;
   }
@@ -193,6 +212,7 @@ export class Gather {
     for (const q of this.items) {
       const s = q.s;
       if (q.wait > 0) q.wait -= dt;
+      else if (this.on && s.guest && !s.shown && (q.late = (q.late || 0) + dt) < 2) moving = true; // it comes with its picture, not before
       else q.k = clamp(q.k + (this.on ? dt / 0.95 : -dt / 0.75));
       if (this.on ? q.k < 1 : q.k > 0) moving = true;
       q.hx = (q.hx ?? 0) + ((this.under === q ? 1 : 0) - (q.hx ?? 0)) * (1 - Math.exp(-dt * 12));
@@ -216,9 +236,9 @@ export class Gather {
       s.air = Math.max(0.1, e * (q.cut ? 1 : 0.55));
       s.yaw = a.yaw + wrap(view.yaw - a.yaw) * e;
       s.tilt = mix(a.tilt, view.pitch, e);
-      if (s.guest) s.rise = clamp(q.k * 6);
+      if (s.guest) s.rise = Math.max(0.02, clamp(q.k * 6));
       else s.rise = Math.max(s.rise, e);
-      s.lit = this.under === q ? 1 : q.a?.act === 'claims' ? 0.6 * e : 0;
+      s.lit = this.under === q ? 1 : q.a?.act === 'claims' ? 0.45 * e : 0;
     }
     if (!this.on && !moving) return this.land();
     for (const r of this.rows) r.tag.style.transform = `translate(${Math.round(Math.min(W, H) < 560 ? 14 : Math.max(28, W * 0.045) + 6)}px,${Math.round(r.y - this.y - 25)}px)`;
@@ -230,7 +250,7 @@ export class Gather {
   at(x, y) {
     if (!this.on) return null;
     let b = null;
-    for (const q of this.items) if (q.k > 0.8 && Math.abs(q.sx - x) < q.sw * 0.46 && Math.abs(q.sy - this.y - y) < q.sw * 0.31) b = q;
+    for (const q of this.items) if (q.k > 0.12 && Math.abs(q.sx - x) < q.sw * 0.46 && Math.abs(q.sy - this.y - y) < q.sw * 0.31) b = q;
     return b;
   }
   over(q) {
@@ -253,7 +273,39 @@ export class Gather {
     this.lay(W, H);
     if (c !== this.cols) this.to = clamp(at * (this.tall + H) - y, 0, this.tall);
   }
+  // Enter raises the work of the place you are in. Held down, it lasts as long as you hold it
+  keys(e) {
+    const k = e.key,
+      busy = document.querySelector('.wk:not([hidden],.tag-say)') || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+    if (busy || e.metaKey || e.ctrlKey || e.altKey) return;
+    const G = k === 'Enter';
+    if (e.type === 'keyup') {
+      if (G && this.held && performance.now() - this.held > 380) this.close();
+      if (G) this.held = 0;
+      return;
+    }
+    if (!this.on) {
+      if (!G || e.repeat || this.S.opened() != null || e.target.closest?.('button,a')) return;
+      const id = this.here();
+      if (!id) return;
+      this.held = performance.now();
+      this.S.gather(id);
+    } else if (G || k === 'Escape' || k === 'Backspace') e.repeat || this.close();
+    else {
+      const [, H] = this.size(),
+        by = { ArrowDown: 130, ArrowUp: -130, PageDown: H * 0.85, PageUp: -H * 0.85, Home: -1e6, End: 1e6 }[k];
+      if (by) this.to = clamp(this.to + by, 0, this.tall);
+      else if (k !== ' ') return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
   hands() {
+    const key = (e) => this.keys(e);
+    for (const t of ['keydown', 'keyup']) {
+      addEventListener(t, key, true);
+      this.off.push(() => removeEventListener(t, key, true));
+    }
     const P = new Map(),
       on = (t, f, o = {}) => {
         const g = (e) => {

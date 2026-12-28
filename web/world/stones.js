@@ -17,7 +17,7 @@ const FAR = { w: 64, h: 40, cols: 32, rows: 51 };
 
 const VS = /* glsl */ `precision highp float; precision highp int;
 in vec4 position,normal,color; in vec4 iT,iS,iP,iC,iX; uniform float uS; uniform mat4 viewMatrix,projectionMatrix;
-out vec3 vW,vN,vL; out vec4 vK; flat out vec4 vP,vC,vX; flat out float vSeed,vHot,vAir;
+out vec3 vW,vN,vL; out vec4 vK; flat out vec4 vP,vC,vX; flat out float vSeed,vHot,vAir,vSun;
 void main(){
   vec3 l=position.xyz/32767.*uS,n=normal.xyz; vL=l;
   // no two alike: the outline leans and swells, the face stays true
@@ -27,10 +27,10 @@ void main(){
   if(iX.z<0.){ float u=-iX.z; l.y=l.y>.40?l.y+u:l.y*(1.+u/.40); l.xz*=1.-.16*smoothstep(u+.40,.0,l.y); vL.y=l.y>u+.40?vL.y:l.y; }
   vec3 p=l*iS.x; float a=iS.z,ca=cos(a),sa=sin(a); p.yz=mat2(ca,-sa,sa,ca)*p.yz; n.yz=mat2(ca,-sa,sa,ca)*n.yz;
   float c=cos(iT.w),q=sin(iT.w); mat2 R=mat2(c,-q,q,c); p.xz=R*p.xz; n.xz=R*n.xz;
-  vW=p+iT.xyz; vN=n; vK=color; vP=iP; vC=iC; vX=iX; vSeed=iS.y; vAir=floor(iS.w)*.1; vHot=fract(iS.w)/.9;
+  vW=p+iT.xyz; vN=n; vK=color; vP=iP; vC=iC; vX=iX; vSeed=iS.y; float air=floor(iS.w); vSun=step(20.,air); vAir=(air-20.*vSun)*.1; vHot=fract(iS.w)/.9;
   gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const FS = /* glsl */ `precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
-in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed,vHot,vAir; out vec4 o;
+in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed,vHot,vAir,vSun; out vec4 o;
 uniform sampler2D tRock,tNoise,tFar; uniform sampler2DArray tMid,tNear,tHeld; uniform vec4 uCut; ${LIGHT}${NOISE}${SHQ}${KEYS_U}
 vec3 lin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 vec3 picture(vec2 u,int tier,float at){ u=clamp(u,.004,.996);
@@ -51,7 +51,7 @@ void main(){
   if(ins>.0){
     vec2 uu=vec2(u.x,1.-u.y); vec3 pic=lin(picture(uu,0,vP.y)); if(tier>0) pic=mix(pic,lin(picture(uu,tier,vP.z)),vP.w); pic=mix(vec3(.030,.034,.034)+vC.rgb*.10*(1.-u.y),pic,vC.a);
     // polished: the picture has its own light, and a little of the sky's
-    float dayl=dot(am,vec3(.3))*.24; vec3 g=pic*(uCut.y+dayl+vAir*.45+.5*step(.001,up1))*mix(1.,.30,cold); vec3 Rf=reflect(-V,N); float f=.03+.5*pow(1.-max(dot(N,V),0.),5.); g+=irr(Rf)*f*.35;
+    vec3 F=normalize(cross(dFdx(vW),dFdy(vW))); float dayl=dot(irr(F),vec3(.3))*.22; vec3 g=pic*(uCut.y+dayl+vAir*.65+.5*step(.001,up1))*mix(1.,.30,cold); vec3 Rf=reflect(-V,F); float f=.03+.5*pow(1.-max(dot(F,V),0.),5.); g+=irr(Rf)*f*.35*(1.-.7*vAir);
     g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g*(1.+.22*vHot),ins); }
   c+=vec3(1.,.72,.34)*vHot*(.10*r.z+.55*smoothstep(.16,.0,max(abs(l.x)-.785,abs(l.y-.93)-.49))*(1.-ins)*front); // the frame takes the light when you point at it
   // the last line of the log is cut into the foot, and lit from behind
@@ -280,13 +280,13 @@ export class Stones {
         }
       }
       if (s.tier && s.seen && want === s.tier) this.shelves[s.tier].when[s.slot] = now;
-      if (!s.seen && !(all && !s.shown)) {
+      if (!s.seen && !s.guest && !(all && !s.shown)) {
         if (s.shown || !s.dirty) continue;
       }
       const alive = moves(s.shot()),
         age = now - s.last,
         every = s.held ? 0.12 : s.great ? (s.tier ? 0.25 : 2.5) : s.tier === 2 ? 0.8 : s.tier === 1 ? 4 : 30;
-      s.asked = s.dirty ? 1e3 + s.px : alive && s.seen && age > every ? (age / every) * (s.tier + 1) : 0;
+      s.asked = s.dirty ? 1e3 + s.px + (s.guest ? 1e4 : 0) : alive && s.seen && age > every ? (age / every) * (s.tier + 1) : 0;
       if (s.asked) Q.push(s);
     }
     Q.sort((a, b) => b.asked - a.asked);
@@ -311,9 +311,9 @@ export class Stones {
       s.gold += ((q === 'proven' ? 1 : 0) - s.gold) * k * 0.5;
       s.cold += ((q === 'quiet' ? 1 : q === 'rest' ? 0.8 : 0) - s.cold) * k * 0.5; // the light in a stone goes out with its owner
       // from afar only the giants and the stones of the tribes are to be read
-      const far = s.held || s.px > (s.far ? 58 : 48) * dpr ? 0 : 1;
+      const far = s.held || s.air || s.px > (s.far ? 58 : 48) * dpr ? 0 : 1;
       s.far = far;
-      s.fly = (s.fly || 0) + ((far && s.flag ? 1 : 0) - (s.fly || 0)) * k * 0.4;
+      s.fly = (s.fly || 0) + ((far && s.flag ? (this.wait?.(s.x, s.z) ?? 1) : 0) - (s.fly || 0)) * k * 0.4;
       s.up = (s.up ?? 1 - far) + (1 - far - (s.up ?? 1 - far)) * k;
       const rise = s.rise * Math.max(s.up, s.fly),
         size = s.size * (1 - s.fly) + s.fly * Math.max(s.size, (LIFTED * this.few * dpr * s.dist * px) / FACE.w);
@@ -331,7 +331,8 @@ export class Stones {
       d[o + 5] = s.seed;
       d[o + 6] = s.tilt;
       s.hot = (s.hot || 0) + ((+s.lit || 0) - (s.hot || 0)) * Math.min(1, dt * 9);
-      d[o + 7] = s.hot * 0.9 + Math.round((s.air || 0) * 10);
+      if (s.flash) s.flash = s.flash < 0.01 ? 0 : s.flash * Math.exp(-dt * 1.9);
+      d[o + 7] = Math.min(1, Math.max(0, s.hot + (s.flash || 0))) * 0.9 + Math.round((s.air || 0) * 10);
       d[o + 8] = s.tier;
       d[o + 9] = Math.max(0, s.cell);
       d[o + 10] = Math.max(0, s.slot);
@@ -340,7 +341,7 @@ export class Stones {
       d[o + 13] = s.tint[1];
       d[o + 14] = s.tint[2];
       d[o + 15] = s.shown;
-      d[o + 16] = s.heat * (s.air ? 1.8 : 1);
+      d[o + 16] = s.heat * (s.air ? 0.55 : 1);
       d[o + 17] = s.gold;
       d[o + 18] = s.fly > 0.01 ? -s.fly * ((s.flag || 1.5) / size + 0.15) : s.cold;
       d[o + 19] = s.size;

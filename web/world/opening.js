@@ -136,6 +136,7 @@ export function opening(S, { full, still, land, lit = 0 }) {
     const u = smooth(0.95, 1, tide.at(x, z));
     if (u > 0) puts[1].call(this, x, y, z, h * u, seed, s, a * u, ...more);
   };
+  S.stones.wait = (x, z) => smooth(0.97, 1, tide.at(x, z)); // so does the raised stone of finished work
   // hands are empty until there is somebody to hold something
   tools.set = (L) => set.call(tools, L.filter((a) => state[(a.i * COLS + 5) * 4 + 1] > 0.97));
 
@@ -165,6 +166,7 @@ export function opening(S, { full, still, land, lit = 0 }) {
     U.tLight.value?.dispose();
     plumes.put = puts[0];
     kites.put = puts[1];
+    S.stones.wait = null;
     tools.set = set;
     S.step = step;
     S.pace = 0;

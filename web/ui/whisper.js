@@ -18,7 +18,13 @@ export function mountWhisper({ S, w, work, tag }) {
     over = 0,
     waits = null;
 
-  const write = () => who && !busy && S.ink.write(field.value, { caret: field.selectionStart, name: who.name, pics: files });
+  let soon;
+  const write = () => {
+    if (!who || busy) return;
+    S.ink.write(field.value, { caret: field.selectionStart, name: who.name, pics: files });
+    clearTimeout(soon);
+    soon = setTimeout(room, 90); // once the last line has its place
+  };
   function open(x, y, more) {
     if (work.on) return;
     const h = S.hear(x, y);
@@ -84,7 +90,7 @@ export function mountWhisper({ S, w, work, tag }) {
     drafts.delete(a.id);
     field.value = '';
     files = [];
-    S.nod();
+    S.heard(a.id);
     waits = { id: a.id, t };
     end(r.say ?? 'Heard', 1500);
   }
@@ -137,13 +143,15 @@ export function mountWhisper({ S, w, work, tag }) {
       else open(e.clientX, e.clientY, e.dataTransfer.files);
     };
   for (const t of ['dragover', 'drop']) canvas.addEventListener(t, drag);
+  // a finger that lets go sends a mouse after it, and that would take the keyboard away again
+  const keep = (e) => who && e.preventDefault();
+  canvas.addEventListener('mousedown', keep);
   // room above a phone's keyboard
   const vv = window.visualViewport,
     room = () => {
       const under = vv ? Math.max(0, innerHeight - vv.height - vv.offsetTop) : 0;
-      S.floor = undefined;
-      if (!who || under < 80) return void (S.lift = 0);
-      const y = S.ink.foot?.() ?? 0;
+      if (!who) return void (S.lift = 0);
+      const y = (S.ink.foot?.() ?? 0) + (S.lifted || 0);
       S.lift = Math.max(0, y - (innerHeight - under) + 24);
     };
   vv?.addEventListener('resize', room);
@@ -171,6 +179,7 @@ export function mountWhisper({ S, w, work, tag }) {
       document.removeEventListener('selectionchange', moved);
       vv?.removeEventListener('resize', room);
       for (const t of ['dragover', 'drop']) canvas.removeEventListener(t, drag);
+      canvas.removeEventListener('mousedown', keep);
       field.remove();
       told.remove();
       S.onCall = S.onTap = null;
