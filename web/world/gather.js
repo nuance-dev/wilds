@@ -241,9 +241,18 @@ export class Gather {
       s.lit = this.under === q ? 1 : q.a?.act === 'claims' ? 0.45 * e : 0;
     }
     if (!this.on && !moving) return this.land();
-    for (const r of this.rows) r.tag.style.transform = `translate(${Math.round(Math.min(W, H) < 560 ? 14 : Math.max(28, W * 0.045) + 6)}px,${Math.round(r.y - this.y - 25)}px)`;
-    const u = this.under;
-    if (u) this.name.style.transform = `translate(${Math.round(clamp(u.sx, 90, W - 90))}px,${Math.round(clamp(u.sy - this.y + u.sw * 0.4, 30, H - 54))}px)`;
+    const u = this.under,
+      nx = u && clamp(u.sx, 90, W - 90),
+      ny = u && clamp(u.sy - this.y + u.sw * 0.4, 30, H - 54);
+    if (u) this.name.style.transform = `translate(${Math.round(nx)}px,${Math.round(ny)}px)`;
+    const left = Math.round(Math.min(W, H) < 560 ? 14 : Math.max(28, W * 0.045) + 6);
+    for (const r of this.rows) {
+      const first = r.head ?? r.items[0], // a name comes and goes with its stones, and makes way for the one you point at
+        y = Math.round(r.y - this.y - 25),
+        meet = u && nx < left + 230 && y > ny - 24 && y < ny + 46;
+      r.tag.style.opacity = meet ? 0 : first ? clamp((first.k - 0.75) * 4) : 1;
+      r.tag.style.transform = `translate(${left}px,${y}px)`;
+    }
   }
 
   // ---------- hands: scroll, pinch, tap one, tap nothing
