@@ -26,20 +26,34 @@ const MEANS = {
   story: 'Everything it did',
   open: 'Open where it lives',
 };
+// Which app they live in, and how long this piece of work has been going. A mark can take the place of a name in `.app`.
+const APPS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' };
+const long = (ms) => {
+  const m = Math.floor(ms / 60e3);
+  return m < 1 ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h`;
+};
 const typing = (e) => !!(e.composedPath?.()[0] ?? e.target)?.matches?.('input,textarea,select,[contenteditable]');
 
 /** Turns a name into a field, right where it stands. Enter keeps it, Escape does not, and nothing at all brings the old one back. */
-export function edit(at, name, keep) {
+export function edit(at, name, keep, done) {
   const f = el('input', at.className + ' edit', { value: name, maxLength: 28, spellcheck: false, enterKeyHint: 'done' });
   f.setAttribute('aria-label', 'Name');
   f.style.cssText = at.style.cssText;
-  const fit = () => (f.style.width = `${Math.max(3, f.value.length + 1.5)}ch`);
+  const x = parseFloat(at.style.left);
+  const fit = () => {
+    f.style.width = `${Math.max(3, f.value.length + 1.5)}ch`;
+    if (Number.isNaN(x)) return;
+    const half = f.offsetWidth / 2 + 14; // all of it stays on the screen
+    f.style.left = `${Math.max(half, Math.min(innerWidth - half, x))}px`;
+  };
   let over = false;
   const end = (ok) => {
     if (over) return;
     over = true;
     f.replaceWith(at);
-    if (ok && f.value.trim() !== name) keep(f.value.trim());
+    const s = f.value.trim();
+    done?.();
+    if (ok && s !== name) keep(s);
   };
   f.oninput = fit;
   f.onblur = () => end(true);
@@ -57,6 +71,9 @@ export function edit(at, name, keep) {
 export function mountTag({ S, w, work, root }) {
   root.style.setProperty('--stone', `url(${stoneTile()})`);
   const name = el('button', 'name', { type: 'button' }),
+    from = el('p', 'from'),
+    app = el('span', 'app'),
+    time = el('span', 'time'),
     row = el('div', 'row'),
     rest = el('div', 'row rest', { hidden: true }),
     hint = el('p', 'hint'),
@@ -66,7 +83,8 @@ export function mountTag({ S, w, work, root }) {
     back = el('button', 'peb back', { type: 'button', innerHTML: BACK, hidden: true }),
     calls = el('button', 'peb calls', { type: 'button', hidden: true });
   more.append(row, rest, hint);
-  tag.append(name, more);
+  from.append(app, time);
+  tag.append(name, from, more);
   hint.setAttribute('role', 'status');
   back.setAttribute('aria-label', 'Back');
   root.append(back, calls, picks, tag);
@@ -223,6 +241,16 @@ export function mountTag({ S, w, work, root }) {
     row.replaceChildren(...P, m);
     rest.replaceChildren(...R);
   }
+  let ticked = 0;
+  const live = () => {
+    const a = id && w.agent(id),
+      s = APPS[a?.app] ?? '',
+      t = a?.state === 'work' && a.busy ? long(Date.now() - a.busy) : '';
+    ticked = performance.now();
+    if (app.textContent !== s) app.textContent = s;
+    if (time.textContent !== t) time.textContent = t;
+    app.dataset.app = a?.app ?? '';
+  };
   name.onclick = () => {
     if (!tag.classList.contains('out')) return S.onSelf();
     edit(name, w.agent(id)?.name ?? '', async (s) => {
@@ -243,7 +271,7 @@ export function mountTag({ S, w, work, root }) {
     calls.classList.toggle('far', way != null);
     if (way != null) calls.style.setProperty('--way', `${way.toFixed(2)}rad`);
     const half = 104,
-      low = innerHeight - 104;
+      low = innerHeight - 122;
     if (f) tag.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, f[0])).toFixed(1)}px,${Math.min(low, f[1] + (innerWidth > innerHeight ? 42 : 26)).toFixed(1)}px)`;
     picks.hidden = !R.length;
     R.forEach(([x0, y0, x1, y1], i) => {
@@ -300,15 +328,17 @@ export function mountTag({ S, w, work, root }) {
         note = 0;
         tag.hidden = !id;
         tag.classList.remove('in');
-        if (id) (fill(), void tag.offsetWidth, tag.classList.add('in'));
+        if (id) (fill(), live(), void tag.offsetWidth, tag.classList.add('in'));
       }
       if (id) put();
       else picks.hidden = true;
+      if (id && performance.now() - ticked > 1000) live();
       const deep = !!id || S.at() != null || S.court;
       if (back.hidden === deep) back.hidden = !deep;
       if (!old) return;
       old = false;
       fill();
+      live();
       const n = waiting().length;
       if (n !== count) {
         count = n;

@@ -1,5 +1,5 @@
 // A made-up World to look at before any real agent is connected. Same shape and same calls as live.js (see docs/world.md).
-import { DONE, askOf, cap, makeCrew, plan, shot } from './crew.js';
+import { DONE, appOf, askOf, cap, makeCrew, plan, shot } from './crew.js';
 import { rng } from './paint/pen.js';
 import { obey } from './tell.js';
 
@@ -44,6 +44,9 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
   };
   const turn = (a, state) => {
     if (a.state !== state) a.since = Date.now();
+    if (state !== 'work') {
+      if (state !== 'ask') delete a.busy; // an answer lets it go on, it does not start again
+    } else a.busy ??= Date.now();
     a.state = state;
     if (state !== 'ask') a.ask = null;
     touch(a);
@@ -76,7 +79,7 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
       a = {
         ...{
           id,
-          app: 'demo',
+          app: appOf(id),
           name: name(),
           seed: r(),
           role: role || pl.role,
@@ -87,7 +90,7 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
           task: pl.task,
           ask: null,
         },
-        ...{ log: [], shots: [], praise: 0, scold: 0, lessons: [], can: chief.can, since: Date.now(), updated: Date.now() },
+        ...{ log: [], shots: [], praise: 0, scold: 0, lessons: [], can: chief.can, since: Date.now(), busy: Date.now(), updated: Date.now() },
       };
     agents.push(a);
     byA.set(id, a);

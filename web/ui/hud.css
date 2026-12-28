@@ -17,7 +17,9 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 #ui .name{position:relative;display:block;width:max-content;max-width:min(320px,80vw);translate:-50% 0;font-size:19px!important;font-weight:620!important;line-height:1.3!important;letter-spacing:-.012em;border-radius:5px;pointer-events:auto}
 #ui .name::after{content:"";position:absolute;inset:-9px -16px}
 #ui .edit{all:unset;box-sizing:content-box;display:block;translate:-50% 0;max-width:80vw;text-align:center;font:620 19px/1.3 Host,system-ui,sans-serif;letter-spacing:-.012em;color:#fffaf0;caret-color:#fffaf0;pointer-events:auto;user-select:text;-webkit-user-select:text;box-shadow:0 1.5px 0 #fffaf0}
-#ui .more{position:absolute;top:28px;width:264px;translate:-50% 0;opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .16s,transform .16s,visibility 0s .16s}
+#ui .from{position:relative;width:max-content;margin:0;translate:-50% 0;font-size:13.5px;line-height:1.35;font-weight:600;font-variant-numeric:tabular-nums}
+#ui .app:not(:empty)+.time:not(:empty)::before{content:" · ";white-space:pre}
+#ui .more{position:absolute;margin-top:3px;width:264px;translate:-50% 0;opacity:0;visibility:hidden;transform:translateY(-6px);transition:opacity .16s,transform .16s,visibility 0s .16s}
 #ui .out .more{opacity:1;visibility:visible;transform:none;transition:opacity .22s,transform .3s var(--ease)}
 #ui .hint{margin:4px 0 0;font-size:15px;line-height:1.35;font-weight:520;text-align:center;text-wrap:balance}
 #ui .picks{position:absolute;inset:0;pointer-events:none}
@@ -46,7 +48,7 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 #ui .godsay nav button{min-height:44px;font-size:clamp(17px,1.5vw,21px);font-weight:560;color:#ffe2ab;text-shadow:inherit}#ui .godsay .picks{justify-content:center;color:var(--ink);text-shadow:none}#ui .godsay .picks:empty{display:none}
 #ui .godsay>*{opacity:0;filter:blur(9px);translate:0 6px}#ui .godsay.in>*{opacity:1;filter:none;translate:0 0;transition:opacity 1.1s .5s,filter 1.3s .5s,translate 1.3s .5s var(--ease)}#ui .godsay.in>nav{transition-delay:1s}
 @media(hover:hover){#ui .godsay button:hover{color:#fff}}
-@media(max-width:640px){#ui .tag{left:14px;right:14px;width:auto;max-width:none;bottom:calc(14px + env(safe-area-inset-bottom));padding:15px 16px 11px 20px}#ui .name,#ui .edit{font-size:30px!important}}
+@media(max-width:640px){#ui .tag{left:14px;right:14px;width:auto;max-width:none;bottom:calc(14px + env(safe-area-inset-bottom));padding:15px 16px 11px 20px}#ui .name,#ui .edit{font-size:26px!important}#ui .from{font-size:14px}}
 @media(prefers-reduced-motion:reduce){#ui *{transition-duration:.01s!important;transition-delay:0s!important}}
 
 /* you write in the ground. the field itself is only for the keyboard */
