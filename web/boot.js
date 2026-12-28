@@ -23,8 +23,10 @@ const pace = (ms) => {
   if (ms > 200) return; sum += ms; ++n;
   // far too late already: straight to what should fit, not one step after another
   if (!rising && n === 6 && sum / n > 28 && !(pause > 0) && at < LEVELS.length - 1) {
-    const a = sum / n, i = LEVELS.findIndex((v) => v <= q * Math.sqrt(17 / a)); from ??= { at, a }; if (tried) { wait = Math.min(60000, wait * 2); tried = false; }
-    sum = n = 0; return level(i <= at ? LEVELS.length - 1 : i);
+    const a = sum / n, i = LEVELS.findIndex((v) => v <= q * Math.sqrt(17 / a)); from ??= { at, a }; sum = n = 0;
+    // a step up that was too much only goes back: a screen shows a frame that is a little late as twice as long
+    if (tried) { wait = Math.min(60000, wait * 2); tried = false; return level(at + 1); }
+    return level(i <= at ? LEVELS.length - 1 : i);
   }
   if (n < (rising ? 20 : 24)) return;
   const a = sum / n, span = sum; sum = n = 0; if (rising) { if (a > 19) sharp(Math.max(0.45, q * 0.82)); return; }
