@@ -7,6 +7,7 @@
 //   tide.off()                    everything is where it belongs, and costs nothing any more
 import * as THREE from 'three';
 import { U } from './gl.js';
+import { at as ground } from './land.js';
 import { clamp, smooth } from './util.js';
 
 // a great weight: slow to start, long to settle, never past its place
@@ -23,6 +24,9 @@ export class Tide {
       N = (this.N = Math.round(clamp(Math.max(W, D) / 1.6, 192, 640))), // the sea is told on a grid this fine which island is where
       at = new Map(map.isles.map((I, i) => [I, i])),
       rounds = map.isles.flatMap((I, i) => I.lands.map((L) => [L.x, L.z, L.R, i]));
+    // a name lying in the water and the stacks off a headland go with their island too, however near they are to another one
+    for (const [I, i] of at) if (I.name) for (let k = -4; k <= 4; k++) rounds.push([I.name.x + (k / 8) * I.name.w, I.name.z, I.name.h / 2 + 1.2, i]);
+    for (const list of Object.values(terra.L)) for (const e of list) if (e.of) rounds.push([e.t[0], e.t[2], e.s[0] + 1.2, at.get(e.of)]);
     this.box = B;
     this.places = at;
     // whose water is whose: every point belongs to the island nearest to it
@@ -49,6 +53,20 @@ export class Tide {
             }
           }
       }
+    // and land is its own island's to the last rock of its shore, even where it reaches towards the next one
+    const sx = W / N,
+      sz = D / N;
+    for (const [I, k] of at)
+      for (const L of I.lands) {
+        const e = L.R * 1.4,
+          dry = (x, z) => ground(L, x - L.x, z - L.z) > -0.1;
+        for (let j = Math.max(0, Math.floor((L.z - e - B.z0) / sz)); j < Math.min(N, (L.z + e - B.z0) / sz); j++)
+          for (let i = Math.max(0, Math.floor((L.x - e - B.x0) / sx)); i < Math.min(N, (L.x + e - B.x0) / sx); i++) {
+            const x = B.x0 + (i + 0.5) * sx,
+              z = B.z0 + (j + 0.5) * sz;
+            if (dry(x, z) || dry(x - sx * 0.6, z) || dry(x + sx * 0.6, z) || dry(x, z - sz * 0.6) || dry(x, z + sz * 0.6)) this.own[j * N + i] = k;
+          }
+      }
     this.isles = map.isles.map((I) => {
       let top = 1;
       for (const c of I.cells) top = Math.max(top, c.y + 7);
@@ -56,9 +74,15 @@ export class Tide {
       if (I.court) top = Math.max(top, terra.height(I.court.x, I.court.z) + (I.court.w ?? I.court.r * 1.8));
       return { I, top: top + 3, up: 1, down: 0, wet: 0, v: 0 };
     });
-    this.px = new Float32Array(N * N * 4);
-    this.tex = new THREE.DataTexture(this.px, N, N, THREE.RGBAFormat, THREE.FloatType);
-    U.tSink.value = this.tex;
+    // one picture that never changes says whose water it is, and a single row how far down each island is: only that is sent anew
+    const who = new Uint8Array(N * N * 4);
+    this.own.forEach((o, k) => ((who[k * 4] = o & 255), (who[k * 4 + 1] = o >> 8)));
+    this.who = new THREE.DataTexture(who, N, N);
+    this.px = new Float32Array(Math.max(1, this.isles.length) * 4);
+    this.tex = new THREE.DataTexture(this.px, this.px.length / 4, 1, THREE.RGBAFormat, THREE.FloatType);
+    this.who.needsUpdate = true;
+    U.tSink.value = this.who;
+    U.tRise.value = this.tex;
     U.uSink.value.set(B.x0, B.z0, 1 / W, 1 / D);
   }
   of(isle) {
@@ -78,18 +102,14 @@ export class Tide {
     s.wet = wet;
   }
   show() {
-    const { own, px, isles } = this;
+    const { px, isles } = this;
     if (!isles.length) return;
-    for (let k = 0; k < own.length; k++) {
-      const s = isles[own[k]];
-      px[k * 4] = s.down;
-      px[k * 4 + 1] = s.wet;
-      px[k * 4 + 2] = s.v;
-    }
+    isles.forEach((s, k) => px.set([s.down, s.wet, s.v], k * 4));
     this.tex.needsUpdate = true;
   }
   off() {
     U.uSink.value.set(0, 0, 0, 0);
+    this.who.dispose();
     this.tex.dispose();
   }
 }

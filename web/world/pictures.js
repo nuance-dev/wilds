@@ -37,9 +37,12 @@ export class Pictures {
     });
     this.held = null; // the island whose picture is large and alive
   }
-  async open() {
+  async open(breath) {
     await openShots();
-    for (const e of this.L) this.isle(e, 0);
+    for (const e of this.L) {
+      this.isle(e, 0);
+      await breath?.();
+    }
   }
   // what a project has to show, best first: what is new, then what stands for it, then the last things its people made
   shows(id) {
@@ -170,13 +173,13 @@ export class Pictures {
       if (p) this.stages.bring(n.e.id, p, swap);
       else this.stages.wake(n.e.id, swap);
     } else if (n && time - n.e.was <= 25) this.news.push(this.news.shift());
-    if (this.todo.size && frame % 4 === 0) {
+    if (this.todo.size && frame % (this.hush ? 8 : 4) === 0) {
       const [id] = this.todo;
       this.todo.delete(id);
       const e = this.L.find((q) => q.id === id);
       if (e) this.isle(e, time);
     }
-    if (frame % 3 && this.at.size > 0) return;
+    if (this.hush || (frame % 3 && this.at.size > 0)) return;
     const L = want.slice(0, COLS * COLS - 1);
     for (const a of L) {
       let c = this.at.get(a.key);
