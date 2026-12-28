@@ -6,7 +6,7 @@
 //
 // It reads S.face(ref) (four corners of the stone's face, CSS pixels, clockwise from top left) while
 // opening and closing, and sets S.hold while the world may rest so the work gets the graphics chip.
-import { ahead, fill, sizeOf, stoneTile, glimpse } from './work-kinds.js'
+import { ahead, fill, isPicture, sizeOf, stoneTile, glimpse } from './work-kinds.js'
 import { story } from './story.js'
 import { mountReply, TALK } from './reply.js'
 
@@ -215,7 +215,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
   function stir() { seen = performance.now(); box.classList.remove('wk-idle'); run() }
   function zoomAt(z, x, y) { const s = slabs[now], k = clamp(z, 1, 8), r = k / zoom.to, cx = W / 2 + pullX.to, cy = s.y + s.h / 2 + pullY.to; pullX.to += (x - cx) * (1 - r); pullY.to += (y - cy) * (1 - r); zoom.to = k; edge() }
   function edge() { const s = slabs[now], a = Math.max(0, (s.w * zoom.to - W) / 2 + 24), b = Math.max(0, (s.h * zoom.to - H) / 2 + 24); if (zoom.to <= 1) { pullX.to = pullY.to = 0 } else { pullX.to = clamp(pullX.to, -a, a); pullY.to = clamp(pullY.to, -b, b) } }
-  const canZoom = () => slabs[now]?.shot.kind === 'image' && !wall.to
+  const canZoom = () => slabs[now] && isPicture(slabs[now].shot) && !wall.to
 
   // ---------- hands
   const P = new Map(); let hold = null, glide = 0, tapT = 0, tapAt = null

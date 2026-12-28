@@ -4,8 +4,9 @@ const el = (tag, cls, more) => Object.assign(document.createElement(tag), { clas
 const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`
 
 // How big it wants to be: a shape to fit, or a reading page that fills the height.
-export function sizeOf({ kind, w, h, text }) {
-  if (kind === 'image') return { w: w || 1600, h: h || 1000, grow: 2 }
+export const isPicture = ({ kind, demo, src }) => kind === 'image' || !!demo && !src && kind !== 'work' && kind !== 'video'
+export function sizeOf({ kind, w, h, text, demo, src }) {
+  if (isPicture({ kind, demo, src })) return { w: w || 1600, h: h || 1000, grow: 2 }
   if (kind === 'video' || !kind) return { w: w || 1600, h: h || 900 }
   if (kind === 'page' || kind === 'work') return { fill: true }
   if (kind === 'sound') return { w: 1000, h: 380, grow: 1 }
