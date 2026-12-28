@@ -44,11 +44,15 @@ export class Hub {
     this.chief = new Chief(this)
   }
 
-  start() {
-    this.describe()
-    for (const app of this.apps) if (app.found()) app.start()
-    this.gallery.start()
+  // The page can already be open. It hears how far the reading is, and then who is here.
+  async start() {
+    this.world.reading = { done: 0, total: 0 }
     this.timers = [setInterval(() => this.world.tick(), 5000), setInterval(() => this.describe(), 15_000)]
+    this.describe()
+    await Promise.all(this.apps.map((app) => app.found() && app.start()))
+    this.world.reading = null
+    this.world.schedule()
+    this.gallery.start()
   }
 
   stop() {
@@ -125,7 +129,7 @@ export class Hub {
   }
 
   // A piece of work opens in the person's own app for it, a project as its folder,
-  // and an agent in the app it lives in, at its own conversation where the app allows that.
+  // and an agent's own conversation where its app has a link for that.
   open(id) {
     if (this.world.has(id)) {
       const raw = this.world.get(id)

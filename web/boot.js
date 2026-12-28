@@ -19,6 +19,7 @@ const ui = mount({ S, w }), step = S.step; S.step = (dt) => { step.call(S, dt); 
 // once behind it, and when the graphics chip is done with that, takes over in the same place, and the islands come up
 const land = lands(S);
 if (still && window.__open) S.opening = opening(S, { full: sea.full, still: sea.still, land, lit: window.__lit });
+if (still && !window.__open) document.documentElement.classList.remove('opening');
 if (!still) {
   sea.light(0.65); sea.land(land); await warm(S, (p) => sea.light(0.7 + 0.3 * p));
   S.opening = opening(S, { full: sea.full, still: sea.still, land, lit: 1 });

@@ -2,7 +2,13 @@
 const $ = (id) => document.getElementById(id)
 const make = (tag, text, more = {}) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, more)
 const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((reply) => { if (!reply.ok) throw new Error(); return reply.json() })
-const enter = () => { location.href = '/index.html' }
+// Going in: the words leave, the eye lifts to the horizon, and the world's page goes on with the same sea.
+const enter = (to = '/index.html') => {
+  if (window.sea?.still !== false) { location.href = to; return }
+  document.documentElement.classList.add('in')
+  sea.rise()
+  setTimeout(() => { location.href = to }, 420)
+}
 const tidy = $('tidy').querySelector('input')
 const off = new Set()       // apps the person switched off before connecting
 let setup
@@ -15,7 +21,7 @@ function draw() {
   const fresh = here.filter((app) => app.state === 'off')
   const total = here.reduce((sum, app) => sum + app.agents, 0)
   $('lead').textContent = !here.length ? 'No agent app on this computer yet. Wilds works with Claude Code, Codex and OpenCode.'
-    : setup.met ? 'Your apps' : total ? `${count(total)} found on this computer.` : `${names(here.map((app) => app.name))} found.`
+    : setup.met ? 'Your apps' : setup.reading && !total ? 'Looking for your agents.' : total ? `${count(total)} found on this computer.` : `${names(here.map((app) => app.name))} found.`
   $('apps').hidden = $('tidy').hidden = $('what').hidden = !here.length
   $('apps').replaceChildren(...here.map((app) => {
     const row = make('li')
@@ -53,7 +59,7 @@ async function change(want, words) {
 
 $('go').onclick = async () => {
   const here = setup.apps.filter((app) => app.state !== 'missing')
-  if (!here.length) { location.href = '/index.html?demo'; return }
+  if (!here.length) { enter('/index.html?demo'); return }
   $('go').disabled = true
   const trouble = []
   for (const app of here.filter((one) => one.state === 'off' && !off.has(one.id))) {
@@ -68,13 +74,21 @@ $('go').onclick = async () => {
   if (!trouble.length) return enter()
   $('note').textContent = trouble.join(' ')
   $('go').textContent = 'Enter'
-  $('go').onclick = enter
+  $('go').onclick = () => enter()
 }
 
 try {
   const reply = await fetch('/api/setup')
   if (!reply.ok) throw new Error()
   setup = await reply.json()
+  // People appear in the count while Wilds is still reading.
+  const more = async () => {
+    if (!setup.reading) return
+    await new Promise((done) => setTimeout(done, 250))
+    try { const { ok, ...next } = await fetch('/api/setup').then((one) => one.json()); setup = { ...setup, ...next }; if (!$('go').disabled) draw() } catch {}
+    more()
+  }
+  more()
   if (setup.met) tidy.checked = setup.tidy
   tidy.onchange = () => { if (setup.met) change({ tidy: tidy.checked }) }
   draw()

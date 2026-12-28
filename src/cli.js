@@ -28,8 +28,13 @@ async function wake() {
   if (await call('/api/version')) return true
   remove(at('run.json'))
   const log = openSync(at(folder(at()) && 'wilds.log'), 'w', 0o600)
-  spawn(self[0], [...self.slice(1), 'serve'], { detached: true, stdio: ['ignore', log, log], windowsHide: true, cwd: at() }).unref()
-  for (let i = 0; i < 100; i++) { await wait(100); if (await call('/api/version')) return true }
+  const child = spawn(self[0], [...self.slice(1), 'serve'], { detached: true, stdio: ['ignore', log, log], windowsHide: true, cwd: at() })
+  let ended = false
+  child.on('exit', () => { ended = true })
+  child.on('error', () => { ended = true })
+  child.unref()
+  // A busy computer can take a while. Only give up early if it really closed.
+  for (let i = 0; i < 600 && !ended; i++) { await wait(100); if (await call('/api/version')) return true }
   return false
 }
 
@@ -94,7 +99,8 @@ export async function cli(command, args) {
     }
     case 'connect': case 'disconnect': {
       const { connect, connectable, connections, disconnect, explain } = await import('./connect.js')
-      const { findProgram } = await import('./run.js')
+      const { askShell, findProgram } = await import('./run.js')
+      if (command === 'connect' && (words[0] ? [words[0]] : connectable).some((id) => !findProgram(id))) await askShell()
       if (words[0] && !connectable.includes(words[0])) return fail(`Wilds can connect: ${connectable.join(', ')}`)
       const list = words[0] ? words : connectable.filter((id) => (command === 'connect' ? findProgram(id) : connections()[id]))
       if (!list.length) return fail(command === 'connect' ? 'No agent app found yet. Wilds works with Claude Code, Codex and OpenCode.' : 'Nothing is connected.')

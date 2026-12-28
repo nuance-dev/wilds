@@ -39,10 +39,23 @@ export function projectRoot(cwd) {
   return found
 }
 
-function projectName(root) {
+// A folder called "game" says little, so the one above it joins in: "Moon game".
+const plainName = /^(app|apps|web|www|site|website|game|demo|test|src|source|code|client|server|api|frontend|backend|ui|docs|main|repo|project|build|new|v?\d+)$/i
+const shelfName = /^(projects?|work|works|code|dev|src|repos?|git|github|documents|desktop|downloads|developer|sites|users|home|tmp|temp|worktrees?|packages|apps|[\da-f]{4,}|.*\d{4,}.*)$/i
+const spaced = (name) => name.replace(/[-_.]+/g, ' ').trim()
+export function projectName(root, twin = false) {
   if (root === user || dirname(root) === root) return 'Odds and ends'
-  const words = basename(root).replace(/[-_.]+/g, ' ').trim() || 'Project'
+  let words = spaced(basename(root)) || 'Project'
+  const above = dirname(root)
+  if ((twin || plainName.test(basename(root))) && above !== user && !shelfName.test(basename(above))) words = `${spaced(basename(above))} ${words}`
   return short(words[0].toUpperCase() + words.slice(1), 28)
+}
+
+// Folders that computers and agents throw things in for a moment.
+const passing = /[\\/](tmp|temp|scratch|scratchpad)[\\/]|[\\/]var[\\/]folders[\\/]/i
+export const isPassing = (root) => {
+  const own = inside(root, user) ? root.slice(user.length) : root
+  return passing.test(`${own}/`)
 }
 
 export const inside = (child, parent) => {
@@ -50,8 +63,11 @@ export const inside = (child, parent) => {
   return way !== '' && !way.startsWith('..') && !isAbsolute(way)
 }
 
+const breathe = () => new Promise((done) => setImmediate(done))
+
 export class World {
-  constructor({ file = at('people.json'), now = Date.now } = {}) {
+  constructor({ file = at('people.json'), now = Date.now, passing = isPassing } = {}) {
+    this.passing = passing
     this.file = file
     this.now = now
     this.kept = { names: {}, agents: {}, projects: {}, ...readJson(file, {}) }
@@ -62,11 +78,28 @@ export class World {
     this.there = new Map()     // folder to whether it still exists
     this.finds = new Map()     // project id to what was found in its folder
     this.apps = []
+    this.reading = null        // { done, total } files while the history is read for the first time
     this.listeners = new Set()
     this.dirty = new Set()
     this.dirtyProjects = new Set()
     this.gone = new Set()
     this.put(chiefId, { app: null, phase: 'done', task: 'Ready when you are', can: ['say'], started: this.now(), moved: this.now() })
+  }
+
+  // ---- the first read of the history
+
+  // The page is open while this happens and shows how far it is.
+  // Each app says how many files it has, and then counts them off, letting others speak between.
+  async read(files, open) {
+    if (this.reading) { this.reading.total += files.length; this.schedule() }
+    let since = performance.now()
+    for (const file of files) {
+      try { open(file) } catch (error) { if (process.env.WILDS_DEBUG) console.error(error) }
+      if (this.reading) { this.reading.done += 1; this.schedule() }
+      if (performance.now() - since < 20) continue
+      await breathe()
+      since = performance.now()
+    }
   }
 
   // ---- facts from the apps
@@ -257,6 +290,9 @@ export class World {
     return missing
   }
 
+  // Tests in a temporary folder leave an hour after their last word.
+  left(raw) { return !!raw.root && (this.missing(raw.root) || (this.passing(raw.root) && this.now() - raw.moved > 60 * MINUTE && this.state(raw, this.now()) !== 'ask')) }
+
   agent(raw, now) {
     const note = this.kept.agents[raw.id] ?? {}
     const isChief = raw.id === chiefId
@@ -291,7 +327,7 @@ export class World {
     for (const id of this.dirty) {
       const raw = this.raw.get(id)
       if (!raw) continue
-      if (id === this.kept.chief || this.kept.agents[id]?.fired || (raw.root && this.missing(raw.root))) {
+      if (id === this.kept.chief || this.kept.agents[id]?.fired || this.left(raw)) {
         const was = this.agents.get(id)
         if (this.agents.delete(id)) this.gone.add(id)
         if (was?.project) this.dirtyProjects.add(was.project)
@@ -308,8 +344,11 @@ export class World {
     const projects = this.settleProjects()
     const gone = [...this.gone]
     this.gone.clear()
-    if (!changed.size && !projects.size && !gone.length) return
+    const reading = this.reading?.done !== this.readBefore?.done || this.reading?.total !== this.readBefore?.total
+    this.readBefore = this.reading && { ...this.reading }
+    if (!changed.size && !projects.size && !gone.length && !reading) return
     const news = {
+      ...(reading && { reading: this.readBefore ?? null }),
       agents: [...changed].map((id) => this.agents.get(id)).filter(Boolean),
       projects: [...projects].map((id) => this.projects.get(id)).filter(Boolean),
       gone,
@@ -344,11 +383,13 @@ export class World {
     }
     const changed = new Set()
     const before = new Map([...this.projects].map(([id, project]) => [id, JSON.stringify(project)]))
+    const once = new Set(), twins = new Set()
+    for (const id of people.keys()) { const root = this.roots.get(id), name = root && projectName(root); if (name) once.has(name) ? twins.add(name) : once.add(name) }
     for (const [id, project] of this.projects) {
       const root = this.roots.get(id)
       const better = this.kept.projects[id] ?? {}
       const above = root && [...this.roots].filter(([other, path]) => other !== id && inside(root, path) && people.has(other) && !this.shelf(path)).sort((a, b) => b[1].length - a[1].length)[0]
-      Object.assign(project, { parent: above?.[0] ?? null, kind: this.kept.kinds?.[id] ?? 'code', ...(root && { name: projectName(root) }) }, better, better.named && { name: better.named })
+      Object.assign(project, { parent: above?.[0] ?? null, kind: this.kept.kinds?.[id] ?? 'code', ...(root && { name: projectName(root, twins.has(projectName(root))) }) }, better, better.named && { name: better.named })
       delete project.named
       const mine = people.get(id) ?? []
       project.lead = mine.find((a) => a.role === 'lead')?.id ?? null
@@ -380,12 +421,12 @@ export class World {
     const now = this.now()
     for (const [id, raw] of this.raw) {
       const seen = this.agents.get(id)
-      if (id !== chiefId && (seen ? seen.state !== this.state(raw, now) || (raw.root && this.missing(raw.root)) : raw.root && !this.missing(raw.root) && !this.kept.agents[id]?.fired && id !== this.kept.chief)) this.touch(id)
+      if (id !== chiefId && (seen ? seen.state !== this.state(raw, now) || this.left(raw) : raw.root && !this.left(raw) && !this.kept.agents[id]?.fired && id !== this.kept.chief)) this.touch(id)
     }
   }
 
   all() {
     if (this.dirty.size) this.flush()
-    return { v: 1, mode: 'live', apps: this.apps, projects: [...this.projects.values()], agents: [...this.agents.values()] }
+    return { v: 1, mode: 'live', reading: this.reading && { ...this.reading }, apps: this.apps, projects: [...this.projects.values()], agents: [...this.agents.values()] }
   }
 }
