@@ -1,8 +1,8 @@
 // How long someone has been working: since the turn that runs now began, and only where the app wrote that down.
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 
 const home = mkdtempSync(join(tmpdir(), 'wilds-turns-'))
@@ -59,6 +59,18 @@ test('nothing is said where it is not known, or nobody works', () => {
   assert.deepEqual(seen(unclear.id), ['work', undefined])
 })
 
+test('a turn that another program begins counts from there, also after one that ended without a word', () => {
+  const quiet = said('user', [{ type: 'tool_result', tool_use_id: 't45', content: 'ok' }], 44)
+  const program = said('user', '<wake reason="timer">\nLook again\n</wake>', 6)
+  const { id, path } = claude(said('user', 'Watch the tide', 49), step(45), quiet, program, step(5))
+  claudes.open(path)
+  assert.deepEqual(seen(id), ['work', 6])
+  // what the app adds itself, a command's own output and /usage do not begin anything
+  for (const entry of [{ ...JSON.parse(said('user', 'Please continue', 2)), isMeta: true }, JSON.parse(said('user', '<local-command-stdout>ok</local-command-stdout>', 2)), JSON.parse(said('user', '<command-name>/usage</command-name>', 2))]) appendFileSync(path, `${JSON.stringify(entry)}\n`)
+  claudes.follow()
+  assert.deepEqual(seen(id), ['work', 6])
+})
+
 test('a question does not start it again, the next turn does', () => {
   world.put(fresh.id, { ask: { id: 'q', kind: 'allow', q: 'Can I?', options: [] } })
   assert.deepEqual(seen(fresh.id), ['ask', undefined])
@@ -77,4 +89,16 @@ test('OpenCode counts from the last words, even if they arrive late', () => {
   assert.deepEqual(seen('opencode:s1'), ['work', 8])
   tell('session.idle', {})
   assert.equal(seen('opencode:s1')[1], undefined)
+})
+
+test('whoever stopped without a word does not look busy', { skip: process.platform === 'win32' }, async () => {
+  const id = claude(said('user', 'Count the gulls', 9), step(3)), at = claude(said('user', 'Count the boats', 9), step(3))
+  for (const one of [id, at]) claudes.open(one.path)
+  assert.deepEqual([seen(id.id)[0], seen(at.id)[0]], ['work', 'work'])
+  const bin = join(home, 'bin'), old = process.env.PATH
+  save(join(bin, 'claude'), ['#!/bin/sh', `echo '${JSON.stringify([[id, 'idle'], [at, 'busy']].map(([one, status]) => ({ pid: 1, kind: 'interactive', sessionId: one.id.slice(7), status })))}'`])
+  chmodSync(join(bin, 'claude'), 0o755)
+  process.env.PATH = `${bin}${delimiter}${old}`
+  try { await claudes.count() } finally { process.env.PATH = old }
+  assert.deepEqual([seen(id.id)[0], seen(at.id)[0]], ['rest', 'work'])
 })

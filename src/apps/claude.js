@@ -19,6 +19,13 @@ const DAY = 86_400_000
 const config = () => process.env.CLAUDE_CONFIG_DIR || join(user, '.claude')
 // What the person typed, without what the app put around it.
 const typed = ({ message }) => personWords(typeof message?.content === 'string' ? message.content : (message?.content ?? []).filter((block) => block.type === 'text').map((block) => block.text).join('\n'))
+// Words that begin a turn, whoever they come from: the person, another program, a helper that is back. What someone or
+// something says in the middle of a turn is kept as an attachment. A command like /usage can be used at any time, so it only counts if nobody works.
+const begins = ({ message, isMeta, isCompactSummary }, working) => {
+  const content = typeof message?.content === 'string' ? [{ type: 'text', text: message.content }] : message?.content ?? []
+  const words = content.find((block) => block.type === 'text')?.text?.trimStart()
+  return !!words && !isMeta && !isCompactSummary && !content.some((block) => block.type === 'tool_result') && !/^(<local-command-|<bash-)/.test(words) && !(working && words.startsWith('<command-'))
+}
 const all = ['say', 'stop', 'fire', 'replace', 'praise', 'scold', 'allow']
 const list = (dir) => { try { return readdirSync(dir, { withFileTypes: true }) } catch { return [] } }
 
@@ -145,7 +152,7 @@ export class Claude {
     if (raw?.phase === 'work' && raw.turn === undefined && Date.now() - touched < DAY) raw.turn = backwards(file.path, from, (line) => {
       if (line.includes('"subtype":"turn_duration"')) return null
       if (!line.includes('"type":"user"') || line.includes('"type":"tool_result"')) return
-      try { const entry = JSON.parse(line); return entry.isMeta || entry.isCompactSummary || !typed(entry) ? undefined : Date.parse(entry.timestamp) } catch {}
+      try { const entry = JSON.parse(line); return /^\[Request interrupted/.test(typed(entry)) ? null : begins(entry, true) ? Date.parse(entry.timestamp) : undefined } catch {}
     })
   }
 
@@ -211,7 +218,7 @@ export class Claude {
       if (entry.isMeta || entry.isCompactSummary) return
       const words = typed(entry)
       if (/^\[Request interrupted/.test(words)) { this.world.put(id, { phase: 'done', running: null, ask: null }); this.world.log(id, 'Stopped', 'fail', { t }); return }
-      if (words || (raw.phase !== 'work' && content.some((block) => block.type === 'text'))) raw.turn = t
+      if (begins(entry, raw.phase === 'work')) raw.turn = t
       if (words) this.work.asked(id, words, t)
       for (const block of content) {
         if (block.type === 'image' && block.source?.data) this.work.image(id, block.source.data, block.source.media_type, t)
@@ -302,6 +309,8 @@ export class Claude {
       if (raw.can?.join() !== can.join()) this.world.put(file.id, { can })
       if (file.helper) { if (!running && raw.phase === 'work') this.world.put(file.id, { phase: 'lost' }); continue }
       if (!running && raw.phase === 'work' && Date.now() - raw.moved > 60_000) this.world.put(file.id, { phase: 'lost', running: null, ask: null })
+      // A turn can end without a word, and then only this says so. Someone who just began may not be counted as busy yet.
+      if (running && session.status === 'idle' && raw.phase === 'work' && !raw.ask && raw.moved < began - 5000) this.world.put(file.id, { phase: 'done', running: null })
       if (running && session.status === 'waiting' && !raw.ask) this.world.put(file.id, { ask: { id: 'window', kind: 'text', q: 'Waiting for you in its own window', options: [] } })
       if (raw.ask?.id === 'window' && session?.status !== 'waiting') this.world.put(file.id, { ask: null })
     }
