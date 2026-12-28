@@ -227,9 +227,9 @@ export class OpenCode {
       child.on('exit', () => { closed = true })
       child.unref()
       this.opened.push({ child, cwd })
-      for (let i = 0; i < 300 && !window && !closed; i++) {
+      for (const end = Date.now() + 100_000; Date.now() < end && !window && !closed;) {
         // It opens a folder, and with it our plugin, when someone first asks about that folder.
-        await fetch(`http://127.0.0.1:${port}/session?directory=${encodeURIComponent(cwd)}`, { headers: { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` }, signal: AbortSignal.timeout(60_000) }).catch(() => {})
+        await fetch(`http://127.0.0.1:${port}/session?directory=${encodeURIComponent(cwd)}`, { headers: { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` }, signal: AbortSignal.timeout(20_000) }).catch(() => {})
         await new Promise((go) => setTimeout(go, 400))
         window = [...this.windows.values()].find((one) => one.directory === cwd)
       }

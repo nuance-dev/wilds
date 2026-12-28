@@ -63,7 +63,8 @@ export class Codex {
       let stream = await this.stream().catch(() => null)
       if (!stream) {
         // The same server Codex starts for itself.
-        await run(findProgram('codex'), ['app-server', 'daemon', 'start'], { timeout: 90_000 })
+        const { err } = await run(findProgram('codex'), ['app-server', 'daemon', 'start'], { timeout: 90_000 })
+        this.trouble = /non-elevated/.test(err) ? 'Codex won\'t join an administrator window. Open Wilds from its icon' : null
         stream = await this.stream()
       }
       const link = await webSocket(stream, { onMessage: (text) => this.heard(JSON.parse(text)), onClose: () => this.left() })
@@ -324,7 +325,7 @@ export class Codex {
       this.world.put(`codex:${thread.id}`, { task: short(text, 56) })
       await this.call('turn/start', { threadId: thread.id, input: this.input(text, files) })
       return { ok: true, id: `codex:${thread.id}` }
-    } catch (error) { return { ok: false, say: short(error.message, 80) } }
+    } catch (error) { return { ok: false, say: this.trouble ?? short(error.message, 80) } }
   }
 }
 

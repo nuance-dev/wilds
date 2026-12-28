@@ -37,6 +37,17 @@ env.NO_PROXY = '127.0.0.1,localhost'
 env.PATH = [env.PATH ?? env.Path, join(homedir(), '.local', 'bin')].join(delimiter)
 if (windows) delete env.Path
 
+// OpenCode fetches its own parts the first time it ever runs. Whoever uses it already has them.
+async function warmUp() {
+  const child = spawn('opencode', ['serve', '--port', '45870'], { cwd: place, env, stdio: 'ignore', shell: windows })
+  child.on('error', () => {})
+  const parts = join(home, '.config', 'opencode', 'node_modules', '@opencode-ai', 'plugin', 'package.json')
+  for (const end = Date.now() + 240_000; Date.now() < end && !existsSync(parts); await wait(1000)) await fetch(`http://127.0.0.1:45870/session?directory=${encodeURIComponent(place)}`, { signal: AbortSignal.timeout(20_000) }).catch(() => {})
+  await wait(1500)
+  if (windows) spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore' })
+  else child.kill()
+}
+
 const run = (...words) => new Promise((done) => {
   const batch = windows && /\.cmd$/i.test(wilds[0])
   const child = spawn(wilds[0], [...wilds.slice(1), ...words], { cwd: place, env, stdio: ['ignore', 'pipe', 'pipe'], shell: batch })
@@ -48,6 +59,7 @@ const run = (...words) => new Promise((done) => {
 })
 
 try {
+  if (wanted.includes('opencode')) await warmUp()
   const connected = await run('connect', ...wanted)
   for (const app of wanted) check(`${app} connects`, new RegExp(`^${app}: connected`, 'm').test(connected.out), connected.out)
   const opened = (await run('--no-open')).out

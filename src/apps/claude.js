@@ -136,6 +136,7 @@ export class Claude {
   }
 
   entry(file, entry) {
+    file.last = Date.now()
     if (entry.type === 'ai-title' && entry.aiTitle) { file.title = entry.aiTitle; if (this.world.has(file.id)) this.world.put(file.id, { task: short(file.title, 56), taskFromPrompt: false }) }
     if (entry.type !== 'user' && entry.type !== 'assistant' && entry.type !== 'system') return
     const raw = this.person(file, entry)
@@ -268,7 +269,7 @@ export class Claude {
   }
 
   // An idle session keeps one of these open, so words from Wilds can wake it.
-  wait(event) { return this.mail.wait(this.keyOf(event)).then((words) => words && fromPerson(words)) }
+  wait(event) { return this.mail.wait(this.keyOf(event), 1000).then((words) => words && fromPerson(words)) }
 
   // Holds the question open. The terminal shows its own dialog too, and the first answer wins.
   async permission(id, event, closed) {
@@ -353,18 +354,52 @@ export class Claude {
     if (!helper && !live?.pid) { await this.census(); live = this.alive.get(session) }
     const justBorn = Date.now() - (live?.startedAt ?? 0) < 30_000
     if (live?.pid && !this.hears.has(session) && !justBorn) return { ok: false, when: 'now', say: 'Restart it in Claude Code so it can hear you' }
+    // A session without a window can take a real message, as long as it isn't in the middle of something.
+    if (!helper && live?.pid && live.kind === 'background' && live.id && raw.phase !== 'work' && !raw.ask) return this.reopen(id, session, words, live)
     if (helper || live?.pid) {
       if (heard) this.world.log(id, short(heard, 72), 'you')
       if (helper && raw.phase !== 'work') return { ok: false, when: 'now', say: 'This helper has finished' }
       const when = this.mail.send(id, words)
       if (raw.ask?.kind === 'text') this.world.put(id, { ask: null })
+      if (!helper && raw.phase !== 'work') this.makeSure(id)
       return { ok: true, when, say: when === 'now' ? 'Heard' : 'It hears this at its next step' }
     }
-    // Nobody is there any more: open the same conversation again, in the background.
-    const { ok, err } = await run(findProgram('claude'), ['--bg', '--resume', session, '--', fromPerson(words)], { cwd: raw.cwd })
-    if (ok) this.world.put(id, { phase: 'work', ask: null, moved: Date.now() })
-    this.census()
-    return ok ? { ok, when: 'now', say: 'Back at work' } : { ok, when: 'now', say: short(err, 80) || 'It did not wake up' }
+    return this.reopen(id, session, words)
+  }
+
+  // Continues a conversation in the background, with the words as a normal message from the person.
+  async reopen(id, session, words, live) {
+    const claude = (...more) => run(findProgram('claude'), more, { cwd: this.world.get(id).cwd })
+    this.world.put(id, { phase: 'work', ask: null, moved: Date.now() })
+    if (live?.pid) {
+      this.mail.release(id)
+      await claude('stop', live.id)
+      // It says "stopped" a moment before it is, and opening it in that moment makes a copy.
+      await new Promise((done) => setTimeout(done, 1500))
+    }
+    const { ok, out, err } = await claude('--bg', '--resume', session, '--', words)
+    const copy = out.match(/backgrounded\W+([0-9a-f]{6,})/)?.[1]
+    const copied = ok && copy && !session.startsWith(copy)
+    if (copied) await claude('stop', copy)
+    if (!ok || copied) this.world.put(id, { phase: 'done' })
+    await this.census()
+    if (copied) {
+      for (const one of this.alive.values()) if (one.id === copy) Object.assign(this.world.note(`claude:${one.sessionId}`), { fired: Date.now() })
+      this.world.save()
+      return { ok: false, when: 'now', say: 'It was busy closing. Say it again' }
+    }
+    return ok ? { ok, when: 'now', say: 'Heard' } : { ok, when: 'now', say: short(err, 80) || 'It did not wake up' }
+  }
+
+  // Claude Code wakes an idle window for a hook only so many times in a row. If this one
+  // shows no sign of having heard, say so instead of pretending.
+  async makeSure(id) {
+    const sent = Date.now()
+    await new Promise((done) => setTimeout(done, 8000))
+    const file = [...this.files.values()].find((one) => one.id === id)
+    if (this.world.get(id)?.phase !== 'done' || (file?.last ?? 0) > sent) return
+    this.mail.take(id)
+    this.world.log(id, 'Did not hear you. Type to it once in its own window', 'fail')
   }
 
   // A conversation without a window, one message at a time. For the Chief's own folder, which

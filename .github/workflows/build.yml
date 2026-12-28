@@ -80,10 +80,17 @@ jobs:
           WILDS="$HOME/.wilds/app/wilds" node test/real/run.mjs
       - name: Drive them with the installed Wilds
         if: runner.os == 'Windows'
-        shell: bash
+        shell: powershell
+        # Codex refuses administrator windows, which is all this machine has, so step down first.
         run: |
-          "$USERPROFILE/.wilds/app/wilds.exe" quit
-          WILDS="$USERPROFILE\\.wilds\\app\\wilds.exe" node test/real/run.mjs
+          & "$HOME\.wilds\app\wilds.exe" quit
+          $env:WILDS = "$HOME\.wilds\app\wilds.exe"
+          $out = "$PWD\real.txt"
+          Set-Content real.cmd "@cd /d `"$PWD`"`r`n@set WILDS=$env:WILDS`r`n@node test\real\run.mjs > `"$out`" 2>&1`r`n@echo EXIT %ERRORLEVEL%>> `"$out`""
+          runas /trustlevel:0x20000 "$PWD\real.cmd"
+          for ($i = 0; $i -lt 110; $i++) { Start-Sleep 5; if ((Test-Path $out) -and (Select-String -Path $out -Pattern '^EXIT' -Quiet)) { break } }
+          Get-Content $out
+          if (-not (Select-String -Path $out -Pattern '^EXIT 0' -Quiet)) { exit 1 }
 
       - name: Update over itself, then remove it
         if: runner.os != 'Windows'
