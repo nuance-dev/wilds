@@ -137,6 +137,9 @@ export function mountWhisper({ S, w, work, tag }) {
       else open(e.clientX, e.clientY, e.dataTransfer.files);
     };
   for (const t of ['dragover', 'drop']) canvas.addEventListener(t, drag);
+  // a finger that lets go sends a mouse after it, and that would take the keyboard away again
+  const keep = (e) => who && e.preventDefault();
+  canvas.addEventListener('mousedown', keep);
   // room above a phone's keyboard
   const vv = window.visualViewport,
     room = () => {
@@ -171,6 +174,7 @@ export function mountWhisper({ S, w, work, tag }) {
       document.removeEventListener('selectionchange', moved);
       vv?.removeEventListener('resize', room);
       for (const t of ['dragover', 'drop']) canvas.removeEventListener(t, drag);
+      canvas.removeEventListener('mousedown', keep);
       field.remove();
       told.remove();
       S.onCall = S.onTap = null;
