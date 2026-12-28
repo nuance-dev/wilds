@@ -2,7 +2,7 @@
 
 **See what your AI agents are doing, what they made, and which one needs you.**
 
-<a href="https://nuance-dev.github.io/wilds"><img src="docs/rise.webp" width="100%" alt="Islands rise from the sea. Each island is a project."></a>
+<a href="https://nuance-dev.github.io/wilds"><img src="docs/rise.webp" width="100%" alt="Islands rise from the sea. Each island is a project, each display shows the work."></a>
 
 Every project is an island. Every agent is a masked spirit. When one needs you, it stands up.
 
