@@ -1,0 +1,30 @@
+name: npm
+
+# Puts `npx getwilds` on npm when a release is published. npm trusts this file in this repository, so there is no token.
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: npm install --global npm@12.2.3
+      - run: node scripts/npm.mjs
+      - name: The release has this version's files
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          for file in linux-x64.tar.gz mac-arm64.tar.gz windows-x64.zip; do
+            curl -fsSL -r 0-0 -o /dev/null "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/wilds-$file"
+          done
+      - run: npm publish ./dist/npm --access public
