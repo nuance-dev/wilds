@@ -9,8 +9,9 @@ Every project is an island. Every agent is a masked spirit. When one needs you, 
 **[Open the demo](https://nuance-dev.github.io/wilds)** in your browser. Its agents and companies are made up.
 
 <table><tr>
-<td width="50%"><a href="https://nuance-dev.github.io/wilds"><img src="docs/fire.webp" width="100%" alt="An agent gets fired and bursts into pieces."></a></td>
-<td width="50%"><a href="https://nuance-dev.github.io/wilds"><img src="docs/growth.webp" width="100%" alt="One island becomes a thousand."></a></td>
+<td width="33%"><a href="https://nuance-dev.github.io/wilds"><img src="docs/install.webp" width="100%" alt="Wilds installs from one sentence in a chat."></a></td>
+<td width="33%"><a href="https://nuance-dev.github.io/wilds"><img src="docs/fire.webp" width="100%" alt="An agent gets fired and bursts into pieces."></a></td>
+<td width="33%"><a href="https://nuance-dev.github.io/wilds"><img src="docs/growth.webp" width="100%" alt="One island becomes a thousand."></a></td>
 </tr></table>
 
 ## Install
