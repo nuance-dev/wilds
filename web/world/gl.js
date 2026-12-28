@@ -32,8 +32,8 @@ uniform vec4 uStage; float stage(vec2 p){ return uStage.w<=0.?0.:uStage.w*smooth
 float shBodies(vec3 wp,float bias,float soft){
   vec3 q=(uShC*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))) return 1.;
   float a=ign(gl_FragCoord.xy)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float D=uShInfo.z,W=uShInfo.y; float z=min(q.z,1.)*D-bias; float bs=0.,bn=0.;
-  for(int i=0;i<6;i++){ float d=texture(tShC,q.xy+R*VG[i*2]*(.075/W)).r*D; if(d<z){ bs+=d; bn+=1.; } }
-  if(bn<.5) return 1.; float fill=.38*stage(wp.xz); float gap=z-bs/bn; float r=clamp(gap*.030+.006,.006,.11)/W; float s=0.;
+  for(int i=0;i<6;i++){ float d=texture(tShC,q.xy+R*VG[i*2]*(.13/W)).r*D; if(d<z){ bs+=d; bn+=1.; } }
+  if(bn<.5) return 1.; float fill=.38*stage(wp.xz); float gap=z-bs/bn; float r=clamp(gap*.060+.006,.006,.20)/W; float s=0.;
   for(int i=0;i<10;i++){ float d=z-texture(tShC,q.xy+R*VG[i]*r).r*D; s+=soft>0.?exp(-max(d,0.)*soft):step(d,0.); } return mix(s/10.,1.,fill); }
 ${CLOUD}
 float shLand(vec3 wp,float bias){ float on=stage(wp.xz); if(on>.99) return 1.; vec3 q=(uShL*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))) return mix(cloud(wp.xz),1.,on);

@@ -6,7 +6,7 @@
 //   post.world(scene, cam, way)   draws the world, way being how far the picture moved since the last frame
 //   post.run(time)       and the film over it
 import * as THREE from 'three';
-import { AGX, EXPOSURE } from './sky.js';
+import { AGX, DIM, EXPOSURE } from './sky.js';
 
 const VS = `out vec2 v; void main(){ v=uv; gl_Position=vec4(position.xy,0.,1.); }`,
   GRAIN = `float gr=fract(sin(dot(gl_FragCoord.xy+seed,vec2(12.9898,78.233)))*43758.5453)-.5; a+=gr*.016*(1.-a*.6);`;
@@ -18,7 +18,7 @@ const DOWN = `uniform sampler2D t; uniform vec2 px; uniform float thr; void main
       ${AGX}
       void main(){ vec4 c=texture(t,v); if(!(c.r+c.g+c.b<1e5)){ c=vec4(0,0,0,fo.x); float n=0.; vec3 s=vec3(0); for(int i=0;i<4;i++){ vec4 g=texture(t,v+px*1.0*vec2(i<2?float(i*2-1):0.,i<2?0.:float(i*2-5))); if(g.r+g.g+g.b<1e5){ s+=g.rgb; c.a=g.a; n+=1.; } } if(n>0.) c.rgb=s/n; } float k=coc(c.a); vec3 col=c.rgb; if(fo.y>0.){ float R=k*fo.z; vec4 s=vec4(0); float w=0.; float an=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))*6.283; 
           for(int i=0;i<20;i++){ float f=sqrt((float(i)+.5)/20.); float a=float(i)*2.39996+an; vec2 q=vec2(cos(a),sin(a))*f*fo.z; vec4 g=texture(h,v+q*px); float kk=coc(g.a); float ok=smoothstep(f-.25,f+.05,g.a>c.a?min(kk,k):kk); s+=vec4(min(g.rgb,vec3(12.)),1.)*ok; w+=ok; } if(w>0.) { float m=clamp(w/20.*3.,0.,1.); m=max(m*smoothstep(.02,.12,w/20.),smoothstep(.05,.2,k)); col=mix(col,s.rgb/w,m*step(.5,w)); } }
-        col=mix(col,texture(b0,v).rgb,.075*(1.-wall*.9)); vec2 q=v-.5; col*=(1.-dot(q,q)*.38*(1.-wall))*mix(1.,.50,wall*smoothstep(.1,.6,k)); col*=exposure; vec3 a=agx(col); GRAIN o=vec4(a,1.); }`,
+        col=mix(col,texture(b0,v).rgb,0.022*(1.-wall*.9)); vec2 q=v-.5; col*=(1.-dot(q,q)*${DIM.toFixed(3)}*(1.-wall))*mix(1.,.50,wall*smoothstep(.1,.6,k)); col*=exposure; vec3 a=agx(col); GRAIN o=vec4(a,1.); }`,
   // from the world's pixels to those of the glass: a cubic that keeps edges, held between the darkest and lightest around it
   LIFT = `uniform highp sampler2D t,was; uniform vec2 lo,aside,slip; uniform float mixin,seed;
       vec3 cubic(vec3 x){ x=abs(x); return mix(((1.5*x-2.5)*x)*x+1.,((-.5*x+2.5)*x-4.)*x+2.,step(1.,x)); }

@@ -391,7 +391,11 @@ export class Names {
       [e.x, e.z] = was;
       return false;
     };
+    // measured from its shore, not from where it floats now: or its size would depend on itself and never settle
+    const o0 = e.off;
+    e.off = 0;
     let R = this.box(e, e.k);
+    e.off = o0;
     if (!R || R[2] < 0 || R[0] > W || R[3] < 0 || R[1] > H) return no();
     // letters, as tall as they come out on the glass
     const px = (R[3] - R[1]) / e.tall,
@@ -400,8 +404,7 @@ export class Names {
     if (e.c && px < 7.5) return no();
     const k = e.k * clamp(clamp(px, least, most) / px, 0.3, !e.sea ? 1 : this.many ? 4 : 1.9) * less;
     if ((px * k) / e.k < (e.c ? 7 : 5)) return no();
-    const off = this.afloat(e, k),
-      o0 = e.off;
+    const off = this.afloat(e, k);
     e.off = off;
     R = this.box(e, k);
     e.off = o0;

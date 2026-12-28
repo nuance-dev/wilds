@@ -1,6 +1,6 @@
 // The first thing anyone sees: Wilds' own sea, before a single island is loaded. It runs in a worker, so it keeps moving
 // while the page builds the world, and it is the same water, sky and lens as the world's (world/sky.js), so nobody sees it hand over.
-import { SUN, SUNCOL, AIR, EXPOSURE, EDGE, tanAt, air, SKY, CLOUD, HAZE, HEAVEN, SLOPE, WAVES, GATHER, DEEPS, AGX } from './world/sky.js';
+import { SUN, SUNCOL, AIR, EXPOSURE, DIM, EDGE, tanAt, air, SKY, CLOUD, HAZE, HEAVEN, SLOPE, WAVES, GATHER, DEEPS, AGX } from './world/sky.js';
 
 const VS = `#version 300 es
 void main(){ gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0.,1.); }`;
@@ -18,7 +18,7 @@ vec3 see(vec3 d){ if(d.y>-.0004) return heaven(d); vec3 w=uCam-d*(uCam.y/d.y),V=
   vec3 N=normalize(vec3(-s.x,1.,-s.y)); float nv=clamp(dot(N,V),.02,1.); float F=.02+.98*pow(1.-nv,5.); vec3 R=reflect(-V,N); R.y=abs(R.y);
   vec3 deep=haze(gather(DEEP*1.25,w.xz),w-vec3(0,2.62,0)); vec3 c=sheen(w,V,N,skyCol(R)*.92,F,sh,gust,dist),h0=haze(vec3(0),w); float ff=1.-(haze(vec3(1),w)-h0).g,a=F+(1.-F)*ff; return c*(1.-ff)+h0+deep*(1.-a); }
 ${AGX}
-void main(){ vec2 v=gl_FragCoord.xy/uRes,q=v-.5; vec3 c=see(normalize(uEye*vec3((v*2.-1.)*uLens+uShift,-1.))); c*=1.-dot(q,q)*.38; c*=${EXPOSURE}; vec3 a=agx(c); float n=fract(sin(dot(gl_FragCoord.xy+mod(floor(uTime*60.),97.),vec2(12.9898,78.233)))*43758.5453)-.5; a+=n*.016*(1.-a*.6); o=vec4(a,1.); }`;
+void main(){ vec2 v=gl_FragCoord.xy/uRes,q=v-.5; vec3 c=see(normalize(uEye*vec3((v*2.-1.)*uLens+uShift,-1.))); c*=1.-dot(q,q)*${DIM.toFixed(3)}; c*=${EXPOSURE.toFixed(3)}; vec3 a=agx(c); float n=fract(sin(dot(gl_FragCoord.xy+mod(floor(uTime*60.),97.),vec2(12.9898,78.233)))*43758.5453)-.5; a+=n*.016*(1.-a*.6); o=vec4(a,1.); }`;
 
 const SOON = 0.7; // a wait shorter than this shows nothing but the sea
 const PATH = ['x', 'y', 'z', 'd', 'pitch', 'sx', 'sy', 'home'];

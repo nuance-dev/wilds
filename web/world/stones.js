@@ -44,8 +44,8 @@ void main(){
   if(vAir>0.&&vL.y<vAir*.375+(texture(tNoise,vL.xy*.9+vSeed*3.).g-.5)*.05) discard; // hanging in the air it has left its foot in the ground
   vec3 V=uCam-vW; float dist=length(V); V/=dist; vec3 N=normalize(vN); float front=smoothstep(.02,.05,vL.z);
   vec3 l=vL; vec2 st=abs(vN.y)>.7?l.xz:l.xy; vec3 r=texture(tRock,st*.55+vSeed*7.).rgb,r2=texture(tRock,st*2.3+vSeed*3.).rgb,n1=texture(tNoise,l.xy*.31+vSeed*5.).rgb;
-  float heat=vX.x,gold=vX.y,cold=max(vX.z,0.),big=vX.w,up1=max(-vX.z,0.); vec3 base=mix(vec3(.150,.145,.135),vec3(.285,.262,.225),n1.r*.8+.2*r.z); base=mix(base,base*(.35+vC.rgb*2.2),.30); base*=.62+.7*r.z+.3*(r2.z-.5);
-  base*=mix(1.,.72,cold); float up=smoothstep(.35,.8,N.y); base=mix(base,base*1.75+.06,vK.g*.7); // chipped edges are paler
+  float heat=vX.x,gold=vX.y,cold=max(vX.z,0.),big=vX.w,up1=max(-vX.z,0.); vec3 base=mix(vec3(.066,.078,.088),vec3(.145,.160,.170),n1.r*.8+.2*r.z); base=mix(base,base*(.35+vC.rgb*2.2),.18); base*=.62+.7*r.z+.3*(r2.z-.5);
+  base*=mix(1.,.72,cold); float up=smoothstep(.35,.8,N.y); base=mix(base,base*1.7+.03,vK.g*.7); // chipped edges are paler
   float lift=int(vP.x+.5)==3?uOut.y:0.; float moss=(1.-vAir)*smoothstep(.24,.0,l.y+lift+(n1.g-.5)*.42)+up*smoothstep(.42,.6,n1.b)*.8; vec3 mo=mix(vec3(.060,.095,.022),vec3(.135,.165,.040),r2.z); base=mix(base,mo,clamp(moss,0.,1.)*(1.-heat*.8));
   N=normalize(N+(vec3(r.xy,0.)-vec3(.5,.5,0.))*.55*(1.-.75*front)+(vec3(r2.xy,0.)-vec3(.5,.5,0.))*.35*(1.-.8*front));
   ${KEYS.cut}
