@@ -100,7 +100,7 @@ export async function cli(command, args) {
       if (!list.length) return fail(command === 'connect' ? 'No agent app found yet. Wilds works with Claude Code, Codex and OpenCode.' : 'Nothing is connected.')
       if (on.plan) {
         for (const id of list) say(`${id}: ${connections()[id] ? 'already connected' : explain(id)}`)
-        say(`\nWilds can then show, message, stop and start agents in these apps. It asks nobody else and has no server of its own.\nNothing has changed yet. To undo it later: ${at('bin', 'wilds')} disconnect`)
+        say(`\nWilds can then message, start and stop agents in these apps.\nNothing has changed yet. Undo it any time: ${at('bin', 'wilds')} disconnect`)
         return 0
       }
       let bad = 0
