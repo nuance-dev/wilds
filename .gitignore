@@ -1,0 +1,35 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+out/
+*.tsbuildinfo
+.vite/
+.cache/
+
+# Test output
+coverage/
+playwright-report/
+test-results/
+
+# Your own data, keys and settings
+.env
+.env.*
+!.env.example
+.wilds/
+*.log
+*.pem
+*.p12
+*.key
+.claude/settings.local.json
+
+# Systems and editors
+.DS_Store
+Thumbs.db
+xcuserdata/
+.idea/
+.vscode/
+*.swp
+
+# Blender backups
+*.blend[0-9]*
