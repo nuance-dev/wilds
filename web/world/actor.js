@@ -27,6 +27,7 @@ export class Actor {
   mid(out) { if (this.act === 'fire' && this.maskIt?.f) { const k = ss(2, 4.5, this.t), e = this.maskIt.m.elements; this.def(0, this.b.neck[0] + .1 * this.big, this.b.neck[1], out); return out.lerp(_w.set(e[12], e[13] + .25 * this.big, e[14]), k); } return this.def(0, this.b.neck[0] + .1 * this.big, this.b.neck[1], out); }
   set(act) { if (this.gone) return; this.act = act; this.t = 0;  }
   attend(p, amt = 1) { this.look = p; this.att = amt; }
+  nod() { this.nodT = 1.1; }
 
   think(dt) { // where each part wants to be
     const t = (this.life += dt), T = (this.t += dt), r = this.role, sd = this.seed * 97, big = this.big, sp = this.slow; const cam = this.w.eye; let a = this.act;
@@ -57,7 +58,8 @@ export class Actor {
     // you: they notice, each in its own time
     this.attT = mix(this.attT, this.att, 1 - Math.exp(-dt * (1.4 + h(sd) * 1.6) * sp)); if (this.look && this.attT > .35 && a !== 'quiet' && a !== 'fire' && a !== 'scold') { look = this.look.clone(); yaw = mix(yaw, yaw + wrap(this.toward(this.look, 1) - yaw) * .45, this.attT); lz -= .03; tilt += .10 * Math.sin(t * .4 + sd); }
     this.yaw.t = this.yaw.v + wrap(yaw - this.yaw.v); this.lx.t = lx; this.lz.t = lz; this.st.t = st; this.sp.t = spd; this.pf.t = pf; this.fl.t = fl; this.hd.t = hd; this.hf.t = hf; this.mu.t = mu; this.mossS.t = moss; this.hr.t = tilt; this.handMode = hands; this.roll.t = roll; this.wantTip = tip; this.beatT = beat;
-    let hy = ns(t * .15, sd + 13) * .35, hp = -.04 + ns(t * .12, sd + 17) * .07; if (look) { this.mid(_v); _v.sub(look).negate(); const d = Math.hypot(_v.x, _v.z); hy = clamp(wrap(Math.atan2(_v.x, _v.z) - this.yaw.v), -1.05, 1.05); hp = clamp(-Math.atan2(_v.y, d) - this.lz.v * .4, -.55, .62); if (a === 'work' && this.attT < .35) { hp = Math.min(hp, this.w.wide ? .16 : .26); hy = clamp(hy, -.55, .55); } } if (a === 'rest' && this.attT < .35) { hy = .22 * (this.seed > .5 ? 1 : -1); hp = .50; } if (a === 'quiet') { hy = .3 * (this.seed > .5 ? 1 : -1); hp = .62; } if (this.bow) hp = Math.max(hp, 0) + this.bow; this.hy.t = hy; this.hp.t = hp;
+    if (this.hot) { this.st.t += .05; this.pf.t += .22; } // you are pointing at them
+    let hy = ns(t * .15, sd + 13) * .35, hp = -.04 + ns(t * .12, sd + 17) * .07; if (look) { this.mid(_v); _v.sub(look).negate(); const d = Math.hypot(_v.x, _v.z); hy = clamp(wrap(Math.atan2(_v.x, _v.z) - this.yaw.v), -1.05, 1.05); hp = clamp(-Math.atan2(_v.y, d) - this.lz.v * .4, -.55, .62); if (a === 'work' && this.attT < .35) { hp = Math.min(hp, this.w.wide ? .16 : .26); hy = clamp(hy, -.55, .55); } } if (a === 'rest' && this.attT < .35) { hy = .22 * (this.seed > .5 ? 1 : -1); hp = .50; } if (a === 'quiet') { hy = .3 * (this.seed > .5 ? 1 : -1); hp = .62; } if (this.bow) hp = Math.max(hp, 0) + this.bow; if (this.nodT > 0) { this.nodT -= dt; hp += .42 * Math.max(0, Math.sin((1.1 - this.nodT) / 1.1 * TAU * 1.5)); } this.hy.t = hy; this.hp.t = hp;
   }
   toward(p, k) { const y = Math.atan2(p.x - this.pos.x, p.z - this.pos.z); return this.face + wrap(y - this.face) * k; }
 

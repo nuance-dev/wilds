@@ -14,7 +14,7 @@ const FAR = { w: 64, h: 40, cols: 32, rows: 51 };
 
 const VS = /* glsl */ `precision highp float; precision highp int;
 in vec4 position,normal,color; in vec4 iT,iS,iP,iC,iX; uniform float uS; uniform mat4 viewMatrix,projectionMatrix;
-out vec3 vW,vN,vL; out vec4 vK; flat out vec4 vP,vC,vX; flat out float vSeed;
+out vec3 vW,vN,vL; out vec4 vK; flat out vec4 vP,vC,vX; flat out float vSeed,vHot;
 void main(){
   vec3 l=position.xyz/32767.*uS,n=normal.xyz; vL=l;
   // no two alike: the outline leans and swells, the face stays true
@@ -22,10 +22,10 @@ void main(){
   l.x+=(sin(l.y*2.6+s)*.022+sin(l.y*6.+s*3.)*.012)*smoothstep(.80,.87,abs(l.x)); l.y+=(sin(l.x*2.2+s*2.)*.050+sin(l.x*5.1+s)*.022+.02)*smoothstep(1.42,1.5,l.y);
   vec3 p=l*iS.x; float a=iS.z,ca=cos(a),sa=sin(a); p.yz=mat2(ca,-sa,sa,ca)*p.yz; n.yz=mat2(ca,-sa,sa,ca)*n.yz;
   float c=cos(iT.w),q=sin(iT.w); mat2 R=mat2(c,-q,q,c); p.xz=R*p.xz; n.xz=R*n.xz;
-  vW=p+iT.xyz; vN=n; vK=color; vP=iP; vC=iC; vX=iX; vSeed=iS.y;
+  vW=p+iT.xyz; vN=n; vK=color; vP=iP; vC=iC; vX=iX; vSeed=iS.y; vHot=iS.w;
   gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const FS = /* glsl */ `precision highp float; precision highp int; precision highp sampler2D; precision highp sampler2DArray;
-in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed; out vec4 o;
+in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed,vHot; out vec4 o;
 uniform sampler2D tRock,tNoise,tFar; uniform sampler2DArray tMid,tNear,tHeld; uniform vec4 uCut; ${LIGHT}${NOISE}${SHQ}
 vec3 lin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
 vec3 picture(vec2 u,int tier,float at){ u=clamp(u,.004,.996);
@@ -45,7 +45,8 @@ void main(){
     vec2 uu=vec2(u.x,1.-u.y); vec3 pic=lin(picture(uu,0,vP.y)); if(tier>0) pic=mix(pic,lin(picture(uu,tier,vP.z)),vP.w); pic=mix(vec3(.030,.034,.034)+vC.rgb*.10*(1.-u.y),pic,vC.a);
     // polished: the picture has its own light, and a little of the sky's
     float dayl=dot(am,vec3(.3))*.24; vec3 g=pic*(uCut.y+dayl)*mix(1.,.30,cold); vec3 Rf=reflect(-V,N); float f=.03+.5*pow(1.-max(dot(N,V),0.),5.); g+=irr(Rf)*f*.35;
-    g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g,ins); }
+    g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g*(1.+.22*vHot),ins); }
+  c+=vec3(1.,.72,.34)*vHot*(.10*r.z+.55*smoothstep(.16,.0,max(abs(l.x)-.785,abs(l.y-.93)-.49))*(1.-ins)*front); // the frame takes the light when you point at it
   // the last line of the log is cut into the foot, and lit from behind
   vec2 q=vec2(l.x/${FACE.w}+.5,(l.y-${FOOT.y})/${FOOT.h}+.5); if(tier>1&&front>.2&&min(min(q.x,1.-q.x),min(q.y,1.-q.y))>0.){ vec3 at=vec3(q.x,uCut.x+(1.-q.y)*(1.-uCut.x),vP.z);
     float t=tier==2?texture(tNear,at).r:texture(tHeld,at).r; float b=smoothstep(0.,.03,min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y)))*vP.w; c=mix(c,c*.22,b*.9); c+=vec3(1.0,.90,.70)*t*.95*vP.w; }
@@ -293,7 +294,8 @@ export class Stones {
       d[o + 4] = s.size;
       d[o + 5] = s.seed;
       d[o + 6] = s.tilt;
-      d[o + 7] = 0;
+      s.hot = (s.hot || 0) + ((s.lit ? 1 : 0) - (s.hot || 0)) * Math.min(1, dt * 9);
+      d[o + 7] = s.hot;
       d[o + 8] = s.tier;
       d[o + 9] = s.cell;
       d[o + 10] = Math.max(0, s.slot);

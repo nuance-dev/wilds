@@ -39,3 +39,6 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 .tag-say{pointer-events:none;z-index:4!important;background:none}.tag-say:not(.on){visibility:hidden}.tag-say .wk-say{pointer-events:auto}
 @media(max-width:640px){#ui .tag{left:14px;right:14px;width:auto;max-width:none;bottom:calc(14px + env(safe-area-inset-bottom));padding:15px 16px 11px 20px}#ui .name,#ui .edit{font-size:30px!important}}
 @media(prefers-reduced-motion:reduce){#ui *{transition-duration:.01s!important;transition-delay:0s!important}}
+
+/* you write in the ground. the field itself is only for the keyboard */
+.whisper{position:fixed;left:50%;top:50%;width:1px;height:1px;margin:0;padding:0;border:0;outline:0;resize:none;overflow:hidden;opacity:0;pointer-events:none;font-size:17px;user-select:text;-webkit-user-select:text}

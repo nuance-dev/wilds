@@ -213,6 +213,7 @@ export function mountTag({ S, w, work, root }) {
 
   return {
     next,
+    say: () => id && reply.open(),
     step() {
       const o = S.opened(),
         now = o && w.agent(o) ? o : null;
