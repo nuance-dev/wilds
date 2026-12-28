@@ -230,7 +230,7 @@ export class Gather {
       s.tilt = mix(a.tilt, view.pitch, e);
       if (s.guest) s.rise = Math.max(0.02, clamp(q.k * 6));
       else s.rise = Math.max(s.rise, e);
-      s.lit = this.under === q ? 1 : q.a?.act === 'claims' ? 0.6 * e : 0;
+      s.lit = this.under === q ? 1 : q.a?.act === 'claims' ? 0.45 * e : 0;
     }
     if (!this.on && !moving) return this.land();
     for (const r of this.rows) r.tag.style.transform = `translate(${Math.round(Math.min(W, H) < 560 ? 14 : Math.max(28, W * 0.045) + 6)}px,${Math.round(r.y - this.y - 25)}px)`;

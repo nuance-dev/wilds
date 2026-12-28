@@ -311,7 +311,7 @@ export class Stones {
       d[o + 13] = s.tint[1];
       d[o + 14] = s.tint[2];
       d[o + 15] = s.shown;
-      d[o + 16] = s.heat * (s.air ? 1.8 : 1);
+      d[o + 16] = s.heat * (s.air ? 0.55 : 1);
       d[o + 17] = s.gold;
       d[o + 18] = s.cold;
       d[o + 19] = s.size;
