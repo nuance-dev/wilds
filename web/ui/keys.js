@@ -66,7 +66,7 @@ export function mountKeys({ S, w, work, tag, whisper }) {
     if (hush() && (k === '?' || k === 'Escape')) return stop(e);
     if (S.wall?.on) return;
     if (k === '?') {
-      const at = S.room?.();
+      const at = S.room?.(230);
       if (!at) return;
       help = true;
       S.ink.open(at);
