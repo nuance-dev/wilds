@@ -201,7 +201,7 @@ export class Stones {
       shot,
       tint,
       great,
-      cell: this.free.pop() ?? -1, // more than the sheet can hold: those have a picture only from near
+      cell: this.free.pop() ?? -1, // more than the sheet can hold: see room()
       tier: 0,
       slot: -1,
       fade: 0,
@@ -226,6 +226,18 @@ export class Stones {
     if (i >= 0) this.L.splice(i, 1);
     this.leave(s);
     if (s.cell >= 0) this.free.push(s.cell);
+  }
+  // the sheet of small pictures is smaller than a great crowd: a place on it goes to whoever is looked at, from whoever is not
+  room(s) {
+    let cell = this.free.pop() ?? -1;
+    if (cell < 0) {
+      let v = null;
+      for (const q of this.L) if (q.cell >= 0 && (!v || q.need < v.need)) v = q;
+      if (!v || s.need < v.need * 1.3 + 2) return;
+      cell = v.cell;
+      Object.assign(v, { cell: -1, shown: 0, dirty: true });
+    }
+    Object.assign(s, { cell, shown: 0, dirty: true });
   }
   leave(s) {
     if (s.slot >= 0 && this.shelves[s.tier].who[s.slot] === s) this.shelves[s.tier].who[s.slot] = null;
@@ -266,6 +278,7 @@ export class Stones {
     const now = this.now,
       Q = this.queue;
     Q.length = 0;
+    let poor = null;
     for (const s of this.L) {
       const r = s.size * 1.1;
       this.sph.center.set(s.x, s.y + r * 0.75, s.z);
@@ -274,6 +287,8 @@ export class Stones {
       s.dist = Math.hypot(s.x - eye.x, s.y + r - eye.y, s.z - eye.z);
       s.px = (s.size * FACE.w) / (s.dist * px);
       s.held = s === held;
+      s.need = s.flag || s.guest || s.held ? 1e4 + s.px : s.seen ? s.px : 0;
+      if (s.cell < 0 && (!poor || s.need > poor.need)) poor = s;
       const want = !s.seen ? 0 : s.held ? 3 : s.px > (s.tier === 2 ? 300 : 340) ? 2 : s.px > (s.tier === 1 ? 74 : 84) ? 1 : 0;
       if (s.tier && s.slot < 0) s.tier = 0;
       if (want !== s.tier && want) {
@@ -299,6 +314,7 @@ export class Stones {
       else s.asked = s.dirty ? 1e3 + s.px + (s.guest ? 1e4 : 0) : alive && s.seen && age > every ? (age / every) * (s.tier + 1) : 0;
       if (s.asked) Q.push(s);
     }
+    if (poor) this.room(poor);
     Q.sort((a, b) => b.asked - a.asked);
     const t0 = performance.now();
     for (let i = 0; i < Q.length && (all || i === 0 || (!hush && performance.now() - t0 < 3)); i++) {
@@ -346,11 +362,11 @@ export class Stones {
       d[o + 8] = s.tier;
       d[o + 9] = Math.max(0, s.cell);
       d[o + 10] = Math.max(0, s.slot);
-      d[o + 11] = s.fade;
+      d[o + 11] = s.cell < 0 ? 1 : s.fade; // whoever has no small picture never shows another's
       d[o + 12] = s.tint[0];
       d[o + 13] = s.tint[1];
       d[o + 14] = s.tint[2];
-      d[o + 15] = s.shown;
+      d[o + 15] = s.cell < 0 && !s.tier ? 0 : s.shown;
       d[o + 16] = s.heat * (s.air ? 0.55 : 1);
       d[o + 17] = s.gold;
       d[o + 18] = s.fly > 0.01 ? -s.fly * ((s.flag || 1.5) / size + 0.15) : s.cold;

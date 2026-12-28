@@ -3,6 +3,11 @@ import * as THREE from 'three';
 
 export class Sheet {
   constructor(renderer, { cols, rows, w, h, levels = 4, live = false }) {
+    // every smaller copy has to come out whole, or the rows slide and a stone shows its neighbour's picture
+    const whole = 1 << (levels - 1),
+      H = whole * Math.max(1, Math.round(h / whole));
+    w = whole * Math.max(1, Math.round((w * H) / h / whole));
+    h = H;
     Object.assign(this, { r: renderer, cols, rows, w, h, levels, live, n: cols * rows, lum: new Float32Array(cols * rows) });
     const gl = (this.gl = renderer.getContext());
     this.id = gl.createTexture();
