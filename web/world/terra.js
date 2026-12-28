@@ -20,7 +20,7 @@ float caus(vec2 p,float t){ float c=0.; mat2 m=mat2(.8,.6,-.6,.8); vec2 q=p*1.7;
 ${DEEPS}
 // what the sea looks like from above: one soft chart for all of it. x: sand close by, y: land close by. Nothing in it knows whose island it is
 uniform sampler2D tShoal; vec2 shoalAt(vec2 p){ vec2 q=huv(p),e=min(q,1.-q); float k=smoothstep(0.,.05,min(e.x,e.y)); return k<=0.?vec2(0.):texture(tShoal,q).xy*k; }
-vec3 seaBody(vec2 s){ return mix(mix(DEEP*1.25,vec3(.011,.090,.108),s.y),vec3(.058,.300,.285),s.x); }`;
+vec3 seaBody(vec2 s){ if(uHaze.z>0.) return mix(mix(mix(DEEP*1.25,vec3(.011,.090,.108),s.y),vec3(.058,.300,.285),s.x),mix(mix(vec3(.004,.062,.110),vec3(.008,.135,.180),smoothstep(.1,1.,s.y)),vec3(.050,.37,.36),smoothstep(.04,.85,s.x)),uHaze.z); return mix(mix(DEEP*1.25,vec3(.011,.090,.108),s.y),vec3(.058,.300,.285),s.x); }`;
 // The sun behind land and stones, the shade as wide as its caster is far. off, bias, lo in texels, grow and top in metres.
 // Where the first eight looks agree there is no edge near. Edges keep every sample: with fewer they turn to grain.
 export const SHADE = /* glsl */`
@@ -81,8 +81,9 @@ void main(){ vec3 V=normalize(uCam-w); float dist=length(uCam-w); vec3 sk0=sunk(
   vec3 q=(uShL*vec4(wl+vec3(0,.05,0),1)).xyz*.5+.5; float sh=sunBody(wl,.01,dist); sh*=sunSea(wl+vec3(0,uShL2.x,0),uShL2.x*1.5); vec3 c=sheen(w,V,N,sk,F,sh,gust,dist);
   float lap=.05*sin(uTime*.55+w.x*.7)+.03*sin(uTime*.9+w.z)+.02*sin(uTime*.37+w.x*1.9-w.z*1.3); vec3 n=vec3(.5),n2=n; if(h>-1.9||sk0.r>0.){ n=texture(tNoise,w.xz*.19+uTime*.004).rgb; n2=texture(tNoise,w.zx*.83-uTime*.011).rgb; } // foam, only where it is shallow
   float dp=-(h)+lap*.55; float g=h>-1.?clamp(length(vec2(landS(w.xz+vec2(.4,0.)),landS(w.xz+vec2(0.,.4)))-sk0.r-h)*2.5,.05,1.4):1.; float edge=smoothstep(.34,.0,abs(dp)/g+(n.r-.5)*.42); float line=smoothstep(.08,.0,abs(dp-.42-(n.g-.5)*.55))*smoothstep(.44,.60,n2.r)*.6*smoothstep(70.,30.,dist); float fo=clamp((edge*(.45+.55*smoothstep(.34,.58,n2.r))+line)*smoothstep(-1.9,-.2,h),0.,1.); if(sk0.r>0.){ float st=smoothstep(.10,.7,length(vec2(landS(w.xz+vec2(.5,0.)),landS(w.xz+vec2(0.,.5)))-sk0.r-h)); fo*=mix(1.,mix(.10,1.,st),smoothstep(0.,.1,sk0.r)); fo=max(fo,st*sk0.b*smoothstep(-1.5,-.05,h)*smoothstep(.36,.62,n2.r*.6+n.b*.4+.22*smoothstep(-.7,0.,h))); }
+  if(uHaze.z>0.) fo=max(fo,uHaze.z*smoothstep(-.75,-.12,h)*smoothstep(.36,.62,n2.r*.7+n.b*.3+.25*smoothstep(-.5,-.05,h))*.85);
   // the sea writes the names
-  vec3 fc=vec3(.86,.89,.87)*(uSunCol*sh*uSunDir.y*.9+irr(vec3(0,1,0))); float a=clamp(F,0.,1.); c=mix(c,fc,fo*.86); a=mix(a,1.,fo*.86); if(h>.02+lap*.5){ float k=smoothstep(.12,.02,h); c*=k; a*=k; } vec3 hz=haze(vec3(0),w); vec3 one=haze(vec3(1),w)-hz; float ff=1.-one.g; c=c*(1.-ff)+hz; a=a+(1.-a)*ff; o=vec4(c,a); }`;
+  vec3 fc=vec3(.86,.89,.87)*(uSunCol*sh*uSunDir.y*.9+irr(vec3(0,1,0))); float a=clamp(F,0.,1.); c=mix(c,fc,fo*.86); a=mix(a,1.,fo*.86); if(h>.02+lap*.5){ float k=smoothstep(.12,.02,h); c*=k; a*=k; } vec3 hz=haze(vec3(0),w); vec3 one=haze(vec3(1),w)-hz; float ff=1.-one.g; c=c*(1.-ff)+hz; a=a+(1.-a)*ff; a=mix(a,1.,uHaze.z*.62*(1.-sh)*(1.-ff)*(1.-fo)); o=vec4(c,a); }`;
 const SKYF = `precision highp float; precision highp sampler2D; in vec3 d; out vec4 o; ${LIGHT}${NOISE}${SKY} ${HEAVEN} void main(){ o=vec4(heaven(normalize(d)),190.); }`;
 const AOF = `precision highp float; precision highp sampler2D; in vec2 v; out vec4 o; ${FIELD} uniform vec3 uSunDir; float ig(vec2 p){ return fract(52.98*fract(dot(p,vec2(.0671,.00584)))); }
 void main(){ vec2 p=uHB.xy+v/uHB.zw; float h=max(landH(p),0.)+.04,vis=0.,bo=0.; float ph=ig(gl_FragCoord.xy); for(int i=0;i<12;i++){ float a=(float(i)+ph)/12.*6.28318; vec2 d=vec2(cos(a),sin(a)); float m=0.,r=.22; vec2 hit=p; for(int k=0;k<9;k++){ vec2 q=p+d*r; float t=(max(landH(q),0.)-h)/r; if(t>m){ m=t; hit=q; } r*=1.55; } float s=m/sqrt(1.+m*m); vis+=1.-s*s*.55-s*.45; bo+=s*clamp(dot(normalize(vec2(d)),-normalize(uSunDir.xz))*.6+.5,0.,1.); } o=vec4(vis/12.,bo/12.,0.,1.); }`;
@@ -102,7 +103,7 @@ export class Terra {
   constructor({ scene, renderer, map, noise: tn, env }) {
     this.map = map; this.scene = scene; this.r = renderer; const B = map.box, w = B.x1 - B.x0, d = B.z1 - B.z0; this.W = w; this.D = d; env.wrapT = THREE.ClampToEdgeWrapping; U.tEnv.value = env; this.ambient(env);
     U.uShL2 = U.uShL2 || { value: new THREE.Vector4(.06, .02, 0, 0) };
-    this.u = { tH: { value: null }, tAO: { value: null }, tNoise: { value: tn }, uHB: { value: new THREE.Vector4(B.x0, B.z0, 1 / w, 1 / d) }, uPal: { value: PALS }, uSnow: { value: CLIMATES.map((c, i) => { const s = map.isles.find((I) => I.ci === i && I.summit); return s ? Math.max(c.snow, s.summit.y + .9) : c.snow; }) }, uBod: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 1, -99)) }, uNB: { value: 0 }, tName: { value: null }, uNameOn: { value: 0 }, tShoal: { value: null }, tBed: { value: null } };
+    this.u = { tH: { value: null }, tAO: { value: null }, tNoise: { value: tn }, uHB: { value: new THREE.Vector4(B.x0, B.z0, 1 / w, 1 / d) }, uPal: { value: PALS }, uSnow: { value: CLIMATES.map((c, i) => { const s = map.isles.find((I) => I.ci === i && I.summit); return s ? Math.max(c.snow, s.summit.y + .9) : c.snow; }) }, uBod: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 1, -99)) }, uNB: { value: 0 }, tName: { value: null }, uNameOn: { value: 0 }, uStand: { value: 0 }, tShoal: { value: null }, tBed: { value: null } };
     this.casters = [];
   }
   *build(rocks) { yield* this.earth(); yield; this.stones(rocks); yield; yield* this.field(); yield; this.shoals(); yield; this.water(); }

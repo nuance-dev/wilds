@@ -1,6 +1,6 @@
 // The first thing anyone sees: Wilds' own sea, before a single island is loaded. It runs in a worker, so it keeps moving
 // while the page builds the world, and it is the same water, sky and lens as the world's (world/sky.js), so nobody sees it hand over.
-import { SUN, SUNCOL, AIR, EXPOSURE, DIM, EDGE, tanAt, air, SKY, CLOUD, HAZE, HEAVEN, SLOPE, WAVES, GATHER, DEEPS, AGX } from './world/sky.js';
+import { SUN, SUNCOL, AIR, EXPOSURE, DIM, EDGE, tanAt, wide, air, SKY, CLOUD, HAZE, HEAVEN, SLOPE, WAVES, GATHER, DEEPS, AGX } from './world/sky.js';
 
 const VS = `#version 300 es
 void main(){ gl_Position=vec4(vec2((gl_VertexID<<1)&2,gl_VertexID&2)*2.-1.,0.,1.); }`;
@@ -147,10 +147,11 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
     for (const q of PATH) eye[q] += ((want[q] || 0) - eye[q]) * k;
     const c = Math.cos(eye.pitch),
       s = Math.sin(eye.pitch),
-      T = tanAt(eye.d);
+      far = wide(eye.d, eye.home),
+      T = tanAt(far);
     g.viewport(0, 0, canvas.width, canvas.height);
     g.uniform3f(U.uCam, eye.x, eye.y + s * eye.d, eye.z + c * eye.d);
-    g.uniform4f(U.uHaze, ...air(eye.d, eye.home), 0, 0);
+    g.uniform4f(U.uHaze, ...air((eye.d * T) / tanAt()), far, 1 / eye.d);
     g.uniform2f(U.uRes, canvas.width, canvas.height);
     g.uniform2f(U.uLens, (T * w) / h, T);
     g.uniform2f(U.uShift, (2 * eye.sx * T * w) / h, -2 * eye.sy * T);

@@ -23,7 +23,7 @@ float vn(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(mi
 float fbm(vec3 p){ return vn(p)*.5+vn(p*2.03+7.1)*.27+vn(p*4.1+3.7)*.15+vn(p*8.3)*.08; }`;
 export const LIGHT = /* glsl */`
 uniform vec3 uSunDir,uSunCol,uCam; uniform float uBias; uniform vec3 uSH[9]; uniform highp sampler2D tShC,tShL; uniform mat4 uShC,uShL; uniform vec4 uShInfo,uShL2,uHaze; uniform float uTime;
-vec3 irr(vec3 n){ return max(vec3(0),uSH[0]+uSH[1]*n.y+uSH[2]*n.z+uSH[3]*n.x+uSH[4]*(n.x*n.y)+uSH[5]*(n.y*n.z)+uSH[6]*(3.*n.z*n.z-1.)+uSH[7]*(n.x*n.z)+uSH[8]*(n.x*n.x-n.y*n.y)); }
+vec3 irr(vec3 n){ return uHaze.z*max(n.z,0.)*vec3(.62,.74,.92)+max(vec3(0),uSH[0]+uSH[1]*n.y+uSH[2]*n.z+uSH[3]*n.x+uSH[4]*(n.x*n.y)+uSH[5]*(n.y*n.z)+uSH[6]*(3.*n.z*n.z-1.)+uSH[7]*(n.x*n.z)+uSH[8]*(n.x*n.x-n.y*n.y)); }
 const vec2 VG[12]=vec2[12](vec2(.204,0),vec2(-.26,.239),vec2(.0427,-.4545),vec2(.333,.4247),vec2(-.6028,-.1067),vec2(.5712,-.3633),vec2(-.1903,.7118),vec2(-.3816,-.6924),vec2(.8159,.2478),vec2(-.8379,.3533),vec2(.3752,-.8707),vec2(.4043,.8923));
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 // round the one you came to see no mountain takes the sun away
