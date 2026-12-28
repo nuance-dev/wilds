@@ -34,6 +34,19 @@ Windows:
 irm https://raw.githubusercontent.com/nuance-dev/wilds/main/install.ps1 | iex
 ```
 
+<details><summary>Homebrew and Scoop</summary>
+
+```sh
+brew install nuance-dev/tap/wilds && wilds
+```
+
+```powershell
+scoop bucket add nuance-dev https://github.com/nuance-dev/homebrew-tap
+scoop install wilds; wilds
+```
+
+</details>
+
 Works with Claude Code, Codex and OpenCode.
 
 ## What you get
