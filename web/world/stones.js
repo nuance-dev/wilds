@@ -45,7 +45,7 @@ void main(){
   if(ins>.0){
     vec2 uu=vec2(u.x,1.-u.y); vec3 pic=lin(picture(uu,0,vP.y)); if(tier>0) pic=mix(pic,lin(picture(uu,tier,vP.z)),vP.w); pic=mix(vec3(.030,.034,.034)+vC.rgb*.10*(1.-u.y),pic,vC.a);
     // polished: the picture has its own light, and a little of the sky's
-    float dayl=dot(am,vec3(.3))*.24; vec3 g=pic*(uCut.y+dayl+vAir*.45)*mix(1.,.30,cold); vec3 Rf=reflect(-V,N); float f=.03+.5*pow(1.-max(dot(N,V),0.),5.); g+=irr(Rf)*f*.35;
+    vec3 F=normalize(cross(dFdx(vW),dFdy(vW))); float dayl=dot(irr(F),vec3(.3))*.22; vec3 g=pic*(uCut.y+dayl+vAir*.5)*mix(1.,.30,cold); vec3 Rf=reflect(-V,F); float f=.03+.5*pow(1.-max(dot(F,V),0.),5.); g+=irr(Rf)*f*.35*(1.-.7*vAir);
     g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g*(1.+.22*vHot),ins); }
   c+=vec3(1.,.72,.34)*vHot*(.10*r.z+.55*smoothstep(.16,.0,max(abs(l.x)-.785,abs(l.y-.93)-.49))*(1.-ins)*front); // the frame takes the light when you point at it
   // the last line of the log is cut into the foot, and lit from behind
