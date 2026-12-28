@@ -278,7 +278,7 @@ export class Names {
   step(dt, cam, W, H, quiet, all) {
     Object.assign(this, { cam, W, H });
     this.p ||= new THREE.Vector3();
-    this.map = !quiet && cam.position.y > 48;
+    this.map = !quiet && cam.position.y > 28;
     this.mesh.material.depthTest = !this.map;
     this.mesh.renderOrder = this.map ? 9 : 7; // on the map a name is never lost in smoke
     this.wait = (this.wait || 0) - dt;

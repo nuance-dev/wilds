@@ -321,7 +321,7 @@ export class Stones {
       s.fly = (s.fly || 0) + ((far && s.flag ? (this.wait?.(s.x, s.z) ?? 1) : 0) - (s.fly || 0)) * k * 0.4;
       s.up = (s.up ?? 1 - far) + (1 - far - (s.up ?? 1 - far)) * k;
       const rise = s.rise * Math.max(s.up, s.fly),
-        size = s.size * (1 - s.fly) + s.fly * Math.max(s.size, (LIFTED * this.few * dpr * s.dist * px) / FACE.w);
+        size = s.size * (1 - s.fly) + s.fly * Math.max(s.size, Math.min(s.most ?? 1e9, LIFTED * this.few * dpr * s.dist * px) / FACE.w); // never wider than its ground
       s.wide = size;
       if (rise <= 0.01) continue;
       const m = this.lod[s.held || (s.seen && s.px > 260) ? 0 : s.seen && s.px > 90 ? 1 : s.fly > 0.1 || (s.seen && s.px > 34) ? 2 : 3];

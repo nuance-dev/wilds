@@ -273,7 +273,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     const T = [], smoking = new Set(), low = Math.max(.3, Math.min(1, (14 / Math.max(calls, 1)) ** .5)), tall = hearth(dt);
     // whoever says it is done lifts the stone into the light: one for each island from afar, all of them from near
     const raised = new Set();
-    for (const a of actors) if (a.stone) { a.stone.flag = !a.gone && !a.near && a.act === 'claims' && !raised.has(a.dist > 150 ? a.spot.cell.isle : a.spot.cell) ? a.H + .2 : 0; if (a.stone.flag) raised.add(a.dist > 150 ? a.spot.cell.isle : a.spot.cell); }
+    for (const a of actors) if (a.stone) { a.stone.most = a.spot.cell.r * 1.5, a.stone.flag = !a.gone && !a.near && a.act === 'claims' && !raised.has(a.dist > 150 ? a.spot.cell.isle : a.spot.cell) ? a.H + .2 : 0; if (a.stone.flag) raised.add(a.dist > 150 ? a.spot.cell.isle : a.spot.cell); }
     if (sheetNames) sheetNames.block = stones.raised(cam, W, HH);
     for (const a of actors) {
       const S = a.spot, aside = a === open && a.clear, cold = a.gone || COLD.test(a.act) ? 1 : 0, vis = a.seen || (a.gone && sees(a)), up = 1 - a.tuck.v;
