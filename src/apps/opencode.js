@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { user } from '../home.js'
 import { withFiles } from '../mail.js'
-import { findProgram, start } from '../run.js'
+import { findProgram, start, sameFolder } from '../run.js'
 import { fileName, hash, isImage, short } from '../text.js'
 
 const can = ['say', 'allow', 'stop', 'fire', 'replace', 'praise', 'scold']
@@ -214,7 +214,7 @@ export class OpenCode {
   }
 
   async hire({ cwd, text, files = [] }) {
-    let window = [...this.windows.values()].find((one) => one.directory === cwd)
+    let window = [...this.windows.values()].find((one) => sameFolder(one.directory, cwd))
     if (!window) {
       // No OpenCode is open there, so open one without a window.
       const program = findProgram('opencode')
@@ -231,8 +231,9 @@ export class OpenCode {
         // It opens a folder, and with it our plugin, when someone first asks about that folder.
         await fetch(`http://127.0.0.1:${port}/session?directory=${encodeURIComponent(cwd)}`, { headers: { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` }, signal: AbortSignal.timeout(20_000) }).catch(() => {})
         await new Promise((go) => setTimeout(go, 400))
-        window = [...this.windows.values()].find((one) => one.directory === cwd)
+        window = [...this.windows.values()].find((one) => sameFolder(one.directory, cwd))
       }
+      if (!window && process.env.WILDS_DEBUG) console.error('OpenCode did not join', { cwd, closed, here: [...this.windows.values()].map((one) => one.directory) })
       if (!window) return { ok: false, say: 'OpenCode is still getting ready. Try again in a minute' }
     }
     const made = await this.order(window.me, { do: 'hire', title: short(text, 48), parts: this.parts(text, files) })
