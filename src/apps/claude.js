@@ -167,7 +167,6 @@ export class Claude {
     const raw = this.person(file, entry)
     if (!raw) return
     if (file.title && (!raw.task || raw.taskFromPrompt)) Object.assign(raw, { task: short(file.title, 56), taskFromPrompt: false })
-    raw.from ??= entry.entrypoint
     const id = file.id
     const t = Date.parse(entry.timestamp) || Date.now()
     if (entry.type === 'system') {
@@ -229,12 +228,6 @@ export class Claude {
     const file = { ...known, at: 0, rest: '', pending: new Map(), began: undefined }
     reader.read(file, 30_000_000)
     return tape.told(file.first && file.began, file.first)
-  }
-
-  // Its app has no link to one conversation yet, so this opens the app itself.
-  door(id) {
-    const raw = this.world.get(id)
-    return raw.from === 'claude-desktop' ? 'claude://code/new' : `claude-cli://open?cwd=${encodeURIComponent(raw.cwd)}`
   }
 
   // Which sessions are alive, from the command Claude Code offers for this.

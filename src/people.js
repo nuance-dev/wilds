@@ -2,21 +2,28 @@
 import { seedOf } from './text.js'
 
 const names = 'Oska Bruna Tove Milo Ines Juno Piet Sable Wren Otto Luma Ravi Freya Kofi Nell Ansel Mika Dara Hugo Esme Tariq Lotte Bo Imani Sten Yuki Cleo Arlo Petra Niko Zadie Emil Suri Lars Opal Remy Tilda Ezra Noor Finn Greta Ike Maren Paz Rook Hedda Jonah Kaia Leif Mabel Nils Odette Pilar Quill Rosa Sven Thea Ugo Vera Wim Xenia Yara Zeno Alba Bram Cora Dov Elke Fyn Gia Hal Iris Jory Kit Lior Mina Nadia Orla Pim Runa Saul Tess Una Vito Wanda Yan Zola Anouk Basil Ciro Dag Edda Fabio Gwen Hana Igor Jade Klaus Lena Moss Nora Olin Pia Rafa Signe Teo Ursa Vik Willa Yves Zita Amos Birgit Cato Delia Ebbe Flora Gus Holly Ivo Joan Knut Lida Marlo Nera Osmo Perla Rufus Senna Tycho Ulla Viggo Wilma Ylva Zara Axel Bea Corin Dina Eino Fern Gil Heidi Isak June Kasper Lucia Magnus Nico Olga Paco Ria Silas Toril Umi Vida Walt Yosef Zelda Aldo Britt Casper Dora Enzo Faye Goran Hilde Ilya Jules Karin Leon Moa Ned Oona Paul Rhea Sami Tuva Ulf Viola Wout Yma Zack'.split(' ')
-const last = 'Bell Moss Reed Stone Vale Holt Lund Marsh Frost Hale Birch Thorn'.split(' ')
+// When those run out, short made-up ones follow, so nobody shares a first name.
+const starts = 'Bar Bel Bon Bru Cal Dal Del Dor Dun El Em Fen Fil Gar Gol Hal Il Jas Jor Kal Kel Kir Kor Lan Lem Lor Lum Mal Mar Mel Mir Mor Nal Nel Nim Nor Ol Or Pal Pel Pim Ral Rim Ron Sal Sel Sil Sol Tal Tam Tem Tol Tor Ul Val Vel Vin Vol Wel Wil Yar Yel Zal Zim'.split(' ')
+const ends = 'bi da do fi ka ki ko la lo ma mi mo na ni ra ri ro ta to vi wen win rin lin den'.split(' ')
+const rude = /^(bonbi|simbi|ronco|malmo|malta|kalma)$/i
+const more = starts.flatMap((start) => ends.map((end) => start + end)).filter((name) => !/(.)\1\1/.test(name) && !rude.test(name) && !names.includes(name))
 
 // Picks a name nobody else has. `taken` maps names to ids and is kept on disk.
 // An app that already named its agent keeps that name.
 export function nameFor(id, taken, given) {
-  given = /^[\p{L}][\p{L}' -]{1,17}$/u.test(given ?? '') ? given : null
-  if (given && (!taken[given] || taken[given] === id)) { taken[given] = id; return given }
-  const start = Math.floor(seedOf(`name ${id}`) * names.length)
-  for (let round = 0; round <= last.length; round++) {
-    for (let i = 0; i < names.length; i++) {
-      const name = names[(start + i) % names.length] + (round ? ` ${last[(start + round) % last.length]}` : '')
-      if (!taken[name] || taken[name] === id) { taken[name] = id; return name }
+  const free = (name) => !taken[name] || taken[name] === id
+  if (/^[\p{L}][\p{L}' -]{1,17}$/u.test(given ?? '') && free(given)) { taken[given] = id; return given }
+  for (const list of [names, more]) {
+    const start = Math.floor(seedOf(`name ${id}`) * list.length)
+    for (let i = 0; i < list.length; i++) {
+      const name = list[(start + i) % list.length]
+      if (free(name)) { taken[name] = id; return name }
     }
   }
-  return `${names[start]} ${id.slice(-4)}`
+  for (let n = 2; ; n++) {
+    const name = `${more[Math.floor(seedOf(`name ${id}`) * more.length)]} ${n}`
+    if (free(name)) { taken[name] = id; return name }
+  }
 }
 
 const roles = [

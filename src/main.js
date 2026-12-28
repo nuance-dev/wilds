@@ -3,6 +3,7 @@ import { command, writeCommand } from './chief.js'
 import { connect, connectable, connections, disconnect, explain, freshen } from './connect.js'
 import { at, folder, readJson, version, writeJson } from './home.js'
 import { Hub } from './hub.js'
+import { askShell } from './run.js'
 import { serve } from './server.js'
 import { Sorter } from './sort.js'
 
@@ -47,6 +48,7 @@ export async function main({ port } = {}) {
     quit,
   }
   server = await serve(hub, { port, tools })
+  askShell().then(() => hub.reconnect())
   process.on('SIGINT', quit)
   process.on('SIGTERM', quit)
   // One surprise from an app must not close the whole world.

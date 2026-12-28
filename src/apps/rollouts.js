@@ -1,9 +1,9 @@
 // The conversations Codex keeps on disk. They show who is here before anyone connects Codex.
 // This only reads. Once Codex itself answers, its own word replaces all of this.
-import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
+import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { firstLine, personWords } from '../text.js'
+import { firstLine, personWords, short } from '../text.js'
 import { justWords } from '../mail.js'
 
 const DAY = 86_400_000
@@ -26,12 +26,38 @@ export class Rollouts {
     this.files.clear()
   }
 
+  // Goes by the last change, not the start: a conversation can go on for weeks. The newest
+  // folders are looked at each time, all of them once a minute.
   look() {
-    for (let day = 0; day < 8; day++) {
-      const dir = this.folder(new Date(Date.now() - (day - 1) * DAY))
-      for (const name of list(dir)) if (name.endsWith('.jsonl') && !this.files.has(join(dir, name))) this.files.set(join(dir, name), { at: 0, rest: '' })
+    const now = Date.now(), whole = now - (this.whole ?? 0) > 60_000
+    if (whole) this.whole = now
+    const days = whole
+      ? list(this.dir).flatMap((year) => list(join(this.dir, year)).flatMap((month) => list(join(this.dir, year, month)).map((day) => join(this.dir, year, month, day))))
+      : [0, 1, -1].map((day) => this.folder(new Date(now + day * DAY)))
+    const fresh = []
+    for (const dir of days) for (const name of list(dir)) {
+      const path = join(dir, name)
+      if (!name.endsWith('.jsonl') || this.files.has(path)) continue
+      try { const { mtimeMs } = statSync(path); if (now - mtimeMs < 8 * DAY) fresh.push([path, mtimeMs]) } catch {}
     }
+    for (const [path] of fresh.sort((a, b) => a[1] - b[1]).slice(-600)) this.files.set(path, { at: 0, rest: '' })
+    this.titles()
     for (const [path, file] of this.files) { try { this.read(path, file) } catch { this.files.delete(path) } }
+    if (!fresh.length) return
+    const helpers = new Map()
+    for (const { boss } of this.files.values()) if (boss) helpers.set(boss, (helpers.get(boss) ?? 0) + 1)
+    for (const [boss, count] of helpers) if (this.codex.world.has(boss) && this.codex.world.get(boss).helpers !== count) this.codex.world.put(boss, { helpers: count })
+  }
+
+  // The names Codex gives conversations itself.
+  titles() {
+    const path = join(this.dir, '..', 'session_index.jsonl')
+    try {
+      const { mtimeMs } = statSync(path)
+      if (mtimeMs === this.named) return
+      this.named = mtimeMs
+      this.title = new Map(readFileSync(path, 'utf8').split('\n').map(parse).filter(Boolean).map((one) => [one.id, one.thread_name]))
+    } catch { this.title ??= new Map() }
   }
 
   // Its name ends with its id, and the id begins with the time it was made.
@@ -57,7 +83,7 @@ export class Rollouts {
       if (!file.at) {
         // Who it is and what it was asked first are at the beginning.
         const lines = part(0, Math.min(size, 300_000)).split('\n')
-        this.meet(file, parse(utf8(lines.shift())), lines)
+        this.meet(file, parse(utf8(lines.shift())), lines, () => (size > 300_000 ? part(300_000, Math.min(size, 3_000_000)).split('\n') : []))
       }
       const from = Math.max(file.at, size - most)
       const lines = ((from === file.at ? file.rest : '') + part(from, size)).split('\n')
@@ -70,16 +96,18 @@ export class Rollouts {
     } finally { closeSync(handle) }
   }
 
-  meet(file, first, lines) {
+  meet(file, first, lines, more = () => []) {
     const about = first?.payload
     if (first?.type !== 'session_meta' || !about?.cwd) return
     const session = about.id ?? about.session_id
     file.id = `codex:${session}`
     const from = about.parent_thread_id ?? about.source?.subagent?.thread_spawn?.parent_thread_id
-    const asked = lines.slice(0, 400).map((line) => (line.includes('"role":"user"') ? wordsOf(parse(utf8(line))?.payload) : '')).find(Boolean)
+    file.boss = from ? `codex:${from}` : null
+    const title = this.title?.get(session)
+    const task = title ? firstLine(title, 56) : jobOf(about) ?? (firstAsked(lines) || firstAsked(more()))
     this.codex.world.put(file.id, {
-      app: 'codex', cwd: about.cwd, fromDisk: true, can: [], phase: 'done', boss: from ? `codex:${from}` : null, kind: about.agent_role ?? '', nick: about.agent_nickname,
-      started: Date.parse(about.timestamp ?? first.timestamp) || Date.now(), ...(asked && { task: firstLine(justWords(asked), 56), taskFromPrompt: true }),
+      app: 'codex', cwd: about.cwd, fromDisk: true, can: [], phase: 'done', boss: file.boss, kind: about.agent_role ?? '', nick: about.agent_nickname,
+      started: Date.parse(about.timestamp ?? first.timestamp) || Date.now(), ...(task && { task, taskFromPrompt: !title && !from }),
     })
   }
 
@@ -129,6 +157,23 @@ function asLive(item) {
   if (type === 'extension') return item.savedPath ? { type: 'imageGeneration', savedPath: path(item.savedPath) } : { type: 'webSearch' }
   if (type === 'mcpToolCall') return { type, server: item.server ?? 'a tool' }
   return { ...item, type }
+}
+
+// A helper's job is a short name at the end of its path, such as /root/check_the_links.
+export function jobOf(about) {
+  const path = about?.agent_path ?? about?.source?.subagent?.thread_spawn?.agent_path ?? about?.source?.subAgent?.thread_spawn?.agent_path
+  const words = String(path ?? '').split('/').at(-1).replace(/[-_]+/g, ' ').trim()
+  return words && words !== 'root' ? short(words[0].toUpperCase() + words.slice(1), 56) : null
+}
+
+function firstAsked(lines) {
+  for (const line of lines) {
+    if (!line.includes('"role":"user"') && !line.includes('"UserMessage"')) continue
+    const p = parse(utf8(line))?.payload
+    const words = p?.type === 'item_completed' ? wordsOf({ content: p.item?.content?.map((one) => ({ type: 'input_text', text: one.text ?? '' })) }) : wordsOf(p)
+    if (words) return firstLine(justWords(words), 56)
+  }
+  return ''
 }
 
 const utf8 = (text = '') => Buffer.from(text, 'latin1').toString('utf8')
