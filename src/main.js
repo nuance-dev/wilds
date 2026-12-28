@@ -51,6 +51,8 @@ export async function main({ port } = {}) {
   // The door opens first. Everything that takes time comes after.
   setImmediate(async () => {
     hub.start()
+    // Starting another program can hold everything up, so the world opens before the first one.
+    await hub.world.open
     await freshen().catch(() => {})
     await askShell()
     hub.reconnect()

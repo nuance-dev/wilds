@@ -6,6 +6,7 @@ import { basename, dirname, extname, join, relative } from 'node:path'
 import { user } from './home.js'
 import { kindOf, Tally } from './kinds.js'
 import { pictureSize } from './media.js'
+import { answered } from './outside.js'
 import { short } from './text.js'
 import { inside } from './world.js'
 
@@ -156,6 +157,7 @@ export class Gallery {
       const text = (await readFile(path, 'utf8')).trim().slice(0, 700)
       return text ? { id: key, t: Math.round(t), kind, src: `/media/${key}?${size}`, text, alt } : null
     }
-    return { id: key, t: Math.round(t), kind, src: `/media/${key}?${size}`, ...(kind === 'image' && pictureSize(path)), alt }
+    const wide = kind === 'image' && (pictureSize(path, size) ?? (await answered(5000), pictureSize(path, size)))
+    return { id: key, t: Math.round(t), kind, src: `/media/${key}?${size}`, ...wide, alt }
   }
 }

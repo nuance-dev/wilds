@@ -64,8 +64,10 @@ export async function connect({ demo, reading } = {}) {
     for (const id of ids) if (map.delete(id)) list.splice(list.findIndex((one) => one.id === id), 1)
   }
 
-  const line = new EventSource('/api/news')
-  line.onmessage = ({ data }) => {
+  // News starts once someone listens, with the full picture, so nothing that changed while the
+  // world was being built is missed.
+  let line
+  const hear = ({ data }) => {
     const news = JSON.parse(data)
     if (news.world) {
       // The full picture, on opening and after every lost connection.
@@ -86,7 +88,11 @@ export async function connect({ demo, reading } = {}) {
     world,
     agent: (id) => agents.get(id),
     project: (id) => projects.get(id),
-    on: (event, listen) => { listeners.add(listen); return () => listeners.delete(listen) },
+    on: (event, listen) => {
+      listeners.add(listen)
+      if (!line) { line = new EventSource('/api/news'); line.onmessage = hear }
+      return () => listeners.delete(listen)
+    },
     // What an action really does in the app this agent lives in, in one sentence.
     means: (id, verb) => world.apps.find((app) => app.id === agents.get(id)?.app)?.means?.[verb],
     async act(id, verb, { files, ...more } = {}) {

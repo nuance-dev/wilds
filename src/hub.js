@@ -12,6 +12,7 @@ import { at, folder } from './home.js'
 import { means } from './means.js'
 import { Media } from './media.js'
 import { nameFor } from './people.js'
+import { answered, isBusy } from './outside.js'
 import { openFile, openLink } from './run.js'
 import { firstLine, hash } from './text.js'
 import { Work } from './work.js'
@@ -26,6 +27,8 @@ const roleWords = {
   judge: 'You check other people\'s work. Try to break it, and show proof either way.',
   keeper: 'You keep it running. Prefer steps that can be undone.',
 }
+// How long the page waits for files outside the conversations, counted from the start.
+const patience = 2500
 const finish = 'When you finish, say in one line what is done and what proves it.'
 
 export class Hub {
@@ -46,12 +49,18 @@ export class Hub {
 
   // The page can already be open. It hears how far the reading is, and then who is here.
   async start() {
+    const until = performance.now() + patience
+    let open
+    this.world.open = new Promise((done) => { open = done })
     this.world.reading = { done: 0, total: 0 }
     this.timers = [setInterval(() => this.world.tick(), 5000), setInterval(() => this.describe(), 15_000)]
     this.describe()
     await Promise.all(this.apps.map((app) => app.found() && app.start()))
     await this.world.older(this.apps.flatMap((app) => app.older?.() ?? []))
+    // Names and pictures from the projects' own folders usually take a moment. If not, they come later.
+    for (let i = 0; i < 3; i++) { this.world.flush(); await answered(Math.max(0, until - performance.now())) }
     this.world.reading = null
+    open()
     this.world.tick()
     this.world.schedule()
     this.gallery.start()
@@ -122,7 +131,14 @@ export class Hub {
   }
 
   // Everything an agent did, from the start, read only when someone asks.
-  history(id) {
+  // What is outside the conversation gets a moment to answer, and then it is told again with that.
+  async history(id) {
+    const before = this.story(id)
+    if (!isBusy()) return before
+    await answered(3000)
+    return this.story(id)
+  }
+  story(id) {
     const real = id === chiefId ? this.world.kept.chief : id
     const raw = this.world.get(real)
     if (!raw) return []

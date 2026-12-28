@@ -10,6 +10,7 @@ export class Tape {
   get(id) { return this.raw.get(id) }
   note() { return {} }
   touch() {}
+  sized() {}
 
   put(id, facts) {
     const raw = this.raw.get(id) ?? { id, log: this.lines, shots: [], turns: 0, moved: 0, started: facts.started }

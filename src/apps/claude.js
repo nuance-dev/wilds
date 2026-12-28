@@ -39,7 +39,7 @@ export class Claude {
   found() { return !!findProgram('claude') || list(join(config(), 'projects')).length > 0 }
 
   start() {
-    this.census()
+    this.world.open.then(() => this.census())
     this.timers = [setInterval(() => this.follow(), 1500), setInterval(() => this.scan(), 8000), setInterval(() => this.census(), 6000)]
     return this.scan()
   }
@@ -260,6 +260,7 @@ export class Claude {
   census() { return (this.counting ??= this.count().finally(() => { this.counting = null })) }
 
   async count() {
+    await this.world.open
     const program = findProgram('claude')
     if (!program) return
     const { ok, out } = await run(program, ['agents', '--json', '--all'], { cwd: user })

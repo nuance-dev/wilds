@@ -59,7 +59,7 @@ export class Codex {
     return stream
   }
 
-  join() { return (this.joining ??= Promise.resolve(this.disk.ready).then(() => this.enter()).finally(() => { this.joining = null })) }
+  join() { return (this.joining ??= Promise.all([this.disk.ready, this.world.open]).then(() => this.enter()).finally(() => { this.joining = null })) }
 
   async enter() {
     if (!this.connected() || !findProgram('codex') || (this.link && !this.alone)) return

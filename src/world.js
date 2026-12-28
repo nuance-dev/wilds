@@ -1,9 +1,10 @@
 // The World: every project and agent, whatever app they come from.
 // Apps report plain facts here. This file turns them into the shape in docs/world.md.
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { at, readJson, user, writeJson } from './home.js'
 import { pick } from './gallery.js'
+import { look } from './outside.js'
 import { nameFor, rankFor, roleFor, tintFor } from './people.js'
 import { hash, readable, seedOf, short } from './text.js'
 
@@ -22,12 +23,17 @@ const isRepository = (dir) => existsSync(join(dir, '.git'))
 const marks = ['package.json', 'README.md', 'readme.md', 'CLAUDE.md', 'AGENTS.md', 'pyproject.toml', 'requirements.txt', 'Cargo.toml', 'go.mod', 'Package.swift', 'project.godot', 'index.html', 'Makefile']
 export const isProject = (dir) => isRepository(dir) || (dir !== user && marks.some((name) => existsSync(join(dir, name))))
 
+// What a small file of a project says: '' if there is none, undefined while it is still being read.
+// Every World hears when one has answered.
+const worlds = new Set()
+const words = (path) => (existsSync(path) ? look(path, 20_000, (bytes) => bytes?.toString('utf8') ?? '', () => { for (const world of worlds) world.heard(path) }) : '')
+
 // The folder a piece of work belongs to: its repository, or the folder itself.
 const roots = new Map()
 export function projectRoot(cwd) {
   if (!cwd) return null
   if (roots.has(cwd)) return roots.get(cwd)
-  let found = resolve(cwd)
+  let found = resolve(cwd), sure = true
   for (let dir = found; ; dir = dirname(dir)) {
     const git = join(dir, '.git')
     if (existsSync(git) && dir !== user) {
@@ -35,7 +41,9 @@ export function projectRoot(cwd) {
       try {
         // A worktree points back at the repository it was made from.
         if (statSync(git).isFile()) {
-          const target = readFileSync(git, 'utf8').match(/^gitdir:\s*(.+)$/m)?.[1].trim()
+          const says = words(git)
+          sure = says !== undefined
+          const target = says?.match(/^gitdir:\s*(.+)$/m)?.[1].trim()
           const main = target && resolve(dir, target).match(/^(.*)[\\/]\.git[\\/]worktrees[\\/]/)?.[1]
           if (main) found = main
         }
@@ -50,7 +58,7 @@ export function projectRoot(cwd) {
     while (outcome.test(basename(dir)) && dirname(dir) !== dir) dir = dirname(dir)
     if (dir !== user && dirname(dir) !== user && dirname(dir) !== dir && !shelfName.test(basename(dir))) found = dir
   }
-  roots.set(cwd, found)
+  if (sure) roots.set(cwd, found)
   return found
 }
 
@@ -72,40 +80,46 @@ export const subject = (words) => (words.split(' ').length > 3 && verb.test(word
 const undated = (name) => name.replace(/^(19|20)\d\d[-_ .]?[01]\d[-_ .]?[0-3]\d[-_ .]+(?=.*\p{L})/u, '').replace(/(?<=\p{L}.*)[-_ .]*(19|20)\d\d[-_ .]?[01]\d[-_ .]?[0-3]\d$/u, '') || name
 
 // What the project calls itself: its repository, its package, or the title of its readme.
+// Undefined until all three have been read.
 function ownName(root) {
-  const read = (...way) => { try { return readFileSync(join(root, ...way), 'utf8').slice(0, 20_000) } catch { return '' } }
-  const remote = read('.git', 'config').match(/^\s*url\s*=\s*\S*?([^/:\s]+?)(?:\.git)?\/?\s*$/m)?.[1]
+  const [config, packageJson, readme] = [join('.git', 'config'), 'package.json', 'README.md'].map((name) => words(join(root, name)))
+  if ([config, packageJson, readme].includes(undefined)) return undefined
+  const remote = config.match(/^\s*url\s*=\s*\S*?([^/:\s]+?)(?:\.git)?\/?\s*$/m)?.[1]
   let packaged
-  try { packaged = JSON.parse(read('package.json')).name?.replace(/^@[^/]+\//, '') } catch {}
-  const title = readable(read('README.md').match(/^#\s+(.+)$/m)?.[1] ?? '').replace(/<[^>]*>|[*_`]/g, '').split(/\s+[-–—|]\s+|:\s/)[0].trim()
+  try { packaged = JSON.parse(packageJson).name?.replace(/^@[^/]+\//, '') } catch {}
+  const title = readable(readme.match(/^#\s+(.+)$/m)?.[1] ?? '').replace(/<[^>]*>|[*_`]/g, '').split(/\s+[-–—|]\s+|:\s/)[0].trim()
   return [remote, packaged].find((name) => tells(name) && !starter.test(name)) ?? (tells(title) && title.length <= 40 && !starter.test(title) ? title : null)
 }
 
-const ownerOf = (root) => { try { return readFileSync(join(root, '.git', 'config'), 'utf8').match(/^\s*url\s*=\s*\S*?([^/:\s]+)\/[^/\s]+\s*$/m)?.[1] ?? '' } catch { return '' } }
+const ownerOf = (root) => words(join(root, '.git', 'config'))?.match(/^\s*url\s*=\s*\S*?([^/:\s]+)\/[^/\s]+\s*$/m)?.[1] ?? ''
 const same = (a, b) => { const [one, two] = [a, b].map((words) => String(words ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()); return !!two && (one.startsWith(two.slice(0, 40)) || two.startsWith(one)) }
 
 const told = new Map()
-// Whether its name still says too little, after trying everything the folder knows.
-export const vague = (root) => { projectName(root); return told.get(root).vague }
-export function projectName(root) {
-  if (!told.has(root)) {
-    const name = undated(basename(root)), nowhere = root === user || dirname(root) === root
-    // The nearest folder around it that says something.
-    let shared = null
-    for (let dir = dirname(root); !nowhere && dir !== user && dirname(dir) !== dir && dirname(dir) !== dirname(user); dir = dirname(dir)) { if (shelfName.test(basename(dir))) break; if (tells(undated(basename(dir)))) { shared = spaced(undated(basename(dir))); break } }
-    let words = spaced(name) || 'Project'
-    const small = !isRepository(root) && !/\s/.test(words) && words.length < 5
-    if (nowhere) words = 'Odds and ends'
-    else if (plainName.test(name) || code(name) || small) {
-      const own = code(name) || !shared ? ownName(root) : null
-      if (own) words = spaced(own)
-      else if (shared) words = `${shared} ${words}`
-    }
-    words = subject(words)
-    told.set(root, { words, vague: code(words) })
-  }
-  const { words } = told.get(root)
+export const projectName = (root) => {
+  const { words } = naming(root)
   return short(words[0].toUpperCase() + words.slice(1), 28)
+}
+// The words, whether they still say too little after trying everything the folder knows,
+// and whether everything has been read.
+function naming(root) {
+  if (told.has(root)) return told.get(root)
+  const name = undated(basename(root)), nowhere = root === user || dirname(root) === root
+  // The nearest folder around it that says something.
+  let shared = null, sure = true
+  for (let dir = dirname(root); !nowhere && dir !== user && dirname(dir) !== dir && dirname(dir) !== dirname(user); dir = dirname(dir)) { if (shelfName.test(basename(dir))) break; if (tells(undated(basename(dir)))) { shared = spaced(undated(basename(dir))); break } }
+  let words = spaced(name) || 'Project'
+  const small = !isRepository(root) && !/\s/.test(words) && words.length < 5
+  if (nowhere) words = 'Odds and ends'
+  else if (plainName.test(name) || code(name) || small) {
+    const own = code(name) || !shared ? ownName(root) : null
+    sure = own !== undefined
+    if (own) words = spaced(own)
+    else if (shared) words = `${shared} ${words}`
+  }
+  words = subject(words)
+  const found = { words, vague: code(words), sure }
+  if (sure) told.set(root, found)
+  return found
 }
 
 // Folders that computers and agents throw things in for a moment.
@@ -139,12 +153,14 @@ export class World {
     this.finds = new Map()     // project id to what was found in its folder
     this.apps = []
     this.reading = null        // { done, total } files while the history is read for the first time
+    this.open = Promise.resolve() // other programs are asked once the world is open
     this.listeners = new Set()
     this.dirty = new Set()
     this.dirtyProjects = new Set()
     this.gone = new Set()
     this.earlier = new Map()   // agents out of sight, to their project
     this.newest = new Set()    // the newest few of every project
+    worlds.add(this)
     this.put(chiefId, { app: null, phase: 'done', task: 'Ready when you are', can: ['say'], started: this.now(), moved: this.now() })
   }
 
@@ -229,9 +245,30 @@ export class World {
     if (!raw) return
     const same = raw.shots.findIndex((s) => s.id === shot.id)
     if (same >= 0) raw.shots.splice(same, 1)
-    raw.shots.push({ t: this.now(), alt: raw.task ?? '', ...shot })
+    // Some take a while to be read, so each goes to its own moment.
+    const one = { t: this.now(), alt: raw.task ?? '', ...shot }
+    raw.shots.splice(raw.shots.findLastIndex((s) => s.t <= one.t) + 1, 0, one)
     if (raw.shots.length > 12) raw.shots.splice(0, raw.shots.length - 12)
     this.touch(id)
+  }
+
+  sized(id, shot, size) {
+    const one = this.raw.get(id)?.shots.find((s) => s.id === shot)
+    if (one && size.w) { Object.assign(one, size); this.touch(id) }
+  }
+
+  // A small file of a project has been read: it may have a better name now, or turn out to be a copy.
+  heard(path) {
+    const root = basename(path) === 'config' ? dirname(dirname(path)) : dirname(path)
+    const main = basename(path) === '.git' ? projectRoot(root) : root
+    if (main !== root) for (const raw of this.raw.values()) {
+      if (raw.cameFrom === root) raw.cameFrom = main
+      if (raw.root !== root) continue
+      raw.root = main
+      if (raw.cameFrom === main) delete raw.cameFrom
+      this.touch(raw.id)
+    }
+    if (this.roots.has(this.projectId(root))) { this.dirtyProjects.add(this.projectId(root)); this.schedule() }
   }
 
   // What a project made, whoever made it.
@@ -522,7 +559,7 @@ export class World {
       const mine = people.get(id) ?? []
       const earlier = [...this.earlier.values()].filter((other) => other === id).length
       earlier ? project.earlier = earlier : delete project.earlier
-      if (root && !better.name && !better.named && vague(root)) project.name = this.called(id, mine) ?? project.name
+      if (root && !better.name && !better.named && naming(root).vague) project.name = this.called(id, mine) ?? project.name
       project.lead = mine.find((a) => a.role === 'lead')?.id ?? null
       project.updated = Math.max(0, ...mine.map((a) => a.updated))
       const shown = mine.flatMap((a) => a.shots.filter((s) => s.src).map((s) => ({ ...s, by: a.id })))
@@ -576,7 +613,7 @@ export class World {
     const known = (this.kept.titles ??= {})
     if (!known[id]) {
       const job = [...team].sort((a, b) => !!(a.boss && a.boss !== chiefId) - !!(b.boss && b.boss !== chiefId) || (this.raw.get(b.id)?.turns ?? 0) - (this.raw.get(a.id)?.turns ?? 0)).map((one) => this.raw.get(one.id)).find((raw) => raw?.title && !same(raw.title, raw.first))
-      if (!job || this.reading) return job && short(subject(job.title), 28)
+      if (!job || this.reading || !naming(this.roots.get(id)).sure) return job && short(subject(job.title), 28)
       known[id] = short(subject(job.title), 28)
       this.save()
     }

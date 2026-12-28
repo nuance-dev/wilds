@@ -64,7 +64,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
         if (path === '/api/news' && person) return news(request, response)
         if (path === '/api/setup' && person) return reply(200, await tools.look())
         if (path === '/api/folders') return reply(200, Object.fromEntries(hub.world.roots))
-        if (path === '/api/history' && person) return reply(200, hub.history(new URL(request.url, 'http://localhost').searchParams.get('id')))
+        if (path === '/api/history' && person) return reply(200, await hub.history(new URL(request.url, 'http://localhost').searchParams.get('id')))
         if (path === '/api/version') return reply(200, { version })
         if (path.startsWith('/media/') && person) return await media(request, response, hub.media.find(path.slice(7)))
         if (person) return file(response, path)

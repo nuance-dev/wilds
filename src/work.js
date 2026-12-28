@@ -2,7 +2,7 @@
 import { statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
 import { justWords } from './mail.js'
-import { pictureSize } from './media.js'
+import { pageReach, pictureSize } from './media.js'
 import { fileName, firstLine, hash, isCheck, isImage, isPage, isSpeech, isVideo, localPages, ownWords, sayCommand, seenFiles, short } from './text.js'
 
 // What kind of change a file is, for telling who writes, paints or keeps things running.
@@ -78,7 +78,8 @@ export class Work {
     for (const url of localPages(output)) this.page(id, url, t)
   }
 
-  // A file worth looking at: a picture, a video or a page, if it is really there.
+  // A file worth looking at: a picture, a video or a page, if it is really there. How large a
+  // picture is, and whether a page can be shown, can take a while to find out.
   file(id, path, t, alt, seen) {
     const raw = this.world.get(id)
     if (!raw?.cwd || !path) return
@@ -89,12 +90,13 @@ export class Work {
     const kind = isImage(full) ? 'image' : isVideo(full) ? 'video' : isPage(full) ? 'page' : null
     if (!kind) return
     if (kind === 'page') {
-      const shown = this.media.keepPage(full, raw.root ?? raw.cwd)
+      const up = pageReach(full, size, () => this.file(id, path, t, alt, seen))
+      const shown = up >= 0 && this.media.keepPage(full, raw.root ?? raw.cwd, up)
       if (shown) this.world.shot(id, { id: shown.key, t: t ?? this.world.now(), kind, src: shown.src, alt: alt || short(fileName(full), 40) })
       return
     }
     const key = this.media.keep(full)
-    this.world.shot(id, { id: key, t: t ?? this.world.now(), kind, src: `/media/${key}?${size}`, ...(kind === 'image' && pictureSize(full)), alt: alt || short(fileName(full), 40), ...(seen && { seen }) })
+    this.world.shot(id, { id: key, t: t ?? this.world.now(), kind, src: `/media/${key}?${size}`, ...(kind === 'image' && pictureSize(full, size, (its) => this.world.sized(id, key, its))), alt: alt || short(fileName(full), 40), ...(seen && { seen }) })
   }
 
   image(id, data, type, t) {

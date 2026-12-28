@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { Gallery, tooWide } from '../src/gallery.js'
 import { Media } from '../src/media.js'
+import { answered } from '../src/outside.js'
 import { projectName, projectRoot, World } from '../src/world.js'
 import { Work } from '../src/work.js'
 
@@ -41,7 +43,7 @@ test('each state says only what is known', () => {
   assert.equal(see(id).state, 'rest')
 })
 
-test('a repository is one project, and one inside another is its child', () => {
+test('a repository is one project, and one inside another is its child', async () => {
   const { world } = fresh('projects')
   const outer = join(dir, 'outer'), inner = join(outer, 'apps', 'inner')
   for (const path of [join(outer, '.git'), join(inner, '.git'), join(outer, 'src')]) mkdirSync(path, { recursive: true })
@@ -52,6 +54,8 @@ test('a repository is one project, and one inside another is its child', () => {
   world.put('a:1', { app: 'claude', cwd: join(outer, 'src') })
   world.put('a:2', { app: 'claude', cwd: inner })
   world.put('a:3', { app: 'claude', cwd: tree })
+  world.all()
+  await answered(5000)
   const { projects, agents } = world.all()
   const [big, small] = ['Outer', 'Inner'].map((name) => projects.find((p) => p.name === name))
   assert.equal(projects.length, 2)
@@ -60,18 +64,24 @@ test('a repository is one project, and one inside another is its child', () => {
   assert.equal(agents.find((a) => a.id === 'a:3').project, big.id)
 })
 
-test('a project is called something that tells', () => {
+test('a project is called something that tells', async () => {
   const make = (path, files = {}) => { const root = join(dir, 'names', path); mkdirSync(root, { recursive: true }); for (const [name, text] of Object.entries(files)) { mkdirSync(join(root, name, '..'), { recursive: true }); writeFileSync(join(root, name), text) } return root }
-  assert.equal(projectName(make('projects/wl', { '.git/config': '[remote "origin"]\n\turl = git@github.com:one/wind-lab.git\n' })), 'Wind lab')
-  assert.equal(projectName(make('projects/x1', { 'package.json': '{"name":"@one/paper-boats"}' })), 'Paper boats')
-  assert.equal(projectName(make('projects/2026-12-01', { 'README.md': '# Tide tables: a small site\n' })), 'Tide tables')
-  assert.equal(projectName(make('harbour/ui', { 'README.md': '# React + Vite\n' })), 'Harbour ui')
-  assert.equal(projectName(make('harbour/experiments/three')), 'Harbour three')
-  assert.equal(projectName(make('harbour/option-2')), 'Harbour option 2')
-  assert.equal(projectName(make('projects/pier-lights-20261201')), 'Pier lights')
-  assert.equal(projectName(make('projects/area-51')), 'Area 51')
-  assert.equal(projectName(make('projects/2026-12-20-can-you-make-me-a-landing-page')), 'Landing page')
-  assert.equal(projectName(make('projects/make-waves')), 'Make waves')
+  const called = [
+    [make('projects/wl', { '.git/config': '[remote "origin"]\n\turl = git@github.com:one/wind-lab.git\n' }), 'Wind lab'],
+    [make('projects/x1', { 'package.json': '{"name":"@one/paper-boats"}' }), 'Paper boats'],
+    [make('projects/2026-12-01', { 'README.md': '# Tide tables: a small site\n' }), 'Tide tables'],
+    [make('harbour/ui', { 'README.md': '# React + Vite\n' }), 'Harbour ui'],
+    [make('harbour/experiments/three'), 'Harbour three'],
+    [make('harbour/option-2'), 'Harbour option 2'],
+    [make('projects/pier-lights-20261201'), 'Pier lights'],
+    [make('projects/area-51'), 'Area 51'],
+    [make('projects/2026-12-20-can-you-make-me-a-landing-page'), 'Landing page'],
+    [make('projects/make-waves'), 'Make waves'],
+  ]
+  // What a readme or a repository says is read beside everything else, so the first answer comes from the folder alone.
+  for (const [root] of called) assert.ok(projectName(root))
+  await answered(5000)
+  for (const [root, name] of called) assert.equal(projectName(root), name)
   const { world } = fresh('called')
   world.put('a:1', { app: 'claude', cwd: make('projects/zq'), task: 'please draw it', turns: 3 })
   const name = () => world.all().projects[0].name
@@ -89,6 +99,34 @@ test('two islands never share a name, and work from a copy that is gone comes ho
   const { projects } = world.all()
   assert.deepEqual(projects.map((one) => one.name).sort(), ['New reef', 'Old reef', 'Tides'])
   assert.deepEqual([see('a:gone').project, see('a:gone').can, see('a:lost')], [see('a:2').project, [], undefined])
+})
+test('pictures and pages an agent made keep their order, however long they take to read', async () => {
+  const { clock, world } = fresh('made'), root = join(dir, 'made'), work = new Work(world, new Media(join(dir, 'seen-made')))
+  mkdirSync(root, { recursive: true })
+  const picture = Buffer.alloc(9000)
+  picture.writeUInt32BE(0x89504e47, 0); picture.writeUInt32BE(1280, 16); picture.writeUInt32BE(720, 20)
+  writeFileSync(join(root, 'boat.png'), picture)
+  writeFileSync(join(root, 'boat.html'), '<h1>Boat</h1>')
+  writeFileSync(join(root, 'unbuilt.html'), '<script src="/src/main.tsx"></script>')
+  world.put('a:1', { app: 'claude', cwd: root })
+  for (const [i, name] of ['boat.html', 'unbuilt.html', 'boat.png'].entries()) work.file('a:1', name, clock.now + i)
+  await answered(5000)
+  assert.deepEqual(world.get('a:1').shots.map(({ kind, w, h }) => [kind, w, h]), [['page', undefined, undefined], ['image', 1280, 720]])
+})
+test('a file that never answers holds nobody up', { skip: process.platform === 'win32' }, async () => {
+  const { world } = fresh('stuck'), place = (name) => { const root = join(dir, 'stuck', 'projects', name); mkdirSync(root, { recursive: true }); return root }
+  const stuck = join(place('x7'), 'README.md'), names = () => world.all().projects.map((one) => one.name).sort()
+  execFileSync('mkfifo', [stuck])
+  writeFileSync(join(place('x8'), 'README.md'), '# Quiet harbour\n')
+  world.put('a:1', { app: 'claude', cwd: place('x7') })
+  world.put('a:2', { app: 'claude', cwd: place('x8') })
+  try {
+    assert.deepEqual(names(), ['X7', 'X8'])
+    await answered(300)
+    world.flush()
+    assert.deepEqual(names(), ['Quiet harbour', 'X7'])
+  } finally { writeFileSync(stuck, '') }
+  await answered(5000)
 })
 test('a folder of results belongs to the work around it', () => {
   const film = join(dir, 'reef-film'), out = join(film, 'renders', 'frames-2')

@@ -1,9 +1,10 @@
 // Pictures, videos and pages the world may show. Only files listed here can ever be
 // asked for, by a made-up key, so the page can't be used to read other files.
 import { randomBytes } from 'node:crypto'
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, extname, join, relative, sep } from 'node:path'
 import { at, folder } from './home.js'
+import { look } from './outside.js'
 import { hash } from './text.js'
 
 const types = {
@@ -19,6 +20,10 @@ const parts = {
 }
 const secrets = /secret|credential|token|password|private|service.?account|\bkeys?\b/i
 const endings = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' }
+
+// How many folders up a page takes its parts from, or -1 if it has to be built first.
+const reach = (text) => (/\bsrc=["'][^"']+\.(tsx?|jsx|vue|svelte)["']/i.test(text) ? -1 : Math.max(0, ...[...text.matchAll(/(?:src|href)=["']((?:\.\.\/)+)/gi)].map(([, dots]) => dots.length / 3)))
+export const pageReach = (path, size, later) => look(path, 4_000_000, (bytes) => (bytes ? reach(bytes.toString('utf8')) : -1), later, size)
 
 export class Media {
   constructor(dir = at('seen')) {
@@ -39,9 +44,9 @@ export class Media {
   // Pages that must be built first have nothing to show.
   keepPage(path, root, text) {
     try { text ??= readFileSync(path, 'utf8') } catch { return null }
-    if (/\bsrc=["'][^"']+\.(tsx?|jsx|vue|svelte)["']/i.test(text)) return null
+    const up = typeof text === 'number' ? text : reach(text)
+    if (up < 0) return null
     let folder = dirname(path)
-    const up = Math.max(0, ...[...text.matchAll(/(?:src|href)=["']((?:\.\.\/)+)/gi)].map(([, dots]) => dots.length / 3))
     for (let i = 0; i < up && folder !== root && relative(root, folder) && !relative(root, folder).startsWith('..'); i++) folder = dirname(folder)
     let code = this.folders.get(folder)
     if (!code) {
@@ -103,10 +108,10 @@ export class Media {
 }
 
 // The size of a picture, from its first bytes. Nothing when the format hides it.
-export function pictureSize(path) {
+export const pictureSize = (path, size, later) => look(path, 65_536, (bytes) => (bytes ? measure(bytes) : {}), later, size)
+function measure(bytes) {
   const b = Buffer.alloc(65_536)
-  let file
-  try { file = openSync(path, 'r'); readSync(file, b, 0, b.length, 0) } catch { return {} } finally { if (file !== undefined) closeSync(file) }
+  bytes.copy(b)
   if (b.readUInt32BE(0) === 0x89504e47) return { w: b.readUInt32BE(16), h: b.readUInt32BE(20) }
   if (b.toString('latin1', 0, 3) === 'GIF') return { w: b.readUInt16LE(6), h: b.readUInt16LE(8) }
   if (b.toString('latin1', 8, 16) === 'WEBPVP8X') return { w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3) }
