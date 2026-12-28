@@ -12,4 +12,4 @@ const top = Math.min(devicePixelRatio || 1, 2); let q = 1, slow = 0, n = 0; cons
 const pace = (ms) => { if (ms > 200) return; slow += ms; if (++n < 40) return; const a = slow / n; slow = n = 0; const v = a > 24 ? Math.max(0.45, q * 0.82) : a < 13 && q < 1 ? Math.min(1, q * 1.08) : q; if (v !== q) { q = v; size(); } };
 const ui = mount({ S, w }), step = S.step; S.step = (dt) => { step.call(S, dt); ui.step(dt); };
 Object.assign(window, { S, w, ui, __ready: true });
-if (still) veil.style.display = 'none'; else { setTimeout(() => veil.classList.add('off'), 250); let last = performance.now(); const tick = (t) => { pace(t - last); const dt = Math.min(0.05, (t - last) / 1000); last = t; S.step(dt); S.draw(); requestAnimationFrame(tick); }; requestAnimationFrame(tick); }
+if (still) veil.style.display = 'none'; else { setTimeout(() => veil.classList.add('off'), 250); let last = performance.now(); const tick = (t) => { pace(t - last); const dt = Math.min(0.05, (t - last) / 1000); last = t; if (!S.hold) { S.step(dt); S.draw(); } requestAnimationFrame(tick); }; requestAnimationFrame(tick); }

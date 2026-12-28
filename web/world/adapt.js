@@ -9,7 +9,7 @@ export function toTeam({ world }) {
   return { agents, groups, projects: groups.filter((g) => g.parent < 0).map((g) => ({ ...PROJECTS[g.project], id: g.project, root: g.id, size: g.size })), chief: agents.find((a) => a.role === 'chief') };
 }
 export function keyed(S, team, w) { // the engine speaks numbers, everyone else speaks ids
-  const num = (k) => team.agents.findIndex((a) => a.key === k), grp = (k) => team.groups.findIndex((g) => g.key === k), raw = { open: S.open.bind(S), go: S.go.bind(S), at: S.at, opened: S.opened, act: S.act.bind(S), hire: S.hire.bind(S) };
+  const num = (k) => typeof k === 'number' ? k : team.agents.findIndex((a) => a.key === k), grp = (k) => team.groups.findIndex((g) => g.key === k), raw = { open: S.open.bind(S), go: S.go.bind(S), at: S.at, opened: S.opened, act: S.act.bind(S), hire: S.hire.bind(S) };
   S.open = (k) => { const n = num(k); if (n >= 0) raw.open(n); }; S.go = (k) => raw.go(k == null ? -1 : grp(k)); S.at = () => team.groups[raw.at()]?.key ?? null; S.opened = () => team.agents[raw.opened()]?.key ?? null; S.act = (k, v) => raw.act(num(k), v);
   const seen = new Map(w.world.agents.map((a) => [a.id, a.state]));
   w.on('change', ({ agents }) => { for (const k of agents) { const a = w.agent(k); if (!a) { raw.act(num(k), 'fire'); seen.delete(k); } else if (!seen.has(k)) { const n = raw.hire(a.role); if (typeof n === 'number') team.agents.find((x) => x.id === n).key = k; seen.set(k, a.state); } else if (seen.get(k) !== a.state) { seen.set(k, a.state); S.act(k, a.state); } } });
