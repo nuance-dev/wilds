@@ -59,6 +59,7 @@ export class World {
     this.agents = new Map()    // what the page sees
     this.projects = new Map()
     this.roots = new Map()     // project id to folder
+    this.there = new Map()     // folder to whether it still exists
     this.finds = new Map()     // project id to what was found in its folder
     this.apps = []
     this.listeners = new Set()
@@ -186,11 +187,13 @@ export class World {
     return project
   }
 
+  // Someone waiting at an open request for permission waits as long as it takes.
+  // Anything else that has been still for half a day is history.
   state(raw, now) {
-    if (raw.ask) return 'ask'
-    if (raw.phase === 'lost') return now - raw.moved > restAfter ? 'rest' : 'quiet'
+    if (raw.ask && (raw.ask.kind !== 'text' || now - raw.moved < restAfter)) return 'ask'
+    if (now - raw.moved > restAfter && !raw.running) return 'rest'
+    if (raw.phase === 'lost') return 'quiet'
     if (raw.phase === 'work') return now - raw.moved > (raw.running ? quietAfterLongRun : quietAfter) ? 'quiet' : 'work'
-    if (now - raw.moved > restAfter) return 'rest'
     if (raw.checked) return 'proven'
     return raw.changed ? 'claims' : 'rest'
   }
@@ -206,12 +209,29 @@ export class World {
     return raw.turns ? 'Nothing to do right now' : 'Has not started yet'
   }
 
+  // Once it has done enough to tell, a role stays, so nobody changes face between visits.
+  roleOf(raw, note, helpers) {
+    if (note.was && note.was !== 'maker' && helpers < 3) return note.was
+    const role = roleFor({ kind: raw.kind, task: raw.task, helpers, did: raw.did })
+    if (Object.values(raw.did ?? {}).reduce((sum, n) => sum + n, 0) >= 12 && note.was !== role) { this.note(raw.id).was = role; this.save() }
+    return role
+  }
+
+  // A project whose folder is gone was a test or a copy. Its agents leave with it.
+  missing(root) {
+    const known = this.there.get(root)
+    if (known && this.now() - known.t < MINUTE) return known.missing
+    const missing = !existsSync(root)
+    this.there.set(root, { t: this.now(), missing })
+    return missing
+  }
+
   agent(raw, now) {
     const note = this.kept.agents[raw.id] ?? {}
     const isChief = raw.id === chiefId
     if (isChief) raw = { ...raw, ...this.raw.get(this.kept.chief), id: chiefId, boss: null, root: null, can: ['say', 'answer', 'allow', 'stop'] }
     const helpers = raw.helpers ?? 0
-    const role = isChief ? 'chief' : note.role ?? roleFor({ kind: raw.kind, task: raw.task, helpers })
+    const role = isChief ? 'chief' : note.role ?? this.roleOf(raw, note, helpers)
     const project = isChief ? null : note.group ?? (raw.root ? this.project(raw.root).id : null)
     const praise = note.praise ?? 0
     const scold = note.scold ?? 0
@@ -220,7 +240,7 @@ export class World {
       id: raw.id, app: raw.app, name: note.name ?? (isChief ? 'Chief' : nameFor(raw.id, this.kept.names)), seed: seedOf(raw.id),
       role, rank: rankFor({ role, praise, scold, turns: raw.turns }), project,
       boss: isChief ? null : raw.boss && raw.boss !== this.kept.chief && this.raw.has(raw.boss) ? raw.boss : chiefId,
-      state, why: this.why(raw, state), task: note.task ?? short(raw.task || 'Settling in', 56), ask: raw.ask ?? null,
+      state, why: this.why(raw, state), task: note.task ?? short(raw.task || 'Settling in', 56), ask: state === 'ask' ? raw.ask : null,
       log: raw.log.map(({ t, say, kind }) => ({ t, say, kind })), shots: raw.shots,
       praise, scold,
       can: raw.can ?? [], since: raw.started, updated: raw.moved, ...(raw.model && { model: raw.model }),
@@ -240,7 +260,12 @@ export class World {
     for (const id of this.dirty) {
       const raw = this.raw.get(id)
       if (!raw) continue
-      if (id === this.kept.chief || this.kept.agents[id]?.fired) { if (this.agents.delete(id)) this.gone.add(id); continue }
+      if (id === this.kept.chief || this.kept.agents[id]?.fired || (raw.root && this.missing(raw.root))) {
+        const was = this.agents.get(id)
+        if (this.agents.delete(id)) this.gone.add(id)
+        if (was?.project) this.dirtyProjects.add(was.project)
+        continue
+      }
       const before = this.agents.get(id)
       const after = this.agent(raw, now)
       this.agents.set(id, after)
@@ -261,6 +286,20 @@ export class World {
     for (const listen of this.listeners) listen(news)
   }
 
+  // A plain folder that holds several projects is a shelf, not a project they belong to.
+  shelf(path) {
+    return !existsSync(join(path, '.git')) && [...this.roots.values()].filter((root) => inside(root, path)).length > 1
+  }
+
+  // What a project is about, remembered so its island looks the same next time.
+  about(project, kind) {
+    if ((this.kept.kinds ??= {})[project] === kind) return
+    this.kept.kinds[project] = kind
+    this.save()
+    this.dirtyProjects.add(project)
+    this.schedule()
+  }
+
   settleProjects() {
     if (!this.dirtyProjects.size) return new Set()
     const people = new Map()
@@ -277,8 +316,8 @@ export class World {
     for (const [id, project] of this.projects) {
       const root = this.roots.get(id)
       const better = this.kept.projects[id] ?? {}
-      const above = root && [...this.roots].filter(([other, path]) => other !== id && inside(root, path) && people.has(other)).sort((a, b) => b[1].length - a[1].length)[0]
-      Object.assign(project, { parent: above?.[0] ?? null }, better)
+      const above = root && [...this.roots].filter(([other, path]) => other !== id && inside(root, path) && people.has(other) && !this.shelf(path)).sort((a, b) => b[1].length - a[1].length)[0]
+      Object.assign(project, { parent: above?.[0] ?? null, kind: this.kept.kinds?.[id] ?? 'code' }, better)
       const mine = people.get(id) ?? []
       project.lead = mine.find((a) => a.role === 'lead')?.id ?? null
       project.updated = Math.max(0, ...mine.map((a) => a.updated))
@@ -309,7 +348,7 @@ export class World {
     const now = this.now()
     for (const [id, raw] of this.raw) {
       const seen = this.agents.get(id)
-      if (seen && id !== chiefId && seen.state !== this.state(raw, now)) this.touch(id)
+      if (id !== chiefId && (seen ? seen.state !== this.state(raw, now) || (raw.root && this.missing(raw.root)) : raw.root && !this.missing(raw.root) && !this.kept.agents[id]?.fired && id !== this.kept.chief)) this.touch(id)
     }
   }
 

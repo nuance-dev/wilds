@@ -8,12 +8,14 @@ import { randomUUID } from 'node:crypto'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
 import { at, readJson, user } from '../home.js'
-import { fromPerson, Mail, withFiles } from '../mail.js'
+import { fromPerson, justWords, Mail, withFiles } from '../mail.js'
 import { gone, findProgram, run } from '../run.js'
-import { fileName, hash, short } from '../text.js'
+import { fileName, firstLine, hash, personWords, short } from '../text.js'
 
 const DAY = 86_400_000
 const config = () => process.env.CLAUDE_CONFIG_DIR || join(user, '.claude')
+// What the person typed, without what the app put around it.
+const typed = ({ message }) => personWords(typeof message?.content === 'string' ? message.content : (message?.content ?? []).filter((block) => block.type === 'text').map((block) => block.text).join('\n'))
 const all = ['say', 'stop', 'fire', 'replace', 'praise', 'scold', 'allow']
 const list = (dir) => { try { return readdirSync(dir, { withFileTypes: true }) } catch { return [] } }
 
@@ -98,9 +100,10 @@ export class Claude {
     try {
       readSync(handle, bytes, 0, bytes.length, from)
       if (skipped && !file.began) {
-        const start = Buffer.alloc(16_000)
+        // What it was first asked, and when, is at the very beginning.
+        const start = Buffer.alloc(Math.min(size, 400_000))
         readSync(handle, start, 0, start.length, 0)
-        file.began = Date.parse(start.toString('latin1').match(/"timestamp":"([^"]+)"/)?.[1]) || undefined
+        this.beginning(file, start.toString('utf8').split('\n').slice(0, -1))
       }
     } finally { closeSync(handle) }
     file.at = size
@@ -118,6 +121,20 @@ export class Claude {
     }
   }
 
+  beginning(file, lines) {
+    for (const line of lines) {
+      let entry
+      try { entry = JSON.parse(line) } catch { continue }
+      file.began ??= Date.parse(entry.timestamp) || undefined
+      if (entry.type === 'ai-title' && entry.aiTitle) file.title ??= entry.aiTitle
+      if (entry.type !== 'user' || entry.isMeta || entry.isCompactSummary) continue
+      const words = typed(entry)
+      if (!words) continue
+      file.first ??= firstLine(justWords(words), 56)
+      return
+    }
+  }
+
   person(file, entry = {}) {
     const known = this.world.get(file.id)
     if (known) {
@@ -131,7 +148,7 @@ export class Claude {
     return this.world.put(file.id, {
       app: 'claude', cwd: entry.cwd, boss, phase: 'done', started: file.began ?? (Date.parse(entry.timestamp) || Date.now()),
       kind: about.agentType && !/general/.test(about.agentType) ? about.agentType : '', can: this.can(file.helper, file.session),
-      ...(about.description && { task: short(about.description, 56) }),
+      ...(about.description ? { task: short(about.description, 56) } : file.first && { task: file.first, taskFromPrompt: true }),
     })
   }
 
@@ -148,7 +165,7 @@ export class Claude {
     if (entry.type !== 'user' && entry.type !== 'assistant' && entry.type !== 'system') return
     const raw = this.person(file, entry)
     if (!raw) return
-    if (file.title && !raw.task) raw.task = short(file.title, 56)
+    if (file.title && (!raw.task || raw.taskFromPrompt)) Object.assign(raw, { task: short(file.title, 56), taskFromPrompt: false })
     const id = file.id
     const t = Date.parse(entry.timestamp) || Date.now()
     if (entry.type === 'system') {
@@ -158,9 +175,9 @@ export class Claude {
     const content = typeof entry.message?.content === 'string' ? [{ type: 'text', text: entry.message.content }] : entry.message?.content ?? []
     if (entry.type === 'user') {
       if (entry.isMeta || entry.isCompactSummary) return
-      const words = content.filter((block) => block.type === 'text').map((block) => block.text).join('\n').trim()
+      const words = typed(entry)
       if (/^\[Request interrupted/.test(words)) { this.world.put(id, { phase: 'done', running: null, ask: null }); this.world.log(id, 'Stopped', 'fail', { t }); return }
-      if (words && !words.startsWith('<')) this.work.asked(id, words, t)
+      if (words) this.work.asked(id, words, t)
       for (const block of content) {
         if (block.type === 'image' && block.source?.data) this.work.image(id, block.source.data, block.source.media_type, t)
         if (block.type === 'tool_result') this.result(file, block, t)

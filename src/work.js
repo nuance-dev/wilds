@@ -5,6 +5,11 @@ import { justWords } from './mail.js'
 import { pictureSize } from './media.js'
 import { fileName, firstLine, hash, isCheck, isImage, isPage, isVideo, localPages, ownWords, sayCommand, seenFiles, short } from './text.js'
 
+// What kind of change a file is, for telling who writes, paints or keeps things running.
+const madeOf = (path) => /\.(md|mdx|txt|docx|tex|rst)$/i.test(path) ? 'words' : /\.(css|scss|less|svg|glsl|frag|vert|png|jpe?g|webp|blend)$/i.test(path) ? 'style'
+  : /(\.(ya?ml|tf|toml|conf|service|plist)|Dockerfile|Makefile)$/i.test(path) ? 'ops' : 'make'
+const opsCommand = /\b(docker|kubectl|terraform|ansible|systemctl|vercel|netlify|flyctl|wrangler|gh\s+(run|release|workflow))\b/i
+
 const counted = (id, many) => ({ id, many })
 
 export class Work {
@@ -13,11 +18,17 @@ export class Work {
     this.media = media
   }
 
+  did(id, what) {
+    const raw = this.world.get(id)
+    if (raw) (raw.did ??= {})[what] = (raw.did[what] ?? 0) + 1
+  }
+
   asked(id, text, t) {
     const raw = this.world.get(id)
     if (!raw) return
     const say = firstLine(justWords(text), 72)
-    if (!raw.task || raw.taskFromPrompt) Object.assign(raw, { task: say, taskFromPrompt: true })
+    // "Yes, go on" is not a task. Only a real request replaces the last one.
+    if (!raw.task || (raw.taskFromPrompt && say.split(' ').length > 3)) Object.assign(raw, { task: say, taskFromPrompt: true })
     Object.assign(raw, { phase: 'work', ask: null, changed: false, checked: false, turns: raw.turns + 1, moved: t ?? this.world.now() })
     this.world.log(id, say, 'you', { t })
   }
@@ -25,16 +36,18 @@ export class Work {
   said(id, text, t) { this.world.log(id, firstLine(text, 72), 'say', { t }) }
 
   read(id, path, t) {
+    this.did(id, 'read')
     if (isImage(path)) this.file(id, path, t, '', true)
     this.world.log(id, `Read ${fileName(path)}`, 'read', { t, group: counted('read', (n) => `Read ${n} files`) })
   }
 
-  looked(id, what, t) { this.world.log(id, what, 'look', { t, group: counted(`look ${what}`, () => what) }) }
+  looked(id, what, t) { this.did(id, 'look'); this.world.log(id, what, 'look', { t, group: counted(`look ${what}`, () => what) }) }
 
   changed(id, path, { diff, text, t } = {}) {
     const raw = this.world.get(id)
     if (!raw) return
     Object.assign(raw, { changed: true, checked: false })
+    this.did(id, madeOf(path))
     this.world.log(id, `Changed ${fileName(path)}`, 'make', { t, group: counted('make', (n) => `Changed ${n} files`) })
     if (isPage(path)) this.file(id, path, t)
     const body = diff ?? text
@@ -57,6 +70,7 @@ export class Work {
     const own = ownWords(command)
     if (own) return this.told(id, own, t)
     const say = sayCommand(command, ok)
+    if (isCheck(command) || opsCommand.test(command)) this.did(id, isCheck(command) ? 'check' : 'ops')
     if (isCheck(command)) Object.assign(raw, { checked: ok, failed: !ok })
     this.world.log(id, ok ? say : say.startsWith('Checked') ? say : `${say}: failed`, ok ? 'run' : 'fail', { t, group: ok && !isCheck(command) ? counted(`run ${say}`, (n) => `${say}, ${n} times`) : undefined })
     if (output && String(output).trim().length > 40) {

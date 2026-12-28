@@ -29,7 +29,7 @@ export async function main({ port } = {}) {
       hub.world.all()
       const on = connections()
       const count = (id) => [...hub.world.agents.values()].filter((agent) => agent.app === id).length
-      return { version, met: settings.met, tidy: settings.tidy, undo: `${command()} disconnect`, apps: hub.describe().filter((app) => connectable.includes(app.id)).map((app) => ({ ...app, agents: count(app.id) || (app.state === 'off' ? hub.app(app.id).waiting?.() ?? 0 : 0), says: explain(app.id), since: on[app.id]?.at })) }
+      return { version, met: settings.met, tidy: settings.tidy, undo: `${command()} disconnect`, apps: hub.describe().filter((app) => connectable.includes(app.id)).map((app) => ({ ...app, agents: count(app.id), says: explain(app.id), since: on[app.id]?.at })) }
     },
     // The page asks for one thing at a time: { connect }, { disconnect }, { tidy } or { met }.
     change: async (want) => {

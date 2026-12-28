@@ -27,5 +27,6 @@ details p{margin:0 0 10px}
 code{font:14px ui-monospace,Menlo,Consolas,monospace;user-select:all;overflow-wrap:anywhere}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:6px}
 #go:focus-visible{border-radius:28px}
+#repo{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));padding:12px;line-height:0}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

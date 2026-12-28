@@ -2,8 +2,9 @@
 // Agents often make files without naming them, so this looks in the project's own folder,
 // never outside it, for things made while an agent was working there.
 import { readFile, readdir, stat } from 'node:fs/promises'
-import { basename, dirname, extname, join } from 'node:path'
+import { basename, dirname, extname, join, relative } from 'node:path'
 import { user } from './home.js'
+import { kindOf, Tally } from './kinds.js'
 import { pictureSize } from './media.js'
 import { short } from './text.js'
 import { inside } from './world.js'
@@ -13,22 +14,28 @@ const kinds = {
   video: 'mp4 webm mov m4v', sound: 'mp3 wav m4a ogg flac aac', page: 'html htm', image: 'png jpg jpeg webp gif avif svg',
   file: 'pdf docx xlsx pptx key pages numbers odt ods odp psd ai sketch fig blend glb gltf obj fbx stl usdz step 3mf epub', table: 'csv tsv', text: 'md txt',
 }
-const kindOf = Object.fromEntries(Object.entries(kinds).flatMap(([kind, endings]) => endings.split(' ').map((ending) => [`.${ending}`, kind])))
-export const workKind = (path) => kindOf[extname(path).toLowerCase()] ?? null
+const endings = Object.fromEntries(Object.entries(kinds).flatMap(([kind, list]) => list.split(' ').map((ending) => [`.${ending}`, kind])))
+export const workKind = (path) => endings[extname(path).toLowerCase()] ?? null
 
 // Small pictures are icons and buttons, not work.
 const least = { image: 6_000, page: 200, video: 2_000, sound: 2_000, file: 500, table: 20, text: 80 }
 const notWork = /^(\.|node_modules$|bower_components$|vendor$|venv$|env$|__pycache__$|site-packages$|target$|Pods$|DerivedData$|coverage$|Library$|AppData$)|\.(app|xcassets|photoslibrary|framework)$/i
-const notes = /^(license|licence|changelog|notice|authors|codeowners|robots|requirements|claude|agents|gemini|skill)\b/i
+const notes = /^(readme|license|licence|changelog|notice|authors|codeowners|robots|requirements|claude|agents|gemini|skill)\b/i
+
+// Pictures a program wraps around things, and the small parts games and sites are made of.
+const parts = /(^|[\\/])(textures?|materials?|sprites?|tiles?(ets?)?|icons?|favicons?|fonts?|emojis?|flags|sfx|__snapshots__|fixtures)[\\/]/i
+const texture = /(^|[-_ .])(albedo|normals?|roughness|metal(lic|ness)?|specular|diffuse|basecolou?r|displacement|height ?map|ao|orm|bump|emissive|lightmap|envmap|noise|mask|atlas|spritesheet|tileset|favicon|icon|apple-touch-icon|nor|rough|disp|diff)(?=[-_ .\d]|$)/i
+const isPart = (path) => parts.test(path) || (/\.(png|jpe?g|webp|svg|avif)$/i.test(path) && texture.test(basename(path)))
 
 export const most = 24
+const atMost = { sound: 5, text: 4, table: 4 }
 
 // Folders that hold a person's whole life are not projects.
 export const tooWide = (root) => !root || dirname(root) === root || root === user || inside(user, root)
   || (dirname(root) === user && /^(desktop|documents|downloads|pictures|movies|videos|music|library|public|onedrive|dropbox|icloud drive)$/i.test(basename(root)))
 
 // Everything in the folder that could be work, newest first. Stops early in huge folders.
-export async function look(root, { skip = [], during = () => true, folders = 3000 } = {}) {
+export async function look(root, { skip = [], during = () => true, folders = 3000, tally } = {}) {
   const found = [], queue = [[root, 0]]
   for (let i = 0; i < queue.length && i < folders; i++) {
     const [dir, depth] = queue[i]
@@ -39,7 +46,10 @@ export async function look(root, { skip = [], during = () => true, folders = 300
       if (notWork.test(entry.name)) continue
       const path = join(dir, entry.name)
       if (entry.isDirectory()) { if (depth < 7 && !skip.includes(path)) queue.push([path, depth + 1]) }
-      else if (entry.isFile() && workKind(entry.name) && !notes.test(entry.name)) wanted.push(path)
+      else if (entry.isFile()) {
+        tally?.add(entry.name)
+        if (workKind(entry.name) && !notes.test(entry.name) && !isPart(relative(root, path))) wanted.push(path)
+      }
     }
     // The frames of a film are one piece of work, so of a numbered row only the last one counts.
     const rows = new Map()
@@ -68,12 +78,14 @@ export async function look(root, { skip = [], during = () => true, folders = 300
 // Some of every kind, so forty pictures never hide the one video. Newest first.
 export function pick(all, count = most) {
   const turn = new Map()
-  const ranked = [...all].sort((a, b) => !!a.seen - !!b.seen || b.t - a.t).map((one) => {
+  const same = new Set()
+  const once = (one) => { const key = `${one.alt ?? basename(one.path)} ${one.size ?? one.src ?? one.id}`; return !same.has(key) && same.add(key) }
+  const ranked = [...all].sort((a, b) => !!a.seen - !!b.seen || b.t - a.t).filter(once).map((one) => {
     const nth = turn.get(one.kind) ?? 0
     turn.set(one.kind, nth + 1)
     // Two videos for every picture, two pictures for every note.
-    return { one, order: nth * ({ video: 1, page: 2, image: 2, sound: 2, file: 2 }[one.kind] ?? 4) }
-  })
+    return { one, nth, order: nth * ({ video: 1, page: 2, image: 2, file: 2 }[one.kind] ?? 4) }
+  }).filter(({ one, nth }) => nth < (atMost[one.kind] ?? count))
   return ranked.sort((a, b) => a.order - b.order || b.one.t - a.one.t).slice(0, count).map(({ one }) => one).sort((a, b) => b.t - a.t)
 }
 
@@ -82,6 +94,7 @@ export class Gallery {
     this.world = world
     this.media = media
     this.looked = new Map() // project id to when it was last looked through
+    this.first = new Map()  // a piece of work to the project that made it first
   }
 
   start() { this.timer = setInterval(() => this.step(), 1500); this.timer.unref?.() }
@@ -96,7 +109,7 @@ export class Gallery {
       .map((one) => ({ ...one, moved: Math.max(0, ...one.team.map((raw) => raw.moved)) }))
       .filter(({ id, root, moved, team }) => {
         const last = this.looked.get(id) ?? 0
-        return team.length && !tooWide(root) && moved + MINUTE > last && now - last > (last ? 15_000 : 0)
+        return team.length && this.world.projects.has(id) && !tooWide(root) && moved + MINUTE > last && now - last > (last ? 15_000 : 0)
       })
       .sort((a, b) => b.moved - a.moved)[0]
     if (!next) return
@@ -108,7 +121,9 @@ export class Gallery {
     const spans = team.map((raw) => ({ id: raw.id, from: raw.started - MINUTE, to: raw.moved + 10 * MINUTE }))
     const at = (t) => spans.filter((span) => t >= span.from && t <= span.to)
     const skip = [...this.world.roots.values()].filter((other) => other !== root)
-    const all = await look(root, { skip, during: (t) => at(t).length > 0 })
+    const tally = new Tally()
+    const all = (await look(root, { skip, tally, during: (t) => at(t).length > 0 })).filter((one) => this.original(id, one))
+    this.world.about(id, kindOf({ tally, name: this.world.projects.get(id)?.name, tasks: team.map((raw) => raw.task ?? '') }))
     const shots = []
     for (const one of pick(all, most + 8)) {
       const shot = await this.shot(one, root)
@@ -117,6 +132,15 @@ export class Gallery {
       if (shots.length === most) break
     }
     this.world.found(id, shots)
+  }
+
+  // Copies of a project hold the same files. A piece belongs where it was made first.
+  original(project, { path, size, t }) {
+    const key = `${basename(path)} ${size}`, known = this.first.get(key)
+    if (known && known.project !== project && known.t <= t) return false
+    if (known && known.project !== project) this.looked.delete(known.project)
+    this.first.set(key, { project, t })
+    return true
   }
 
   async shot({ path, kind, size, t }, root) {

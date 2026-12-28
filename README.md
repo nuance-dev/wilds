@@ -26,7 +26,7 @@ Windows:
 irm https://raw.githubusercontent.com/nuance-dev/wilds/main/install.ps1 | iex
 ```
 
-Claude Code, Codex and OpenCode on Mac and Linux. Claude Code on Windows.
+Works with Claude Code, Codex and OpenCode.
 
 ## What you get
 
@@ -42,4 +42,4 @@ It runs on your computer. No account, no server. It asks before it connects.
 
 ---
 
-[MIT](LICENSE). Built with Claude Opus 5.6. Inspired by xQc's AI office. Not affiliated with or endorsed by him, Anthropic or any company named here.
+[MIT](LICENSE). Built with Claude Opus 5.6. Inspired by xQc's AI office. Not affiliated with or endorsed by him, Anthropic or any company named here. Names and logos belong to their owners.

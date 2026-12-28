@@ -6,8 +6,9 @@ import { Duplex } from 'node:stream'
 import { user, version } from '../home.js'
 import { withFiles } from '../mail.js'
 import { findProgram, run, start } from '../run.js'
-import { hash, isImage, isSound, short, unwrap } from '../text.js'
+import { hash, isImage, isSound, personWords, short, unwrap } from '../text.js'
 import { overSocket, webSocket } from '../ws.js'
+import { Rollouts } from './rollouts.js'
 
 const list = (dir) => { try { return readdirSync(dir) } catch { return [] } }
 const WEEK = 7 * 86_400
@@ -28,20 +29,12 @@ export class Codex {
     this.seen = new Map()
     this.joined = new Set()
     this.quiet = new Map()
+    this.disk = new Rollouts(this, join(home(), 'sessions'))
   }
 
   found() { return !!findProgram('codex') || existsSync(join(home(), 'sessions')) }
-  // How many conversations the last week left on disk, before anyone connects.
-  waiting() {
-    let count = 0
-    for (let day = 0; day < 7; day++) {
-      const [date] = new Date(Date.now() - day * 86_400_000).toISOString().split('T')
-      try { count += readdirSync(join(home(), 'sessions', ...date.split('-'))).filter((name) => name.endsWith('.jsonl')).length } catch {}
-    }
-    return count
-  }
-  start() { this.on = true; this.join(); this.timer = setInterval(() => (this.link && !this.alone ? this.census() : this.join()), 10_000) }
-  stop() { this.on = false; clearInterval(this.timer); this.link?.close() }
+  start() { this.on = true; this.disk.start(); this.join(); this.timer = setInterval(() => (this.link && !this.alone ? this.census() : this.join()), 10_000) }
+  stop() { this.on = false; this.disk.stop(); clearInterval(this.timer); this.link?.close() }
   refresh() { if (this.connected()) this.join(); for (const id of this.world.raw.keys()) if (id.startsWith('codex:')) this.world.put(id, { can: this.connected() ? can : [] }) }
 
   // ---- the line to Codex
@@ -142,6 +135,7 @@ export class Codex {
       // Everyone shows up at once. What each did follows, latest first.
       const recent = threads.filter((thread) => (thread.recencyAt ?? thread.updatedAt) >= oldest || loaded.has(thread.id))
       for (const thread of recent) this.thread(thread)
+      this.disk.leave(recent.map((thread) => `codex:${thread.id}`))
       for (const thread of recent) {
         if (loaded.has(thread.id)) await this.follow(thread.id)
         else if (this.seen.get(thread.id) !== thread.updatedAt) { this.seen.set(thread.id, thread.updatedAt); await this.history(thread.id) }
@@ -155,7 +149,7 @@ export class Codex {
     const active = thread.status?.type === 'active'
     const known = this.world.get(id)
     this.world.put(id, {
-      app: 'codex', cwd: thread.cwd, boss: thread.parentThreadId ? `codex:${thread.parentThreadId}` : null, kind: thread.agentRole ?? '',
+      app: 'codex', cwd: thread.cwd, fromDisk: false, boss: thread.parentThreadId ? `codex:${thread.parentThreadId}` : null, kind: thread.agentRole ?? '',
       started: thread.createdAt * 1000, can, ...(thread.model && { model: thread.model }),
       phase: active ? 'work' : known?.phase ?? 'done', moved: Math.max(known?.moved ?? 0, thread.updatedAt * 1000),
       ...(thread.name || !known?.task ? { task: short(thread.name || thread.preview || 'Settling in', 56) } : {}),
@@ -196,7 +190,7 @@ export class Codex {
     const words = (parts) => (parts ?? []).filter((part) => part.type === 'text').map((part) => part.text).join('\n')
     switch (item.type) {
       case 'userMessage':
-        if (words(item.content) && !words(item.content).startsWith('<')) this.work.asked(id, words(item.content), t)
+        if (personWords(words(item.content))) this.work.asked(id, personWords(words(item.content)), t)
         for (const part of item.content) if (part.type === 'localImage') this.work.file(id, part.path, t)
         break
       case 'agentMessage': this.quiet.set(thread, item.text); if (item.phase !== 'final_answer') this.work.said(id, item.text, t); break

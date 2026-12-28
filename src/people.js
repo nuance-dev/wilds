@@ -23,13 +23,21 @@ const roles = [
   ['writer', /\b(write|docs?|readme|copy|blog|post|email|translate|article|script|essay|summar)/i],
   ['keeper', /\b(deploy|ci|release|infra|docker|monitor|backup|migrat|upgrade|cron|server|ops|install|update)/i],
 ]
-export function roleFor({ kind = '', task = '', helpers = 0 }) {
+// What it did says more than what it was asked, once it has done enough.
+function roleFromWork({ read = 0, look = 0, make = 0, words = 0, style = 0, ops = 0, check = 0 } = {}) {
+  const made = make + words + style + ops
+  if (made + read + look + check < 5) return null
+  if (check >= 2 && check >= made) return 'judge'
+  if (!made) return read + look >= 5 ? 'scout' : null
+  if (words >= made * 0.6) return 'writer'
+  if (style >= made * 0.5) return 'painter'
+  if (ops >= made * 0.5) return 'keeper'
+  return read + look > made * 12 ? 'scout' : null
+}
+export function roleFor({ kind = '', task = '', helpers = 0, did }) {
   if (helpers >= 3) return 'lead'
-  for (const text of [kind, task]) {
-    const hit = roles.find(([, test]) => test.test(text))
-    if (hit) return hit[0]
-  }
-  return 'maker'
+  const from = (text) => roles.find(([, test]) => test.test(text))?.[0]
+  return from(kind) ?? roleFromWork(did) ?? from(task) ?? 'maker'
 }
 
 export function rankFor({ role, praise = 0, scold = 0, turns = 0 }) {
