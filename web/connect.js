@@ -2,7 +2,13 @@
 const $ = (id) => document.getElementById(id)
 const make = (tag, text, more = {}) => Object.assign(document.createElement(tag), { textContent: text ?? '' }, more)
 const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((reply) => { if (!reply.ok) throw new Error(); return reply.json() })
-const enter = () => { location.href = '/index.html' }
+// Going in: the words leave, the eye lifts to the horizon, and the world's page goes on with the same sea.
+const enter = (to = '/index.html') => {
+  if (window.sea?.still !== false) { location.href = to; return }
+  document.documentElement.classList.add('in')
+  sea.rise()
+  setTimeout(() => { location.href = to }, 420)
+}
 const tidy = $('tidy').querySelector('input')
 const off = new Set()       // apps the person switched off before connecting
 let setup
@@ -53,7 +59,7 @@ async function change(want, words) {
 
 $('go').onclick = async () => {
   const here = setup.apps.filter((app) => app.state !== 'missing')
-  if (!here.length) { location.href = '/index.html?demo'; return }
+  if (!here.length) { enter('/index.html?demo'); return }
   $('go').disabled = true
   const trouble = []
   for (const app of here.filter((one) => one.state === 'off' && !off.has(one.id))) {
@@ -68,7 +74,7 @@ $('go').onclick = async () => {
   if (!trouble.length) return enter()
   $('note').textContent = trouble.join(' ')
   $('go').textContent = 'Enter'
-  $('go').onclick = enter
+  $('go').onclick = () => enter()
 }
 
 try {
