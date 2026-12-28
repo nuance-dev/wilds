@@ -2,7 +2,7 @@
 import { F, H, W, fade, lerp, mix, noise, rng, wave } from './pen.js';
 import { SNIPS } from './snips.js';
 
-const THEMES = [
+export const THEMES = [
   { bg: '#1b2024', side: '#15191c', ink: '#e6e3da', dim: '#6d777d', key: '#e8a45c', str: '#9dc48a', num: '#7fc1cf', fn: '#f0d58a', hot: '#262d32' },
   { bg: '#fbf9f3', side: '#f0ece2', ink: '#2f3133', dim: '#a5a298', key: '#b4452f', str: '#4b7f4f', num: '#2f6f94', fn: '#7a5a14', hot: '#f1ebda' },
   { bg: '#10253a', side: '#0c1d2f', ink: '#dfe9ef', dim: '#5c7a92', key: '#ff9e7a', str: '#a5d6a0', num: '#f4cf73', fn: '#7fd0e6', hot: '#17324c' },
@@ -10,7 +10,7 @@ const THEMES = [
 ];
 const KEYS =
   /(\/\/.*|#(?![0-9a-fA-F]{3}).*|--.*)|("[^"]*"|'[^']*'|`[^`]*`)|\b(const|let|var|function|return|import|export|from|class|if|else|for|while|of|in|await|async|new|def|self|pub|fn|use|struct|match|test|expect|select|where|group|by|order|vec2|vec3|float|uniform|void|None|True|False|true|false|and|or|not|mut|impl|enum|with|as|join|on)\b|(#[0-9a-fA-F]{3,6}|\b\d[\d.]*\b)|([A-Za-z_]\w*)(?=\()/g;
-function ink(p, s, x, y, size, T) {
+export function ink(p, s, x, y, size, T) {
   if (size * p.k < 3.4) {
     const n = s.length - s.trimStart().length;
     p.text(s.trimStart(), x + n * size * 0.6, y, size, /^\s*(\/\/|#)/.test(s) ? T.dim : T.ink, { f: F.mono });

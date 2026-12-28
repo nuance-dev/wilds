@@ -5,7 +5,10 @@ const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/>
 
 // How big it wants to be: a shape to fit, or a reading page that fills the height.
 export const isPicture = ({ kind, demo, src }) => kind === 'image' || !!demo && !src && kind !== 'work' && kind !== 'video'
-export function sizeOf({ kind, w, h, text, demo, src }) {
+// pages laid out once, shown whole
+const WHOLE = new Set(['sorrel', 'lintel', 'tansy'])
+export function sizeOf({ kind, w, h, text, demo, src, work }) {
+  if (WHOLE.has(work)) return { w: 1920, h: 1200, grow: 2 }
   if (isPicture({ kind, demo, src })) return { w: w || 1600, h: h || 1000, grow: 2 }
   if (kind === 'video' || !kind) return { w: w || 1600, h: h || 900 }
   if (kind === 'page' || kind === 'work') return { fill: true }

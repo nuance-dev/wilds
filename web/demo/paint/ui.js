@@ -172,7 +172,7 @@ function studio(p, col, floor = 660) {
 }
 
 // ---- a phone, and what may be on it (each screen is 400 x 860)
-function phone(p, x, y, s, screen, dark) {
+export function phone(p, x, y, s, screen, dark) {
   p.at(x, y, s, 0, () => {
     p.sheet('#1a1b1e', -13, -13, 426, 886, 66, 1.6);
     p.clip(0, 0, 400, 860, 54, () => {
@@ -431,8 +431,8 @@ export const ui = {
   inbox(p, d) {
     p.fill('#f6f4ee');
     p.fill('#ebe7dd', 0, 0, 470, H);
-    const N = ['Order 1204', 'Order 1187', 'Order 1190', 'Order 1211', 'Order 1165', 'Order 1213'],
-      Q = [
+    const N = d.who || ['Order 1204', 'Order 1187', 'Order 1190', 'Order 1211', 'Order 1165', 'Order 1213'],
+      Q = d.asks || [
         'Is the switch on the left?',
         'It arrived in two pieces',
         'Can I bring it back?',

@@ -1,4 +1,4 @@
-// Five projects. A topic is [role, task, log, shots, ask?]; {name} picks from `words`, {n:3-40} a number that
+// Four projects. A topic is [role, task, log, shots, ask?]; {name} picks from `words`, {n:3-40} a number that
 // stays the same for that one agent. A shot is [kind, title, words and numbers for the painter].
 export const game = {
   id: 'dunes',
@@ -13,15 +13,7 @@ export const game = {
     sound: ['sand', 'the scarf', 'landing', 'distant bells', 'the big gust', 'sliding'],
   },
   lead: ['Playing everyone’s build', 'Choosing what to cut', 'Making it one game', 'Sending three back'],
-  teams: [
-    'Game',
-    14,
-    ['glide', 'play', 'phone', 'level'],
-    [
-      ['Levels', 20, ['level', 'storm', 'sand']],
-      ['Sound', 14, ['noise', 'tune']],
-    ],
-  ],
+  teams: ['Game', 20, ['glide', 'play', 'level', 'phone', 'storm', 'noise', 'sand']],
   topics: {
     glide: [
       'maker',
@@ -66,16 +58,6 @@ export const game = {
       ],
       ['Players quit at {dune}. Make it easier?', 'Easier', 'Keep it hard', '{p}% stop there. Those who pass play twice as long.'],
     ],
-    falls: [
-      'judge',
-      'Finding out why they fall at {dune}',
-      ['Watched {n:90-400} runs', 'They look at the sun', 'Moved the sun', 'Falls down by a third', 'One player just likes falling'],
-      [
-        ['falls', 'All falls', { title: 'They fall at {dune}', sub: '{n} runs, last night' }],
-        ['hump', 'How long a run lasts', { say: 'Most runs end at {dune}', mark: 'finished', x: ['0', '2', '4 min'], tail: 1, cut: 0.78 }],
-        ['falls', 'After moving the sun', { title: 'A third fewer now', mark: 'better, not gone' }],
-      ],
-    ],
     play: [
       'judge',
       'Playing it {n:400-2000} times',
@@ -107,63 +89,6 @@ export const game = {
         ],
       ],
     ],
-    things: [
-      'painter',
-      'Hiding {n:5-40} lights in {dune}',
-      ['Too easy', 'Put 3 in the air', 'One is a secret', 'Someone found the secret'],
-      [
-        ['level', 'Lights in {dune}', { day: '{day}' }],
-        [
-          'heat',
-          'Which are found',
-          { at: [2, 3, 3, 1.1], say: 'Nobody looks up', cols: ['start', '1 min', '2 min', '3 min', 'end'], rows: ['sky', 'high', 'low', 'sand'] },
-        ],
-        ['frame', 'A trail to follow', { day: '{day}', where: '{dune}', fly: 210 }],
-      ],
-    ],
-    story: [
-      'writer',
-      'Writing the {n:3-9} words between levels',
-      ['Cut 40 words', 'Read them aloud', 'Only 5 are needed', 'Kept the one about home'],
-      [
-        ['heads', 'Before {dune}', { list: ['The wind remembers', 'Run until the sand sings', 'Home is the other way', 'Do not look down yet'] }],
-        ['frame', 'On the screen', { say: 'The wind remembers', where: '{dune}' }],
-      ],
-      ['Say anything at all between levels?', 'Five words', 'Nothing', 'Players skip it, but the ones who read it stay.'],
-    ],
-    night: [
-      'painter',
-      'Painting {dune} by night',
-      ['Tried 14 blues', 'Moon was too big', 'Made it bigger', 'You can see the edge now', 'Matched the dusk level'],
-      [
-        ['ramps', 'Night colours', { tint: '#39406f', say: 'nothing darker than this' }],
-        ['level', '{dune} at night', { day: 'night' }],
-        ['frame', '{dune}, night', { day: 'night', where: '{dune}' }],
-      ],
-      ['Ship the night level today?', 'Ship', 'One more pass', 'It runs well. The arch is still plain.'],
-    ],
-    nightfind: [
-      'judge',
-      'Checking you can see {dune} at night',
-      ['Dimmed my screen', 'Lost the edge twice', 'Asked for a rim of light', 'Now I can'],
-      [
-        ['frame', 'In sunlight, on a bus', { day: 'night', where: 'Screen at 20%' }],
-        ['before', 'Edge of the dune', { a: 'Rim light', b: 'One pixel, warm', say: 'Falls at night down by half' }],
-        [
-          'lines',
-          'Falls each night',
-          {
-            say: 'The rim light halved the falls',
-            lines: [
-              { name: 'night', from: 61, to: 29, bend: 0.6 },
-              { name: 'day', from: 27, to: 25 },
-            ],
-            unit: '%',
-            x: ['Mon', 'Thu', 'Sun'],
-          },
-        ],
-      ],
-    ],
     storm: [
       'painter',
       'Making the storm at {dune}',
@@ -172,20 +97,6 @@ export const game = {
         ['frame', 'Storm, too thick', { day: 'storm', where: '{dune}' }],
         ['code', 'wind.js', { snip: 'wind', say: 'the third is the big one' }],
         ['frame', 'Storm, {dune}', { day: 'storm', where: '{dune}', say: 'Hold on' }],
-      ],
-    ],
-    wind: [
-      'maker',
-      'Writing the wind for {dune}',
-      ['Gusts come in threes', 'Players learned it in 2 min', 'Nobody was told', 'Smoothed the ends'],
-      [
-        ['code', 'wind.js', { snip: 'wind' }],
-        [
-          'lines',
-          'One minute of wind',
-          { say: 'Two small, then a big one', lines: [{ name: 'wind', from: 30, to: 40, wob: 0.3 }], x: ['0', '30', '60 s'] },
-        ],
-        ['diff', 'Gusts in threes', { snip: 'wind' }],
       ],
     ],
     sand: [
@@ -197,26 +108,6 @@ export const game = {
         ['diff', 'Light on the sand', { snip: 'sand' }],
         ['frame', 'Sand at {day}', { day: '{day}', fly: 20 }],
       ],
-    ],
-    sky: [
-      'painter',
-      'Choosing the sky over {dune} at {day}',
-      ['Tried 9 skies', 'Kept the quiet one', 'Sun sits lower', 'Matches the poster'],
-      [
-        ['ramps', 'Sky at {day}', { tint: '#d9694f', say: 'this one, for {dune}' }],
-        ['frame', 'Sky at {day}', { day: '{day}', where: '{dune}' }],
-      ],
-    ],
-    scarf: [
-      'painter',
-      'Drawing the scarf, turn {n:2-18}',
-      ['18 frames', 'It leads the turn', 'Longer by a hand', 'It settles late'],
-      [
-        ['sprites', 'Turn {n}', { note: 'Too stiff' }],
-        ['sprites', 'Turn {n}, looser', { note: 'It leads the turn' }],
-        ['frame', 'In the game', { fly: 170 }],
-      ],
-      ['Can players choose their scarf colour?', 'Yes', 'Always red', 'Red reads best at night. Everyone asks for green.'],
     ],
     phone: [
       'keeper',
@@ -232,32 +123,6 @@ export const game = {
         ['phone', '{phone}, now', { fps: 60, phone: '{dune}, dusk', note: 'Shadow drawn once, not 12 times' }],
       ],
     ],
-    load: [
-      'keeper',
-      'Starting {dune} in 1.{n:1-9} seconds',
-      ['It took 11', 'Loads the first dune only', 'The rest while you run', 'You never wait'],
-      [
-        [
-          'bars',
-          'What you wait for',
-          {
-            say: 'The sounds were most of the wait',
-            rows: [
-              ['sounds', 6.1],
-              ['levels', 2.7],
-              ['pictures', 1.4],
-              ['code', 0.6],
-            ],
-            unit: ' s',
-          },
-        ],
-        [
-          'term',
-          'Start, cold',
-          { run: 'start --cold', out: ['first dune | 0.4 s', 'scarf | 0.1 s', 'play | 1.3 s', '+rest while running', '>1.3 s'] },
-        ],
-      ],
-    ],
     noise: [
       'maker',
       'Recording {sound}',
@@ -266,16 +131,6 @@ export const game = {
         ['heard', '{sound}, take {n:2-30}', { say: 'the crunch' }],
         ['wavef', '{sound}', { say: 'Take {n}, rice' }],
         ['eq', '{sound}', { say: 'Softer at the top' }],
-      ],
-    ],
-    tune: [
-      'maker',
-      'Writing music for {dune}',
-      ['Three notes', 'Drums only when you fly', 'Took the drums out', 'Put them back quietly'],
-      [
-        ['score', 'For {dune}', { how: 'As if from far away', say: 'only when flying' }],
-        ['tracks', '{dune}, layers', {}],
-        ['wavef', '{dune}', { say: 'It follows your speed' }],
       ],
     ],
   },
@@ -294,7 +149,7 @@ export const film = {
     lang: ['Portuguese', 'Finnish', 'Korean', 'Arabic', 'Polish', 'Welsh', 'Hindi'],
   },
   lead: ['Watching it from the start', 'Choosing the better ending', 'Asking for 4 minutes less', 'Keeping it quiet'],
-  teams: ['Film', 24, ['cut', 'grade', 'sea', 'poster', 'script']],
+  teams: ['Film', 24, ['cut', 'grade', 'sea', 'poster', 'script', 'boards', 'music', 'trailer']],
   topics: {
     cut: [
       'maker',
@@ -306,27 +161,6 @@ export const film = {
         ['still', 'Scene {no}, the frame we end on', { scene: '{scene}', light: '{light}' }],
       ],
       ['Scene {no} is {s} seconds too long. Cut it?', 'Cut', 'Keep', 'It is beautiful, and it stops the story.'],
-    ],
-    takes: [
-      'scout',
-      'Choosing the take for scene {no:3-94}',
-      ['Watched {n:14-60} takes', 'Take 9 has the wind', 'Take 11 has her hands', 'Go with 11'],
-      [
-        ['takes', 'Scene {no}', { scene: '{scene}', no: '{no}' }],
-        ['still', 'Take 11', { scene: '{scene}', light: '{light}', say: '' }],
-        ['script', 'What the page says', { note: 'take 11 is kinder' }],
-      ],
-    ],
-    ending: [
-      'maker',
-      'Trying ending {n:2-9}',
-      ['End on the sea', 'End on the lamp', 'Without music', 'Two people cried', 'One laughed'],
-      [
-        ['board', 'Ending {n}', { sub: 'Ending {n} of 9', no: 94 }],
-        ['still', 'Last frame, ending {n}', { scene: 'shore', light: '{light}', say: '' }],
-        ['edit', 'Ending {n}', { scene: 'shore', light: '{light}', no: 94, note: 'Without music' }],
-      ],
-      ['End on the sea or on the lamp?', 'The sea', 'The lamp', 'People stayed in their seats longer with the lamp.'],
     ],
     script: [
       'writer',
@@ -348,16 +182,6 @@ export const film = {
         ['still', 'As shot', { scene: '{scene}', light: '{light}' }],
       ],
     ],
-    stormcut: [
-      'maker',
-      'Cutting wave {n:2-30} of the storm',
-      ['Shorter shots', 'Now I am seasick', 'Held one for 9 seconds', 'That is the one'],
-      [
-        ['takes', 'Storm, wave {n}', { scene: 'storm', no: 41 }],
-        ['edit', 'Storm', { scene: 'storm', light: 'storm', no: 41, note: 'One long shot in the middle' }],
-        ['still', 'Wave {n}', { scene: 'storm', light: 'storm' }],
-      ],
-    ],
     grade: [
       'painter',
       'Grading scene {no:3-94}',
@@ -368,25 +192,6 @@ export const film = {
         ['still', 'Scene {no}, graded', { scene: '{scene}', light: '{light}', say: '' }],
       ],
       ['Darker or as it is for scene {no}?', 'Darker', 'Leave it', 'In a bright room the pier nearly disappears.'],
-    ],
-    match: [
-      'judge',
-      'Matching scene {no:3-94} to the one before',
-      ['Sea was two colours', 'Same sea now', 'Clouds jump, slightly', 'Nobody will see it'],
-      [
-        ['grade', 'Scene {no}, matched', { scene: '{scene}', light: '{light}', look: 'Same sea' }],
-        [
-          'heat',
-          'Light through the film',
-          {
-            at: [7, 1.5, 3, 3],
-            say: 'It gets darker until minute 70',
-            cols: ['0', '10', '20', '30', '40', '50', '60', '70', '80', '90'],
-            rows: ['sky', 'sea', 'rooms', 'skin'],
-          },
-        ],
-        ['takes', 'All neighbours', { scene: '{scene}', no: '{no}' }],
-      ],
     ],
     sea: [
       'maker',
@@ -407,29 +212,6 @@ export const film = {
         ['score', 'Scene {no}', { how: 'Barely', say: 'only one note' }],
         ['tracks', 'Scene {no}', {}],
         ['still', 'Where it starts', { scene: '{scene}', light: '{light}' }],
-      ],
-    ],
-    subs: [
-      'writer',
-      'Subtitling it in {lang}',
-      ['{n:200-990} lines', 'The joke does not travel', 'Found another joke', 'Two lines are too fast'],
-      [
-        [
-          'sheet',
-          'Lines in {lang}',
-          {
-            cols: ['Line', 'In', 'Out', 'A second'],
-            rows: [
-              ['Then listen.', '01:02', '01:04', '6'],
-              ['Count them again.', '01:09', '01:11', '9'],
-              ['You said an hour.', '01:15', '01:16', '17'],
-              ['He left the lamp on.', '01:21', '01:24', '7'],
-              ['It was never the storm.', '01:30', '01:33', '8'],
-            ],
-            warn: ['17'],
-          },
-        ],
-        ['still', 'On screen', { scene: '{scene}', light: '{light}' }],
       ],
     ],
     poster: [
@@ -758,180 +540,6 @@ export const flood = {
             ],
             unit: ' m',
             x: ['1 Nov', '3 Nov', '5 Nov'],
-          },
-        ],
-      ],
-    ],
-  },
-};
-
-export const sky = {
-  id: 'sky',
-  name: 'Night sky',
-  kind: 'science',
-  look: 'sky',
-  tint: '#4b4f8c',
-  words: {
-    field: ['field 2210', 'field 1874', 'field 3051', 'field 4419', 'field 907', 'field 5120', 'field 6033', 'field 1188'],
-    thing: ['a slow dot', 'a faint pair', 'something orange', 'a dot with a tail', 'a quick one', 'two dots, or one'],
-  },
-  lead: ['Deciding what is worth a night', 'Throwing out satellites', 'Comparing three nights', 'Asking for one more look'],
-  teams: ['Sky', 20, ['dot', 'clean', 'name', 'path']],
-  topics: {
-    dot: [
-      'scout',
-      'Following {thing} in {field}',
-      ['Moved 4″ in an hour', 'Not a satellite', 'Lost it in cloud', 'There it is again', 'Not in any list'],
-      [
-        ['stars', '{field}, 22:10', { say: 'here', num: '{thing}' }],
-        ['stars', '{field}, 23:10', { trail: 1 }],
-        [
-          'lines',
-          'Where it went',
-          {
-            say: 'It moves like something close',
-            lines: [
-              { name: 'the dot', from: 0, to: 16, wob: 0.01 },
-              { name: 'stars', from: 0, to: 0.4, wob: 0.01 },
-            ],
-            unit: '″',
-            max: 20,
-            x: ['22:00', '00:00', '02:00'],
-          },
-        ],
-        ['orbit', 'If it goes round the sun', {}],
-      ],
-      ['One dot moved in {field}. Look again tonight?', 'Look again', 'Skip it', 'It costs 40 minutes of the plan.'],
-    ],
-    path: [
-      'maker',
-      'Working out the path of dot {n:3-90}',
-      ['3 nights are enough', '6.2 years a turn', 'It misses us', 'By a lot', 'Checked it by hand'],
-      [
-        ['orbit', 'Dot {n}', { say: '{y:3-9} years a turn', note: 'Misses us by {m:8-40} moons' }],
-        [
-          'term',
-          'Path of dot {n}',
-          { run: 'path {n} --nights 3', out: ['+night 1 fits', '+night 2 fits', '+night 3 fits', 'closest | {m} moons', '>it misses us'] },
-        ],
-      ],
-    ],
-    skycode: [
-      'maker',
-      'Finding dots in {field} {x:2-9} times faster',
-      ['Compares 4 photos at once', 'Birds are not planets', 'Fixed the birds', '60,000 photos a night'],
-      [
-        ['code', 'moving.py', { snip: 'sky' }],
-        ['diff', 'Ask all four photos', { snip: 'sky' }],
-        [
-          'bars',
-          'What it found last night',
-          {
-            say: 'Mostly satellites. Two that are not',
-            rows: [
-              ['satellites', 611],
-              ['planes', 84],
-              ['known rocks', 40],
-              ['birds', 9],
-              ['new', 2],
-            ],
-            best: 4,
-          },
-        ],
-      ],
-    ],
-    clean: [
-      'keeper',
-      'Cleaning {n:900-9000} photos of {field}',
-      ['Took out the moon', 'One hot pixel', 'Dust on the mirror', 'Sent a photo of the dust'],
-      [
-        ['stars', '{field}, as it came', { say: 'dust, not a star', num: 'top left' }],
-        ['stars', '{field}, clean', { say: 'now you see it', num: 'as faint as a candle on the moon' }],
-        ['hump', 'How sharp each photo is', { say: 'Cloud ruined 1 in 6', mark: 'thrown away', x: ['sharp', '', 'soft'] }],
-      ],
-      ['Delete 40 GB of cloudy photos?', 'Allow', 'Keep them', 'Nobody has opened them since March.', 'allow'],
-    ],
-    planet: [
-      'judge',
-      'Checking a dip in star {n:100-990}',
-      ['Dims every 9 days', 'Not a spot', 'Not a second star', 'Looks like a planet'],
-      [
-        ['dip', 'Star {n}', {}],
-        ['spectrum', 'Its light', { say: 'There is water in its light' }],
-        [
-          'sources',
-          'Could it be something else?',
-          {
-            say: 'Four other stories, none fit',
-            list: [
-              ['A dark spot', 'Would drift. It does not', 'no'],
-              ['A second star', 'Dip is too shallow', 'no'],
-              ['Our own camera', 'Neighbours stay bright', 'no'],
-              ['A planet', 'Every 9.1 days, always the same', 'yes'],
-            ],
-          },
-        ],
-      ],
-      ['Star {n} may have a planet. Tell other telescopes?', 'Send it', 'Wait', 'If we wait, someone else may see it on Thursday.'],
-    ],
-    name: [
-      'writer',
-      'Naming what we found in {field}',
-      ['No heroes', 'No more swans', 'Asked a school', 'They chose "Button"'],
-      [
-        ['heads', 'Names for {thing}', { list: ['Button', 'Little Lantern', 'Gravel', 'The Late One'] }],
-        ['stars', 'Button', { say: 'Button', num: 'named by a school' }],
-      ],
-      ['Call it "Button"?', 'Yes', 'Ask again', 'A class of nine-year-olds voted, 21 to 4.'],
-    ],
-    orbit: [
-      'maker',
-      'Planning tonight for {field}',
-      ['Moon sets at 1', 'Clouds at 2', 'Moved it to 4', 'Room for one more'],
-      [
-        [
-          'heat',
-          'Tonight',
-          {
-            at: [7.5, 2, 1.6, 3],
-            say: 'Best sky from 03 to 05',
-            cols: ['21', '22', '23', '00', '01', '02', '03', '04', '05'],
-            rows: ['north', 'east', 'south', 'west', 'above'],
-          },
-        ],
-        [
-          'sheet',
-          'Tonight, by the hour',
-          {
-            cols: ['Field', 'Start', 'Photos', 'Why'],
-            rows: [
-              ['2210', '21:40', 60, 'the dot'],
-              ['907', '22:50', 40, 'new'],
-              ['4419', '01:10', 90, 'the dip'],
-              ['1188', '03:00', 120, 'dark sky'],
-              ['3051', '04:40', 60, 'last look'],
-            ],
-          },
-        ],
-      ],
-      ['Clouds at 2. Move the plan to 4?', 'Move it', 'Keep 2', 'At 4 the dot is low, but the sky is clear.'],
-    ],
-    report: [
-      'writer',
-      'Writing up what night {n:12-190} found',
-      ['One page', 'Started with the dot', 'Took out "novel"', 'Added how sure we are'],
-      [
-        ['paper', 'A slow dot, seen three times', { by: 'Draft for the others', say: 'say how sure we are' }],
-        [
-          'doc',
-          'Last night',
-          {
-            head: 'Two new things, one of them odd',
-            body: [
-              'We took 60,214 photos and kept 51,002.',
-              '*Two dots are in no list.*',
-              'One goes round the sun every six years. We are not sure of the other.',
-            ],
           },
         ],
       ],

@@ -11,10 +11,11 @@ import { words } from './paint/words.js';
 import { ui } from './paint/ui.js';
 import { food, house, music } from './paint/home.js';
 import { hands } from './paint/hand.js';
+import { product } from './paint/product.js';
 import { loaded } from './paint/cast.js';
 import { look } from './previews.js';
 
-const all = { ...film, ...game, ...data, ...science, ...maps, ...code, ...words, ...ui, ...house, ...music, ...food, ...hands };
+const all = { ...film, ...game, ...data, ...science, ...maps, ...code, ...words, ...ui, ...house, ...music, ...food, ...hands, ...product };
 // a project's own live picture, and what stands in for it until the shader is ready
 const INSTEAD = {
   map: 'flood',

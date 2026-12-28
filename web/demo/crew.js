@@ -339,7 +339,7 @@ export function makeCrew({ seed, size, now }) {
 
   // the few who need you, many of them with the same kind of question
   const want =
-    'hand.fingers:bolt hand.fingers.printing:bed hand.fingers.printing:bed hand.colours:vote shop:supplier compiler:bug market:permit bus.rider-app.tickets:ticket shop:pay wheat:contract shop:back bakery:site market:offer flood:warn tide:grade letter:solo';
+    'hand.fingers:bolt hand.fingers.printing:bed hand.colours:vote sorrel:pr sorrel:deck sorrel:tax lintel:map compiler:bug lintel:listing tansy:rule bus.rider-app.tickets:ticket tansy:book shop:pay flood:warn tide:grade letter:solo';
   let open = Math.max(2, Math.round(Math.min(1, 0.35 + k) * 14));
   for (const w of want.split(' ')) {
     if (!open) break;

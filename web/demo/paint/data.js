@@ -1,9 +1,13 @@
 // Charts that say what they found, and spreadsheets with real numbers in them.
 import { F, H, W, clamp, fade, lerp, mix, noise, rng, smooth, wave } from './pen.js';
+import { BRANDS } from './brands.js';
 
 // a few chart houses, so that forty charts do not look like one
 const house = (p, d) => {
-  const t = d.tint;
+  const t = d.tint,
+    B = BRANDS[d.about];
+  // a company keeps to its own letters and colours, light or dark
+  if (B) return p.seed % 4 ? { bg: B.paper, ink: B.ink, dim: mix(B.ink, B.paper, 0.45), rule: mix(B.ink, B.paper, 0.9), face: B.big, w: 680 } : { bg: B.night?.bg || B.ink, ink: '#ffffff', dim: mix(B.soft, B.ink, 0.35), rule: mix(B.ink, '#ffffff', 0.16), face: B.big, w: 680, dark: true };
   return [
     { bg: mix(t, '#ffffff', 0.82), ink: mix(t, '#10140f', 0.86), dim: mix(t, '#5d6664', 0.7), rule: mix(t, '#ffffff', 0.66), face: F.ui, w: 650 },
     { bg: '#f7edda', ink: '#2b2520', dim: '#8d8273', rule: '#e6d9c0', face: F.serif, w: 600 },
@@ -244,7 +248,7 @@ export const data = {
     const row = (r, j, o = {}) => {
       if (j > 0 && j % 2 && j < 99) p.fill(mix(g, '#ffffff', 0.93), 64, y, W - chart - 64, rh);
       r.forEach((v, i) => {
-        const num = i > 0 && (typeof v === 'number' || /^[-+]?[£€$]?[\d.,]+\s?[a-z%°]*$/i.test(v)),
+        const num = i > 0 && (typeof v === 'number' || /^[-+−]?[£€$]?[\d.,]+\s?[a-z%°²]*$/i.test(v)),
           s = typeof v === 'number' ? v.toLocaleString('en') : v;
         if (d.warn && i === r.length - 1 && d.warn.includes(s)) p.box(mix('#e2603a', '#ffffff', 0.78), X(i) + 6, y + 6, cw - 12, rh - 12, 6);
         p.text(s, num ? X(i) + cw - 20 : X(i) + 18, y + rh * 0.66, Math.min(34, rh * 0.46), o.col || (i ? '#2b302d' : '#111513'), {

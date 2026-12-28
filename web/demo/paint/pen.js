@@ -13,6 +13,11 @@ export const F = {
   cond: '"Demo Condensed", "Arial Narrow", sans-serif',
   hand: '"Demo Hand", cursive',
   young: '"Demo Young", Georgia, serif',
+  funnel: '"Demo Funnel", "Host Grotesk", sans-serif',
+  instrument: '"Demo Instrument", "Host Grotesk", sans-serif',
+  rethink: '"Demo Rethink", "Host Grotesk", sans-serif',
+  bricolage: '"Demo Bricolage", "Host Grotesk", sans-serif',
+  schibsted: '"Demo Schibsted", "Host Grotesk", sans-serif',
 };
 // a picture painted before its letters arrive would keep the wrong ones, so wait for them, but not for ever
 export async function loadFonts() {
@@ -20,6 +25,8 @@ export async function loadFonts() {
   const at = (f) => `url(${new URL(f, import.meta.url)}) format("woff2")`;
   const list = Object.entries(files).map(([n, f]) => new FontFace('Demo ' + n, at(`../fonts/${f}.woff2`), { weight: '200 800' }));
   list.push(new FontFace('Demo Serif', at('../fonts/serif-italic.woff2'), { style: 'italic', weight: '200 800' }));
+  for (const f of ['bricolage', 'schibsted', 'funnel', 'instrument', 'rethink'])
+    list.push(new FontFace(`Demo ${f[0].toUpperCase()}${f.slice(1)}`, at(`../works/fonts/${f}.woff2`), { weight: '200 800' }));
   list.push(new FontFace('Host Grotesk', at('../../fonts/host.woff2'), { weight: '300 800' }));
   const all = Promise.allSettled(list.map((f) => f.load().then(() => (globalThis.document || self).fonts.add(f))));
   await Promise.race([all, new Promise((done) => setTimeout(done, 2500))]);
@@ -141,6 +148,7 @@ export class Pen {
     this.seed = hash(String(shot.seed ?? shot.id)) >>> 1;
     this.r = rng(this.seed);
     this.font = '';
+    this.face = this.big = F.ui;
   }
   pick(list) {
     return list[Math.floor(this.r() * list.length)];
@@ -225,7 +233,8 @@ export class Pen {
     this.line(col, pts, lw);
     this.c.setLineDash([]);
   }
-  set(size, { f = F.ui, w = 450, i = false } = {}) {
+  // a brand brings its own letters: `face` for words, `big` for what is large and heavy
+  set(size, { w = 450, i = false, f = w > 630 && size > 25 ? this.big : this.face } = {}) {
     const font = `${i ? 'italic ' : ''}${w} ${size}px ${f}`;
     if (font !== this.font) this.c.font = this.font = font;
   }

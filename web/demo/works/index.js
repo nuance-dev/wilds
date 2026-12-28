@@ -18,8 +18,13 @@ const list = {
   map: ['Flood map', 'map'],
   research: ['Do night buses pay?', 'research'],
   document: ['How to bring back a river', 'document'],
+  sorrel: ['Sorrel', 'website'],
+  lintel: ['Lintel', 'app'],
+  tansy: ['Tansy', 'slide'],
 };
 
+// Pages of today's companies: a still picture until they are opened (pages.js)
+const PAGES = ['sorrel', 'lintel', 'tansy'];
 const PHOTOS = ['hand', 'film', 'house', 'website', 'map'];
 export const NEAR = 1.03;
 
@@ -28,9 +33,9 @@ export const works = Object.fromEntries(
     let mod = null,
       wait = null,
       warm = null,
-      alive = !PHOTOS.includes(name),
+      alive = !PHOTOS.includes(name) && !PAGES.includes(name),
       photo = null;
-    const load = () => (wait ||= import(`./${name}.js`).then(async (m) => (await m.ready?.(), (mod = m))));
+    const load = () => (wait ||= import(PAGES.includes(name) ? './pages.js' : `./${name}.js`).then(async (m) => ((m = m[name] || m), await m.ready?.(), (mod = m))));
     // films take their time: there the picture itself is alive
     const wake = () =>
       (warm ||= load().then(async (m) => {
@@ -52,16 +57,16 @@ export const works = Object.fromEntries(
         },
         // until then a giant shows it moving: a short film that begins with the photograph
         get film() {
-          return alive ? null : new URL(`first/${name}.mp4`, import.meta.url).href;
+          return alive || PAGES.includes(name) ? null : new URL(`first/${name}.mp4`, import.meta.url).href;
         },
         ready: () => (alive ? load() : (load(), shown().decode())),
         still(ctx, w, h, t = 0) {
           if (!alive) {
-            if (window.__still) wake();
+            if (window.__still && !PAGES.includes(name)) wake();
             const p = shown();
             if (!p.naturalWidth) return false;
             // looked at from close by, it comes a little nearer while the piece itself gets ready
-            const near = w < 900 ? 1 : 1 + (NEAR - 1) * (1 - Math.exp(-t / 3)),
+            const near = w < 900 || PAGES.includes(name) ? 1 : 1 + (NEAR - 1) * (1 - Math.exp(-t / 3)),
               k = Math.max(w / p.naturalWidth, h / p.naturalHeight) * near,
               [a, b] = [p.naturalWidth * k, p.naturalHeight * k];
             ctx.imageSmoothingQuality = 'high';
