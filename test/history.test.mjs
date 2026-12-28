@@ -100,6 +100,8 @@ const claudes = new Claude({ world, work, connected: () => false })
 const codexes = new Codex({ world, work, connected: () => false })
 await claudes.scan()
 await codexes.disk.look()
+const recent = structuredClone(world.all())
+world.everyone(true)
 world.all()
 const gallery = new Gallery(world, media)
 for (let i = 0; i < 12; i++) await gallery.step()
@@ -155,6 +157,13 @@ test('someone\'s whole story is there when asked for', () => {
 })
 test('helpers stand with whoever called them, however long ago that began', () => {
   assert.deepEqual([agent(boss).task, agent(quiet).boss, agent(quiet).task, agent(late).task], ['Run the whole launch', boss, 'Check the links', 'Name the boat'])
+})
+test('those who finished long ago wait out of sight, and come back when asked', () => {
+  const seen = (id) => recent.agents.some((one) => one.id === id)
+  const island = recent.projects.find((one) => one.name === 'Site')
+  assert.deepEqual([seen(oldAsk), seen(newAsk), seen(long)], [false, true, true])
+  assert.equal(island.earlier, agents.length - recent.agents.length)
+  assert.ok(agent(oldAsk) && !project('Site').earlier)
 })
 test('tests in a passing folder leave after an hour', () => assert.deepEqual([!!agent(early), !!agent(now1)], [false, true]))
 test('names tell things apart', () => {

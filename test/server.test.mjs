@@ -73,3 +73,19 @@ test('a page an agent redid shows its new look at once', async () => {
   writeFileSync(join(dir, 'a.css'), 'h1{color:green}')
   assert.equal((await ask(css, { 'if-none-match': first.headers.etag })).status, 200)
 })
+
+test('a picture that is being rewritten still arrives whole, in parts or not', async () => {
+  const cookie = await enter(), path = join(mkdtempSync(join(tmpdir(), 'wilds-busy-')), 'busy.png'), key = hub.media.keep(path)
+  let size = 0
+  const redo = setInterval(() => writeFileSync(path, Buffer.alloc((size = (size + 77_777) % 900_000) + 1, 7)), 1)
+  try {
+    writeFileSync(path, 'x')
+    for (let i = 0; i < 60; i++) {
+      const { status, headers, text } = await ask(`/media/${key}`, { cookie })
+      assert.deepEqual([status, text.length], [200, Number(headers['content-length'])])
+    }
+  } finally { clearInterval(redo) }
+  writeFileSync(path, '0123456789')
+  const some = await ask(`/media/${key}`, { cookie, range: 'bytes=2-4' })
+  assert.deepEqual([some.status, some.text, some.headers['content-range']], [206, '234', 'bytes 2-4/10'])
+})
