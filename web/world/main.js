@@ -274,7 +274,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
     // whoever says it is done lifts the stone into the light: one for each island from afar, all of them from near
     const raised = new Set();
     for (const a of actors) if (a.stone) { a.stone.most = a.spot.cell.r * 1.5, a.stone.flag = !a.gone && !a.near && a.act === 'claims' && !raised.has(a.dist > 150 ? a.spot.cell.isle : a.spot.cell) ? a.H + .2 : 0; if (a.stone.flag) raised.add(a.dist > 150 ? a.spot.cell.isle : a.spot.cell); }
-    if (sheetNames) sheetNames.block = stones.raised(cam, W, HH);
+    if (sheetNames) sheetNames.sorted ||= () => (dirty = true), sheetNames.block = stones.raised(cam, W, HH);
     for (const a of actors) {
       const S = a.spot, aside = a === open && a.clear, cold = a.gone || COLD.test(a.act) ? 1 : 0, vis = a.seen || (a.gone && sees(a)), up = 1 - a.tuck.v;
       const L = a.px < (map.isles.length > 120 ? 9 : 6) ? 3 : a.px < 10 ? 2 : a.px > 60 && !a.gone ? 0 : 1;
