@@ -285,7 +285,7 @@ export class Stones {
       s.gold += ((q === 'proven' ? 1 : 0) - s.gold) * k * 0.5;
       s.cold += ((q === 'quiet' ? 1 : q === 'rest' ? 0.8 : 0) - s.cold) * k * 0.5; // the light in a stone goes out with its owner
       // from afar only the giants and the stones of the tribes are to be read
-      const far = s.held || s.px > (s.far ? 58 : 48) * dpr ? 0 : 1;
+      const far = s.held || s.air || s.px > (s.far ? 58 : 48) * dpr ? 0 : 1;
       s.far = far;
       s.up = (s.up ?? 1 - far) + (1 - far - (s.up ?? 1 - far)) * k;
       const rise = s.rise * s.up;
