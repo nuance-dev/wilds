@@ -1,13 +1,13 @@
 // The sun, the sky, the haze, the open sea and the film they are seen on. Plain text and numbers, no libraries:
 // sea-worker.js draws its sea with these before the engine is here, and the engine goes on with the very same ones.
-export const SUN = [-0.80, 0.52, 0.10], SUNCOL = [6.9, 5.0, 3.15], EXPOSURE = 1.22, FOV = 24, AIR = [[1, 1, 1], [1, 1, 1], [1, 1, 1]], EDGE = [1750, 4000], CLEAR = 0x9fb4b8;
+export const SUN = [-0.80, 0.38, 0.20], SUNCOL = [8.8, 5.6, 2.95], EXPOSURE = 1.30, FOV = 24, AIR = [[1, 1, 1], [1, 1, 1], [1, 1, 1]], EDGE = [1750, 4000], CLEAR = 0x9fb4b8;
 export const tanAt = () => Math.tan((FOV * Math.PI) / 360);
 /** how the air thickens, for an eye that is d away from what it looks at */
-export const air = (d) => { const k = Math.max(0, Math.min(1, (d - 20) / 60)); return [30 + (d * 1.02 + 6 - 30) * k, .0068 + (.0036 - .0068) * k]; };
+export const air = (d) => { const k = Math.max(0, Math.min(1, (d - 20) / 60)); return [30 + (d * 1.02 + 6 - 30) * k, .0068 + (.0020 - .0068) * k]; };
 export const SKY = /* glsl */`
 vec3 skyCol(vec3 d){ float y=max(d.y,0.); float s=max(dot(d,uSunDir),0.); vec3 c=mix(vec3(1.02,.90,.74),vec3(.30,.50,.80),pow(y,.42)); c+=vec3(1.0,.62,.30)*pow(s,6.)*.55+vec3(1.,.8,.5)*pow(s,60.)*1.6; return c*1.0; }`;
 export const CLOUD = 'float cloud(vec2 p){ return 1.; }';
-export const HAZE = /* glsl */`vec3 haze(vec3 c,vec3 wp){ vec3 v=wp-uCam; float d=length(v); v/=d; float f=1.-exp(-pow(max(d-uHaze.x,0.)*uHaze.y,1.3)); float s=max(dot(v,uSunDir),0.); return mix(c,vec3(.86,.93,.90)+vec3(1.,.62,.30)*pow(s,3.)*.75,f); }`;
+export const HAZE = /* glsl */`vec3 haze(vec3 c,vec3 wp){ vec3 v=wp-uCam; float d=length(v); v/=d; float f=1.-exp(-pow(max(d-uHaze.x,0.)*uHaze.y,1.3)); float s=max(dot(v,uSunDir),0.); float w=v.x*uSunDir.x+v.z*uSunDir.z; return mix(c,mix(vec3(.60,.76,.86),vec3(1.30,1.02,.74),smoothstep(-.75,.75,w))+vec3(1.,.62,.30)*pow(s,3.)*.75,f); }`;
 export const HEAVEN = /* glsl */`vec3 heaven(vec3 v){ float sy=max(v.y,0.); float ss=max(dot(v,uSunDir),0.); vec3 c=mix(vec3(1.10,1.02,.86),vec3(.26,.52,.84),pow(sy,.55))*1.15+vec3(1.,.62,.3)*pow(ss,5.)*.6; vec2 p=v.xz/(max(v.y,0.)+.16); float a=fbm(vec3(p*vec2(.9,2.6)+uTime*.004,1.))*.7+fbm(vec3(p*vec2(2.7,7.)+5.,uTime*.01))*.3; float k=smoothstep(.46,.78,a)*smoothstep(.02,.16,v.y); c=mix(c,vec3(1.35,1.18,1.0)+vec3(1.2,.7,.35)*pow(ss,6.),k*.55); vec3 h=haze(vec3(0),uCam+vec3(v.x,0.,v.z)*3000.); return mix(h,c,smoothstep(-.01,.10,v.y)); }`;
 export const SLOPE = /* glsl */`
 vec2 wslope(vec2 p,float t,float fine){ vec2 s=vec2(0); float a=.030,f=1.1; vec2 d=vec2(.86,.5); for(int i=0;i<5;i++){ float ph=dot(p,d)*f+t*sqrt(f)*1.55+float(i)*1.7; s+=d*a*f*cos(ph+.8*sin(dot(p.yx,d)*f*.43+t*.3)); a*=.60; f*=1.73; d=mat2(.52,.854,-.854,.52)*d; } 
@@ -16,6 +16,6 @@ vec2 wslope(vec2 p,float t,float fine){ vec2 s=vec2(0); float a=.030,f=1.1; vec2
 export const GATHER = /* glsl */ `uniform sampler2D tLight; uniform highp vec4 uLand; uniform float uLight;
 vec3 gather(vec3 c,vec2 p){ if(uLight<=0.) return c; vec2 q=(p-uLand.xy)*uLand.zw; vec2 e=min(q,1.-q); if(min(e.x,e.y)<=0.) return c; float m=texture(tLight,q).r*smoothstep(0.,.06,min(e.x,e.y));
   vec3 n=texture(tNoise,p*.017+uTime*vec2(.0021,.0013)).rgb,n2=texture(tNoise,p.yx*.075-uTime*vec2(.0040,.0031)).rgb; float a=smoothstep(1.-uLight,1.55-uLight*.75,m*.8+(n.r-.5)*.55+(n2.g-.5)*.30+.12); a*=.80+.40*n2.r; return mix(c,vec3(.040,.52,.47),a*.85*smoothstep(0.,.5,m)); }`;
-export const DEEPS = /* glsl */`const vec3 ABS=vec3(.62,.140,.085); const vec3 DEEP=vec3(.006,.090,.125);`;
+export const DEEPS = /* glsl */`const vec3 ABS=vec3(.62,.140,.085); const vec3 DEEP=vec3(.006,.050,.070);`;
 export const AGX = /* glsl */`vec3 agx(vec3 c){ const mat3 A=mat3(.842479062253094,.0423282422610123,.0423756549057051,.0784335999999992,.878468636469772,.0784336,.0792237451477643,.0791661274605434,.879142973793104); const mat3 B=mat3(1.19687900512017,-.0528968517574562,-.0529716355144438,-.0980208811401368,1.15190312990417,-.0980434501171241,-.0990297440797205,-.0989611768448433,1.15107367264116); c=A*c; c=clamp(log2(max(c,1e-10)),-12.47393,4.026069); c=(c+12.47393)/16.5; vec3 x=c*c,y=x*x; c=15.5*y*x-40.14*y*c+31.96*y-6.868*x*c+.4298*x+.1191*c-.00232;
         float l=dot(c,vec3(.2126,.7152,.0722)); c=pow(max(c,0.),vec3(1.36,1.36,1.37)); l=dot(c,vec3(.2126,.7152,.0722)); c=l+(c-l)*1.24; return B*c; }`;

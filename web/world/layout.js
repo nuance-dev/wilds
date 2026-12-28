@@ -1,5 +1,6 @@
-// From the list of projects to a map: every project an island, every project inside it a headland of its own, every handful of agents a clearing.
-import { rng } from './util.js';
+// From the list of projects to a map: every project a small cluster of isles, every project inside it an isle of its own, every handful of agents a level place on it.
+import { rng, hash } from './util.js';
+import { makeLand, noise, formsFor, tinyFor } from './land.js';
 import { FEW, stoneOf, roomOf } from './size.js';
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 // rock: two beds, a rust, a dark, a lichen. stone: which blocks it is built of. grow: what stands there
@@ -7,7 +8,7 @@ export const CLIMATES = [
   { id: 'highland', rock: [[.27, .205, .145], [.47, .365, .240], [.31, .175, .100], [.17, .165, .165], [.50, .47, .36]], stone: ['bed0', 'bed1', 'bed2'], peak: ['crag0', 'crag1'], rise: 1, tree: 'pine', snow: 9.5, grounds: ['turf', 'snow', 'heather', 'straw', 'fern', 'sand'] },
   { id: 'mesa', rock: [[.33, .115, .055], [.62, .30, .150], [.72, .47, .30], [.19, .065, .04], [.62, .40, .22]], stone: ['butte0', 'butte1'], peak: ['butte0', 'butte1', 'arch'], rise: .85, tree: 'thorn', snow: 99, grounds: ['redsand', 'dry', 'salt', 'redsand', 'dry'] },
   { id: 'lagoon', rock: [[.50, .43, .32], [.74, .66, .52], [.58, .43, .29], [.26, .26, .21], [.35, .38, .20]], stone: ['bed1', 'bed2'], peak: ['arch', 'bed0'], rise: .42, tree: 'palm', snow: 99, grounds: ['jungle', 'sand', 'fern'] },
-  { id: 'basalt', rock: [[.050, .050, .056], [.115, .108, .104], [.17, .095, .060], [.030, .030, .034], [.50, .27, .05]], stone: ['col0', 'col1'], peak: ['crag2'], rise: 1, tree: 'lone', snow: 99, grounds: ['turf', 'ash', 'fern'] },
+  { id: 'basalt', rock: [[.050, .050, .056], [.115, .108, .104], [.17, .095, .060], [.030, .030, .034], [.23, .20, .08]], stone: ['col0', 'col1'], peak: ['crag2'], rise: 1, tree: 'lone', snow: 99, grounds: ['turf', 'ash', 'fern'] },
   { id: 'chalk', rock: [[.60, .57, .48], [.80, .77, .68], [.55, .42, .28], [.30, .30, .30], [.42, .45, .28]], stone: ['bed0', 'butte1'], peak: ['bed1', 'crag1'], rise: .8, tree: 'birch', snow: 99, grounds: ['straw', 'turf', 'heather'] },
   { id: 'granite', rock: [[.21, .20, .20], [.36, .345, .33], [.34, .22, .17], [.10, .10, .11], [.42, .40, .20]], stone: ['bed2', 'col1'], peak: ['crag1', 'crag2'], rise: 1.1, tree: 'birch', snow: 6, grounds: ['snow', 'fern', 'heather'] },
 ];
@@ -20,48 +21,63 @@ export const GROUNDS = {
   jungle: { a: [.030, .075, .015], b: [.115, .200, .035], c: [.56, .47, .32], tuft: 1, tip: [.18, .30, .05], air: '' }, ash: { a: [.040, .038, .040], b: [.095, .088, .084], c: [.20, .17, .15], tuft: 0, tip: [.3, .2, .05], air: 'mist' },
 };
 export const PROP = { lead: 'mast', scout: 'pool', maker: 'hoist', painter: 'menhir', writer: 'page', judge: 'cairn', keeper: 'fire' };
-const ROOM = 2.75, COAST = 2.6;
+const ROOM = 2.75, STEPS = [1, 2, 3, 5, 8, 12, 17, 24, 34, 48, 66, 90], step = (n) => STEPS.find((q) => q >= n) ?? Math.ceil(n / 30) * 30; // land comes in steps, so that one more agent does not reshape a shore
 
-export function layout(team, asp) {
-  const port = asp < 1, cells = [], isles = [], links = [], groups = team.groups.map(() => ({ cells: [], x: 0, z: 0, y: 0, r: 0 }));
-  const order = [...team.projects].sort((a, b) => b.size - a.size);
-  order.forEach((P, pi) => {
-    const r = rng(911 + (P.salt ?? P.id * 37)), cl = CLIMATES[pi % CLIMATES.length], isle = { id: P.key ?? P.id, tint: P.tint, project: P.id, root: P.root, size: P.size, cl, ci: pi % CLIMATES.length, cells: [], x: 0, z: 0, i: pi }; isles.push(isle); const mine = [];
-    const topOf = (g) => { let k = g; while (team.groups[k].parent >= 0 && team.groups[team.groups[k].parent].parent >= 0) k = team.groups[k].parent; return k; };
-    const add = (gid, ang, px, pz, dist) => { const g = team.groups[gid], n = g.members.length, k = Math.max(1, Math.round(n / 11)), own = []; const cx = px + Math.sin(ang) * dist, cz = pz + Math.cos(ang) * dist;
-      for (let i = 0; i < k; i++) { const m = g.members.filter((_, j) => (j === 0 ? 0 : (j - 1) % k) === i), rad = Math.max(1.75, Math.sqrt(m.length * ROOM / Math.PI) + (i === 0 && g.depth > 0 ? .35 : 0)) * lerp(.96, 1.08, r()), a = ang + i * 2.4 + r(), c = { i: -1, g: gid, top: topOf(gid), depth: g.depth, members: m, r: rad, x: cx + Math.sin(a) * i * 1.6, z: cz + Math.cos(a) * i * 1.6, hall: own[0], isle, k: i }; own.push(c); mine.push(c); }
-      const kids = g.kids; kids.forEach((kid, i) => { const A = g.parent < 0 ? lerp(-2.1, 2.1, kids.length > 1 ? i / (kids.length - 1) : .5) : ang + (i - (kids.length - 1) / 2) * 1.3; add(kid, A, cx, cz, 3 + Math.sqrt(team.groups[kid].size) * .9); }); own[0].boss = g.parent >= 0 ? mine.find((c) => c.g === g.parent && c.k === 0) : null; return own; };
-    add(P.root, 0, 0, 0, 0); const root = mine[0];
-    if (pi === 0 && team.chief) { isle.summit = { i: -1, g: -1, top: -1, depth: 0, members: [team.chief.id], r: 3.3, x: 0, z: -9, isle, k: 0, boss: root, chief: 1 }; mine.push(isle.summit); }
-    // the place where the work is shown: right behind the first clearing, so that its people stand before it
-    isle.stone = stoneOf(P.size); isle.court = { few: P.size <= FEW, i: -1, g: -2, top: -2, depth: 0, members: [], r: roomOf(P.size), x: 0, z: -root.r - roomOf(P.size), isle, k: 0, boss: root, court: 1 }; mine.push(isle.court);
-    // let them find their places: near their own, apart from the others
-    const sx = port ? .80 : 1.22, sz = port ? 1.12 : .78, gap = (a, b) => a.court || b.court ? .5 : a.top === b.top ? (a.g === b.g ? -.15 : 1.1) : 2.3;
-    for (let it = 0; it < 420; it++) { const f = 1 - it / 420; for (const c of mine) { const T = c.hall || c.boss; if (T) { const dx = T.x - c.x, dz = T.z - c.z, d = Math.hypot(dx, dz) || 1, w = (d - c.r - T.r - gap(c, T)) * .06; if (w > 0) { c.x += dx / d * w; c.z += dz / d * w; } } const pull = .012 + .02 * f; c.x -= c.x * pull * (1 / sx); c.z -= c.z * pull * (1 / sz); if (c.chief) { let mz = 1e9; for (const o of mine) if (o !== c) mz = Math.min(mz, o.z - o.r); c.z += (mz - c.r * .35 - c.z) * .25; c.x += (isle.court.x - (isle.court.r + c.r) * .8 - c.x) * .1; } if (c === root) c.z -= .05; if (c.court) { c.x += (root.x - c.x) * .2; c.z += (root.z - root.r - c.r - .5 - c.z) * .2; } }
-      for (let i = 0; i < mine.length; i++) for (let j = i + 1; j < mine.length; j++) { const a = mine[i], b = mine[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01, m = a.r + b.r + gap(a, b); if (d < m) { const q = (m - d) / d * .5; const wa = a.chief ? .15 : a.court ? .3 : 1, wb = b.chief ? .15 : b.court ? .3 : 1; a.x -= dx * q * wa; a.z -= dz * q * wa; b.x += dx * q * wb; b.z += dz * q * wb; } } }
-    if (mine.length === 2) { const c = isle.court; c.x = root.x; c.z = root.z - root.r - c.r + .1; }
-    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const c of mine) { x0 = Math.min(x0, c.x - c.r); x1 = Math.max(x1, c.x + c.r); z0 = Math.min(z0, c.z - c.r); z1 = Math.max(z1, c.z + c.r); } const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; for (const c of mine) { c.x -= mx; c.z -= mz; } isle.rx = (x1 - x0) / 2; isle.rz = (z1 - z0) / 2;
-    // the ground climbs away from you, so that everyone can be seen
-    const hi = (1.05 + .36 * Math.sqrt(isle.rx * isle.rz)) * cl.rise * (mine.length > 1 ? 1 : .55), jig = {}, gz = {}; for (const c of mine) (gz[c.g] ||= []).push(c.z); for (const c of mine) { const L = gz[c.g], cz = lerp(c.z, L.reduce((a, b) => a + b, 0) / L.length, .62), t = clamp((isle.rz - cz - c.r) / (2 * isle.rz - 2 * c.r + .01)); jig[c.g] ??= (r() - .5) * 1.5; c.y = Math.max(.62, .62 + hi * t ** 1.12 + (mine.length > 2 ? jig[c.g] * Math.min(1, isle.rz / 10) + (r() - .5) * .22 : 0)); }
-    if (isle.summit) isle.summit.y = Math.max(...mine.map((c) => c.y)) + 2.6;
-    // what covers it: each project inside has its own, the high ones cold, the low ones sand
-    const tops = [...new Set(mine.map((c) => c.top))].filter((t) => t >= 0), mean = (t) => { const L = mine.filter((c) => c.top === t); return L.reduce((s, c) => s + c.y, 0) / L.length; }, G = cl.grounds; const byH = tops.filter((t) => t !== P.root).sort((a, b) => mean(b) - mean(a)); const gr = { [P.root]: G[0], [-1]: G[0], [-2]: G[0] }; byH.forEach((t, i) => (gr[t] = G[1 + (i % (G.length - 1))])); for (const c of mine) c.ground = gr[c.top] || G[0];
-    isle.cells = mine; isle.r = r; isle.hi = Math.max(...mine.map((c) => c.y));
-  });
-  // where each island lies: the greatest first, the others in front of it, never touching
-  // many projects spread sideways too, instead of one long row
-  const wide = isles.length > 12 ? Math.sqrt(isles.reduce((t, I) => t + (2 * I.rx + 7) * (2 * I.rz + 7), 0) * (port ? .9 : 2.2)) / 2 : 0;
-  const placed = []; for (const I of isles) { if (!placed.length) { placed.push(I); continue; } const M = placed[0], half = Math.max(wide, port ? M.rx + 1.2 : M.rx * 1.45 + 5), last = placed[placed.length - 1]; let best = null; const sp = (z, x, z2, x2, st) => { for (; z < z2; z += st) for (let X = x; X <= x2; X += st) tryAt(X, z); }, tryAt = (x, z) => { let ok = true; for (const O of placed) { for (const a of O.cells) { for (const b of I.cells) if (Math.hypot(a.x - b.x - x, a.z - b.z - z) < a.r + b.r + 6.4 + (O === M ? (port ? (I.size < 10 ? 7.5 : 3.4) : 1.6) : 0)) { ok = false; break; } if (!ok) break; } if (!ok) break; } if (!ok) return; const out = Math.max(0, Math.abs(x) + I.rx - half), side = Math.sign(x) === Math.sign(last.x || .001) ? 2.5 : 0; const c = out * 6 + z * (port ? 1 : .62) + (port ? Math.abs(Math.abs(x) + I.rx - half) * .25 : Math.max(0, M.rx * .7 - Math.abs(x)) * .5) + side; if (!best || c < best.c) best = { c, x, z }; }; sp(-M.rz * .3, -half - 4, Math.max(...placed.map((O) => O.z + O.rz)) + 2 * I.rz + 24, half + 4, 2.6); { const b = best; sp(b.z - 2.6, b.x - 2.6, b.z + 2.6, b.x + 2.6, .65); } I.x = best.x; I.z = best.z; for (const c of I.cells) { c.x += I.x; c.z += I.z; } placed.push(I); }
-  let X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9; for (const I of isles) for (const c of I.cells) { c.i = cells.length; cells.push(c); X0 = Math.min(X0, c.x - c.r); X1 = Math.max(X1, c.x + c.r); Z0 = Math.min(Z0, c.z - c.r); Z1 = Math.max(Z1, c.z + c.r); }
-  // ways between clearings: a saddle of earth where they are close, a bridge where they are not
-  for (const c of cells) { const T = c.hall || c.boss; if (T) links.push({ a: c, b: T }); } for (const l of links) { const { a, b } = l, d = Math.hypot(a.x - b.x, a.z - b.z); l.gap = d - a.r - b.r; l.kind = l.gap < 1.7 && Math.abs(a.y - b.y) < 2.6 ? 'saddle' : 'bridge'; }
-  // mountains behind, stacks at the edges
-  const peaks = []; for (const I of isles) { const r = I.r, n = I.cells.length; if (n >= 6) { const S = I.summit || I.cells.reduce((a, b) => (b.y > a.y ? b : a)), crag = I.cl.peak, k = n > 18 ? 7 : 4; for (let i = 0; i < k; i++) { const t = k === 1 ? .5 : i / (k - 1), u = lerp(-1, 1, t), mid = 1 - Math.abs(u), x = I.x + (S.x - I.x) * .5 + u * I.rx * (.95), z = I.z - I.rz * lerp(.42, 1.04, Math.sqrt(mid)) - 1.2 - r() * 2; const h = I.hi * lerp(.70, 1.42, mid) * lerp(.85, 1.15, r()) + 1.5; const kind = crag[(i + (r() * 2 | 0)) % crag.length]; const w = h * lerp(.95, 1.25, r()), a = r() * TAU, k2 = kind.startsWith('crag') ? .62 : kind === 'arch' ? .5 : .42; let X = x, Z = z; for (let q = 0; q < 40; q++) for (const c of I.cells) { const dx = X - c.x, dz = Z - c.z, d = Math.hypot(dx, dz), m = c.r + w * k2; if (d < m) { X += dx / d * (m - d) * .3; Z -= (m - d) * .5; } } peaks.push({ kind, x: X, z: Z, h, w, a, isle: I }); } } }
-  // where each one stands
-  const spots = []; for (const c of cells) place(c, team, spots, rng(5003 + c.i * 71));
-  team.groups.forEach((g, i) => { const inside = (q) => { for (let k = q; k >= 0; k = team.groups[k].parent) if (k === i) return true; return false; }; bound(groups[i], cells.filter((c) => c.g >= 0 && inside(c.g))); }); const world = bound({}, cells);
-  return { cells, isles, links, peaks, spots, groups, world, box: { x0: X0 - 13, x1: X1 + 13, z0: Z0 - 17, z1: Z1 + 12 }, port };
+// Which part of the world a place lies in: cold behind, desert to the left, warm water in front. The middle is temperate.
+const WINDS = ['granite', 'chalk', 'lagoon', 'basalt', 'mesa', 'highland'], CI = Object.fromEntries(CLIMATES.map((c, i) => [c.id, i]));
+export const climateAt = (x, z) => { const d = Math.hypot(x, z), a = Math.atan2(x, -z) + noise(x * .02 + 7, z * .02) * .55 + .26; return d < 9 ? CI.highland : CI[WINDS[((Math.round(a / TAU * 6) % 6) + 6) % 6]]; };
+
+// One project: which lands it needs and who lives on each. A project inside it gets an isle of its own once it is big enough to need one.
+function plan(P, team, chief) {
+  const G = team.groups, isle = { id: P.key ?? P.id, tint: P.tint, project: P.id, root: P.root, size: P.size, cells: [], lands: [], x: 0, z: 0 }, salt = P.salt ?? P.id * 37 + 11;
+  const topOf = (g) => { let k = g; while (G[k].parent >= 0 && G[G[k].parent].parent >= 0) k = G[k].parent; return k; }, total = (g) => G[g].members.length + G[g].kids.reduce((s, k) => s + total(k), 0);
+  const land = (key, up) => { const L = { key, up, cells: [], seed: salt + hash(String(key)) % 7919, main: !up, isle }; isle.lands.push(L); return L; };
+  const settle = (gid, L, boss) => { const g = G[gid], n = g.members.length, k = Math.max(1, Math.round(n / 11)), own = []; let here = L, load = 0;
+    for (let i = 0; i < k; i++) { if (load >= 6) { here = land((g.key ?? gid) + '#' + i, L); load = 0; } const m = g.members.filter((_, j) => (j === 0 ? 0 : (j - 1) % k) === i), c = { i: -1, g: gid, top: topOf(gid), depth: g.depth, members: m, r: Math.max(1.75, Math.sqrt(step(m.length) * ROOM / Math.PI) + (i === 0 && g.depth > 0 ? .3 : 0)), hall: own[0], isle, k: i, land: here }; own.push(c); here.cells.push(c); load++; }
+    own[0].boss = boss; for (const kid of g.kids) settle(kid, total(kid) >= 7 ? land(G[kid].key ?? kid, L) : L, own[0]); return own; };
+  const main = land(P.key ?? P.id, null), root = settle(P.root, main, null)[0];
+  isle.stone = stoneOf(P.size); isle.court = { few: P.size <= FEW, i: -1, g: -2, top: -2, depth: 0, members: [], r: roomOf(P.size), isle, k: 0, boss: root, court: 1, land: main }; main.cells.unshift(isle.court);
+  if (chief) { isle.summit = { i: -1, g: -1, top: -1, depth: 0, members: [chief.id], r: 2.6, isle, k: 0, boss: root, chief: 1, land: main }; main.cells.push(isle.summit); }
+  for (const L of isle.lands) { let a = 0; for (const c of L.cells) a += (c.r * (c.court ? 1.18 : 1) + .55) ** 2; L.R = Math.sqrt(a * (L.main ? 2.5 : 2.0)) + .4; } const big = Math.max(0, ...isle.lands.slice(1).map((L) => L.R)); main.R = Math.max(main.R, big * .86 + 1) * (1 + .28 * ss(60, 300, P.size)); main.x = main.z = 0; isle.salt = salt; return isle;
 }
+// Its isles lie round the main one like stepping stones, on both sides and in front, never behind its mountain
+function gather(I, kept, busy) { const put = [I.lands[0]], r = rng(I.salt), side = r() < .5 ? -1 : 1; I.lands.slice(1).forEach((L, i) => { const U = L.up.x === undefined ? put[0] : L.up, was = kept?.[L.key]; if (was) { L.x = was[0]; L.z = was[1]; put.push(L); return; } let best = null; for (let k = 0; k < 60; k++) { const a = k / 60 * TAU, off = Math.abs(wrap(a)), D0 = (U.R + L.R) * .90 + .3; for (let e = 0; e < 26; e += 1.3) { const x = U.x + Math.sin(a) * (D0 + e) * 1.06, z = U.z + Math.cos(a) * (D0 + e) * .98; let ok = !busy || !busy(I.lands[0].X + x, I.lands[0].Z + z, L.R, I); if (ok) for (const O of put) { const d = Math.hypot(O.x - x, O.z - z), behind = Math.abs(O.x - x) < (O.R + L.R) * .6 && O.z > z ? O.R * .35 : 0; if (d < (O.R + L.R) * .90 + .2 + behind) { ok = false; break; } } if (!ok) continue; const c = e * .8 + Math.hypot(x, z * 1.1) * .30 + Math.max(0, off - 1.9) * 9 + Math.max(0, .55 - off) * 8 + (i % 2 ? -1 : 1) * side * Math.sin(a) * 2.2 + r() * 1.6; if (!best || c < best.c) best = { c, x, z }; break; } } L.x = best ? best.x : U.x + (U.R + L.R) * (i + 2); L.z = best ? best.z : U.z; put.push(L); }); }
+const wrap = (a) => { a = (a + Math.PI) % TAU; return (a < 0 ? a + TAU : a) - Math.PI; };
+
+/** memory: { [project id]: { x, z, ci, form, lands } } from the last time, so that nobody's island ever moves. It is filled with what is new. */
+export function layout(team, asp, memory = recall(team)) {
+  const port = asp < 1, cells = [], isles = [], groups = team.groups.map(() => ({ cells: [], x: 0, z: 0, y: 0, r: 0 }));
+  const order = [...team.projects].sort((a, b) => !!memory[b.key] - !!memory[a.key] || b.size - a.size), head = [...team.projects].sort((a, b) => b.size - a.size)[0];
+  // the map: a grid that knows which lands are near
+  const Q = 24, bins = new Map(), key = (x, z) => Math.floor(x / Q) * 4096 + Math.floor(z / Q), add = (L, x, z) => { L.X = x; L.Z = z; const k = key(x, z); if (!bins.has(k)) bins.set(k, []); bins.get(k).push(L); };
+  const near = (x, z, R, fn) => { const m = Math.ceil((R + 34) / Q); for (let i = -m; i <= m; i++) for (let j = -m; j <= m; j++) { const b = bins.get(key(x + i * Q, z + j * Q)); if (b) for (const L of b) if (fn(L)) return true; } return false; };
+  // two projects keep open water between them, more behind a mountain, so that nobody is hidden
+  const clash = (x, z, R, I) => near(x, z, R, (O) => { if (O.isle === I) return false; const dx = O.X - x, dz = O.Z - z, wide = Math.abs(dx) < (O.R + R) * .75, gap = 3.6 + .12 * Math.min(O.R, R) + (wide ? (dz > 0 ? 1.6 + O.R * .30 : 1.6 + R * .30) : 0); return dx * dx + dz * dz < (O.R + R + gap) ** 2; });
+  // how fine the land is drawn depends on how much of it there is
+  const plans = order.map((P) => plan(P, team, P === head ? team.chief : null)), area = plans.reduce((s, I) => s + I.lands.reduce((q, L) => q + (3.1 * L.R) ** 2, 0), 0), cell = GRAIN.find((c) => area / c / c < (port ? 260e3 : 420e3)) ?? GRAIN.at(-1), wide = order.length > 80 ? 2.1 : 1.15;
+  const full = []; // how far out the map is full, for each size
+  order.forEach((P, pi) => { const was = memory[P.key], I = plans[pi], M = I.lands[0]; I.i = pi; isles.push(I); if (was) { M.X = was.x; M.Z = was.z; gather(I, was.lands, clash); } else { gather(I); const r = rng(I.salt + 5); let best = null, seen = 0; const reach = I.lands.reduce((m, L) => Math.max(m, Math.hypot(L.x, L.z) + L.R), 0), cx = I.lands.reduce((s, L) => s + L.x * L.R ** 2, 0) / I.lands.reduce((s, L) => s + L.R ** 2, 0), cz = I.lands.reduce((s, L) => s + L.z * L.R ** 2, 0) / I.lands.reduce((s, L) => s + L.R ** 2, 0); const t0 = isles.length === 1 ? 0 : r() * TAU;
+      const cls = I.lands.length > 1 ? 99 : Math.round(I.lands[0].R); for (let k = Math.max(0, (full[cls] || 0) * (wide > 2 ? .94 : .80) | 0); k < 4e5; k++) { const d = isles.length === 1 ? 0 : wide * Math.sqrt(k), a = t0 + k * 2.39996, x = Math.sin(a) * d * (port ? .72 : 1.08) - cx, z = Math.cos(a) * d * (port ? 1.3 : 1.12) - cz + (isles.length > 1 ? 2 : 0); if (I.lands.some((L) => clash(x + L.x, z + L.z, L.R, I))) continue; const c = d + r() * 5 - Math.min(1, z / 60) * 3 * (I.size < 10 ? 1 : -1); if (!best || c < best.c) best = { c, x, z }; if (!seen) full[cls] = k; if (++seen > (wide > 2 ? 8 : 24) || isles.length === 1) break; } M.X = best.x; M.Z = best.z; }
+    for (const L of I.lands) add(L, M.X + L.x, M.Z + L.z);
+    // what kind of place it is, and never the same shape as its neighbours
+    I.ci = was ? was.ci : climateAt(M.X, M.Z); I.cl = CLIMATES[I.ci]; const taken = new Map(); near(M.X, M.Z, 40, (O) => { if (O.form && O.isle !== I) taken.set(O.form, Math.min(taken.get(O.form) ?? 1e9, Math.hypot(O.X - M.X, O.Z - M.Z))); return false; }); I.lands.forEach((L, li) => { const r = rng(L.seed * 31 + 3), L0 = L.R < 6.4 ? tinyFor : formsFor[I.cl.id]; L.flip = r() < .5; if (was?.forms?.[li] && L0.includes(was.forms[li])) L.form = was.forms[li]; else { let b = -1; for (const f of L0) { const c = Math.min(taken.get(f) ?? 90, 90) / 30 + r() * 1.2; if (c > b) { b = c; L.form = f; } } } taken.set(L.form, 0); });
+    memory[P.key] = { x: M.X, z: M.Z, ci: I.ci, forms: I.lands.map((L) => L.form), lands: Object.fromEntries(I.lands.map((L) => [L.key, [L.x, L.z]])) };
+    // the land itself, and the level places on it
+    const gr = I.cl.grounds, tone = Math.floor((noise(M.X * .03 + 3, M.Z * .03) * .5 + .5) * 2.99); I.lands.forEach((L, li) => { L.x = L.X; L.z = L.Z; const ground = gr[(li ? 1 + (li + tone) % (gr.length - 1) : 0)]; L.ground = ground; const at = new Map(L.cells.map((c, i) => [c, i])); const m = makeLand({ form: L.form, R: L.R, seed: L.seed % 997, rock: I.cl.id, flip: L.flip, tall: L.main ? 1.22 + .16 * ss(40, 200, I.size) : [.62, 1.05, 1.5][(li + tone) % 3], lift: L.main ? [0, .5, 1.1][L.seed % 3] : [-.36, .35, 1.5][(li + tone) % 3], cell: L.R < 6.4 ? cell * 1.12 : cell, seats: L.cells.map((c) => ({ r: c.r, court: c.court, high: c.chief, with: at.get(c.hall || c.boss) })) }); Object.assign(L, m, { x: L.X, z: L.Z }); L.cells.forEach((c, i) => { const q = m.seats[i]; c.x = L.x + q.x; c.z = L.z + q.z; c.y = q.y; c.ground = ground; I.cells.push(c); }); });
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const L of I.lands) { x0 = Math.min(x0, L.x - L.R * .92); x1 = Math.max(x1, L.x + L.R * .92); z0 = Math.min(z0, L.z - L.R * .92); z1 = Math.max(z1, L.z + L.R * .92); } I.x = (x0 + x1) / 2; I.z = (z0 + z1) / 2; I.rx = (x1 - x0) / 2; I.rz = (z1 - z0) / 2; I.r = rng(I.salt); I.hi = Math.max(...I.cells.map((c) => c.y)); });
+  keep(team, memory); isles.sort((a, b) => b.size - a.size);
+  let X0 = 1e9, X1 = -1e9, Z0 = 1e9, Z1 = -1e9; for (const I of isles) { for (const c of I.cells) { c.i = cells.length; cells.push(c); } X0 = Math.min(X0, I.x - I.rx); X1 = Math.max(X1, I.x + I.rx); Z0 = Math.min(Z0, I.z - I.rz); Z1 = Math.max(Z1, I.z + I.rz); }
+  // where water parts two isles of one project, a bridge
+  const links = []; for (const I of isles) for (const L of I.lands) if (L.up) { let best = null; for (const a of L.cells) for (const b of L.up.cells) { if (a.chief || b.chief || b.court) continue; const g = Math.hypot(a.x - b.x, a.z - b.z) - a.r - b.r; if (!best || g < best.gap) best = { a, b, gap: g, kind: 'bridge' }; } if (best) links.push(best); }
+  const spots = []; for (const c of cells) place(c, team, spots, rng(5003 + (c.isle.salt * 31 + c.g * 71 + c.k * 7)));
+  team.groups.forEach((g, i) => { const inside = (q) => { for (let k = q; k >= 0; k = team.groups[k].parent) if (k === i) return true; return false; }; bound(groups[i], cells.filter((c) => (c.g >= 0 && inside(c.g)) || (c.court && c.isle.root === i))); }); const world = bound({}, cells);
+  return { cells, isles, links, peaks: [], spots, groups, world, box: { x0: X0 - 13, x1: X1 + 13, z0: Z0 - 17, z1: Z1 + 14 }, port };
+}
+const GRAIN = [.24, .30, .36, .44, .55, .70];
+// where everything was the last time. Only for real projects: the demo is always laid out afresh
+const live = (team) => team.w?.world.mode === 'live';
+const recall = (team) => { if (!live(team)) return {}; try { return JSON.parse(localStorage.getItem('wilds.map') || '{}'); } catch { return {}; } };
+const keep = (team, m) => { if (live(team)) try { localStorage.setItem('wilds.map', JSON.stringify(m)); } catch { /* a private window: the map is made anew next time */ } };
 function bound(o, L) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; for (const c of L) { x0 = Math.min(x0, c.x - c.r); x1 = Math.max(x1, c.x + c.r); z0 = Math.min(z0, c.z - c.r); z1 = Math.max(z1, c.z + c.r); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); } return Object.assign(o, { cells: L, x: (x0 + x1) / 2, z: (z0 + z1) / 2, y: (y0 + y1) / 2, rx: (x1 - x0) / 2, rz: (z1 - z0) / 2, y0, y1 }); }
 function place(c, team, spots, r) {
   if (c.court) return;
