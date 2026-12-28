@@ -1,6 +1,7 @@
 // Whoever you are looking at: a name at their feet, and the answers to what they ask, which are keys in their stone.
-// Whatever else you can say to them comes out when you point at them or touch them.
+// Everything else you can do is in the ring around your hand (ring.js): click them, or press and hold.
 import { mountReply, TALK } from './reply.js';
+import { mountRing } from './ring.js';
 import { stoneTile } from './work-kinds.js';
 import { bare } from '../world/keys.js';
 
@@ -11,21 +12,29 @@ const BACK = icon('M14 5.5 7.5 12l6.5 6.5'),
   AGAIN = icon('M19 12a7 7 0 1 1-2.2-5.1M19.3 3.8v4.2h-4.2'),
   STOP = icon('M7.5 7.5h9v9h-9z'),
   SWAP = icon('M5 9h13l-3.5-3.5M19 15H6l3.5 3.5'),
-  LEAVE = icon('M13 5H6v14h7M10.5 12H20m-3.5-3.5L20 12l-3.5 3.5'),
+  FIRE = icon('M12.4 3.6c.5 3.4 4.9 5 4.9 9.9a5.3 5.3 0 0 1-10.6 0c0-2 .9-3.3 2-4.3.2 1.4.8 2.2 1.6 2.6-.2-3.2.3-6 2.1-8.2z'),
   TALE = icon('M5.5 7h13M5.5 12h13M5.5 17h8'),
-  OUT = icon('M8 16 17 7M9.5 7H17v7.5'),
-  MORE = icon('M6 12h.01M12 12h.01M18 12h.01');
-const MEANS = {
-  say: 'Say something',
-  praise: 'Tells it: great job.',
-  scold: 'Tells it: not good enough, fix it.',
-  accept: 'You checked it, so it counts as proven.',
-  stop: 'It stops. You can wake it again.',
-  replace: 'A new agent takes over its job.',
-  fire: 'It stops and leaves.',
-  story: 'Everything it did',
-  open: 'Open where it lives',
+  OUT = icon('M8 16 17 7M9.5 7H17v7.5');
+// Where each action lies in the ring, in degrees from the right, clockwise. It never moves, so the hand can learn it. Fire lies alone, at the bottom.
+const ACTS = {
+  open: { word: 'Open app', svg: OUT, at: -210 },
+  replace: { word: 'Replace', svg: SWAP, at: -170, hold: true },
+  stop: { word: 'Stop', svg: STOP, at: -130 },
+  say: { word: 'Talk', svg: TALK, at: -90 },
+  praise: { word: 'Good job', svg: GOOD, at: -50 },
+  scold: { word: 'Redo', svg: AGAIN, at: -10 },
+  story: { word: 'History', svg: TALE, at: 30 },
+  fire: { word: 'Fire', svg: FIRE, at: 90, hold: true },
 };
+// What fits the moment, never more than three. Everything else is there, but small.
+const FITS = { work: ['say', 'stop'], ask: ['say', 'stop'], quiet: ['say', 'replace', 'fire'] },
+  DONE = ['say', 'praise', 'scold'];
+// Said in so many words, it is the action itself
+const SAID = [
+  [/^(please )?(stop|halt)( it| now| please)*[.!]*$/i, 'stop'],
+  [/^(please )?(redo|do) (it|this)( again| over)?( please)?[.!]*$|^redo[.!]*$/i, 'scold'],
+  [/^(you'?re|you are|ur) fired[.!]*$|^fire (it|them)[.!]*$/i, 'fire'],
+];
 // Which app they live in, and how long this piece of work has been going. An app's own mark stands for its name (web/logos, hud.css),
 // only here and only small. An app without one keeps its name.
 const APPS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' };
@@ -34,6 +43,7 @@ const long = (ms) => {
   const m = Math.floor(ms / 60e3);
   return m < 1 ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h`;
 };
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const typing = (e) => !!(e.composedPath?.()[0] ?? e.target)?.matches?.('input,textarea,select,[contenteditable]');
 
 /** Turns a name into a field, right where it stands. Enter keeps it, Escape does not, and nothing at all brings the old one back. */
@@ -76,46 +86,61 @@ export function mountTag({ S, w, work, root }) {
     from = el('p', 'from'),
     app = el('span', 'app'),
     time = el('span', 'time'),
-    row = el('div', 'row'),
-    rest = el('div', 'row rest', { hidden: true }),
     hint = el('p', 'hint'),
     more = el('div', 'more'),
     tag = el('aside', 'tag', { hidden: true }),
+    fired = el('p', 'fired', { hidden: true }),
     picks = el('div', 'picks'),
     back = el('button', 'peb back', { type: 'button', innerHTML: BACK, hidden: true }),
     calls = el('button', 'peb calls', { type: 'button', hidden: true });
-  more.append(row, rest, hint);
+  more.append(hint);
+  fired.setAttribute('role', 'status');
   from.append(app, time);
   tag.append(name, from, more);
   hint.setAttribute('role', 'status');
   back.setAttribute('aria-label', 'Back');
-  root.append(back, calls, picks, tag);
+  root.append(back, calls, picks, tag, fired);
   let id = null,
     drawn = '',
-    sure = null,
     note = 0,
     after = null,
     idle = '',
-    pinned = false,
-    away = 0;
+    away = 0,
+    gone = null; // whoever was just fired: { key, t }
 
-  // ---------- pointing at someone brings out what you can say to them; touching keeps it out
+  // ---------- pointing at someone brings out the little there is to read
   const out = (on) => {
     clearTimeout(away);
     if (on) tag.classList.add('out');
     else
       away = setTimeout(() => {
-        if (pinned || sure || tag.matches(':hover') || more.contains(document.activeElement)) return;
+        if (note || tag.matches(':hover')) return;
         tag.classList.remove('out');
-        rest.hidden = true;
       }, 420);
   };
   S.onPoint = (on) => (on || tag.classList.contains('out')) && out(on);
-  S.onSelf = () => ((pinned = !pinned), out(pinned));
+  const ring = mountRing({ root, closed: () => root.classList.remove('ringing') });
+  let known = true; // whether they have found the ring before; until then a few words tell them
+  try {
+    known = !!localStorage.getItem('wilds.ring');
+  } catch {}
+  const around = (at) => {
+    const a = id && w.agent(id);
+    if (!a || work.on || reply.on) return false;
+    const f = S.feet() ?? [innerWidth / 2, innerHeight * 0.7];
+    known = true;
+    try {
+      localStorage.setItem('wilds.ring', 1);
+    } catch {}
+    hint.textContent = idle;
+    root.classList.add('ringing');
+    ring.open(acts(a), { x: f[0], y: f[1] - 190, ...at });
+    return true;
+  };
+  S.onSelf = (x, y, touch) => around(x == null ? {} : { x, y, touch });
+  S.onHold = (x, y, press, touch) => around({ x, y, press, touch });
   tag.onpointerenter = (e) => e.pointerType === 'mouse' && out(true);
   tag.onpointerleave = (e) => e.pointerType === 'mouse' && out(false);
-  tag.onfocusin = (e) => e.target.matches(':focus-visible') && out(true);
-  tag.onfocusout = () => out(false);
 
   // ---------- saying something: the same field as on a piece of work
   const box = el('div', 'wk tag-say');
@@ -125,6 +150,16 @@ export function mountTag({ S, w, work, root }) {
     w,
     host: box,
     sent: (to) => to && S.heard?.(to.id),
+    // "stop", "redo it", "you're fired": the thing itself. What cannot be taken back is only offered
+    means: (text) => {
+      const a = id && w.agent(id),
+        verb = SAID.find(([is]) => is.test(text.replace(/’/g, "'")))?.[1],
+        q = verb && a && acts(a).find((o) => o.verb === verb);
+      if (!q) return false;
+      reply.close();
+      q.hold ? around({ lit: verb }) : q.run();
+      return true;
+    },
     now: () => (id && !work.on ? { shot: { id: 'to ' + id, kind: 'story', by: id }, ref: { agent: id }, face: tag, live: null } : null),
     talk: (on) => {
       box.classList.toggle('on', on);
@@ -139,8 +174,6 @@ export function mountTag({ S, w, work, root }) {
     note = setTimeout(() => {
       note = 0;
       hint.textContent = idle;
-      sure = null;
-      tag.querySelector('.sure')?.classList.remove('sure');
       out(false);
     }, secs * 1000);
   };
@@ -154,31 +187,51 @@ export function mountTag({ S, w, work, root }) {
       r = null;
     }
     if (r?.ok && !/fire|stop|replace/.test(verb)) S.heard?.(a);
-    if (id === a) tell(r?.say ?? 'Not heard');
+    // what you can see happen needs no words
+    if (id === a && (!r?.ok || r.when === 'next')) tell(r?.say ?? 'Not heard');
     return r;
   }
-  // What cannot be taken back asks once more, and says what it does.
-  const means = (v) => (['story', 'say', 'open'].includes(v) ? '' : w.means?.(id, v)) || MEANS[v];
-  function peb(verb, svg, run, twice) {
-    const b = el('button', 'peb', { type: 'button', innerHTML: svg });
-    b.dataset.verb = verb;
-    b.setAttribute('aria-label', MEANS[verb]);
-    b.onpointerenter = (e) => e.pointerType === 'mouse' && !sure && ((hint.textContent = means(verb)), clearTimeout(note));
-    b.onpointerleave = (e) => e.pointerType === 'mouse' && !sure && tell(hint.textContent, 0.12);
-    b.onclick = () => {
-      if (twice && sure !== verb) {
-        tag.querySelector('.sure')?.classList.remove('sure');
-        tell(means(verb), 5);
-        sure = verb;
-        b.classList.add('sure');
-        return;
-      }
-      sure = null;
-      b.classList.remove('sure');
-      run();
-    };
-    return b;
+  function acts(a) {
+    const claims = a.state === 'claims',
+      fits = FITS[a.state] ?? DONE,
+      has = {
+        say: can(a, 'say'),
+        praise: claims || can(a, 'praise'),
+        scold: can(a, 'scold'),
+        story: true,
+        open: !!w.open && w.world.mode === 'live',
+        stop: /work|ask/.test(a.state) && can(a, 'stop'),
+        replace: a.role !== 'chief' && can(a, 'replace'),
+        fire: a.role !== 'chief' && can(a, 'fire'),
+      },
+      run = {
+        say: () => reply.open(),
+        praise: () => act(claims ? 'accept' : 'praise'),
+        story: () => work.show({ agent: a.id }, 'story'),
+        open: () => w.open(a.id).then((r) => r?.ok || tell(r?.say ?? 'Not found')),
+        fire: async () => {
+          const { name } = a;
+          tag.classList.add('gone');
+          if (!(await act('fire'))?.ok) return tag.classList.remove('gone');
+          fired.textContent = `${name} got fired`;
+          gone = { key: a.id, t: 0 };
+        },
+      };
+    return Object.entries(ACTS)
+      .filter(([verb]) => has[verb])
+      .map(([verb, q]) => ({ verb, ...q, full: fits.includes(verb), run: run[verb] ?? (() => act(verb)) }));
   }
+  // over the mask, from when it lies there until just before it goes too
+  const farewell = (dt) => {
+    if (!gone) return;
+    gone.t += dt;
+    const at = S.mask?.(gone.key);
+    if (at) fired.style.transform = `translate(${clamp(at[0], 150, innerWidth - 150).toFixed(1)}px,${clamp(at[1], 90, innerHeight - 40).toFixed(1)}px)`;
+    const { t } = gone;
+    fired.hidden = t < 2.8 || !at;
+    fired.classList.toggle('in', t > 2.85 && t < 5.4);
+    if (t > 6) ((gone = null), (fired.hidden = true));
+  };
 
   function fill() {
     const a = id && w.agent(id);
@@ -191,7 +244,9 @@ export function mountTag({ S, w, work, root }) {
     if (name.isConnected) name.textContent = a.name;
     const q = a.state === 'ask' && a.ask;
     idle = (q && q.kind !== 'allow' && q.detail) || '';
+    if (!known && !idle) idle = matchMedia('(hover:hover)').matches ? 'Click for more' : 'Tap for more';
     if (fresh || !note) hint.textContent = idle;
+    tag.classList.toggle('first', !known);
     // what is asked is cut into the stone only where the answers do not say it themselves
     const allow = q?.kind === 'allow',
       L = q ? (q.options?.length ? q.options.slice(0, 4) : allow ? ['Allow', 'Refuse'] : ['Answer']) : claims ? ['Good', 'Not yet'] : [],
@@ -224,24 +279,6 @@ export function mountTag({ S, w, work, root }) {
         return b;
       }),
     );
-    const P = [];
-    if (can(a, 'say')) P.push(peb('say', TALK, () => reply.open()));
-    if (!claims && can(a, 'praise')) P.push(peb('praise', GOOD, () => act('praise')));
-    if (!claims && can(a, 'scold')) P.push(peb('scold', AGAIN, () => act('scold')));
-    const R = [peb('story', TALE, () => work.show({ agent: id }, 'story'))];
-    if (w.open && w.world.mode === 'live') R.push(peb('open', OUT, () => w.open(id).then((r) => r?.ok || tell(r?.say ?? 'Not found'))));
-    if (a.state === 'work' && can(a, 'stop')) R.push(peb('stop', STOP, () => act('stop')));
-    if (a.role !== 'chief' && can(a, 'replace')) R.push(peb('replace', SWAP, () => act('replace'), true));
-    if (a.role !== 'chief' && can(a, 'fire')) R.push(peb('fire', LEAVE, () => act('fire'), true));
-    const m = el('button', 'peb', { type: 'button', innerHTML: MORE });
-    m.setAttribute('aria-label', 'More');
-    m.setAttribute('aria-expanded', !rest.hidden);
-    m.onclick = () => {
-      rest.hidden = !rest.hidden;
-      m.setAttribute('aria-expanded', !rest.hidden);
-    };
-    row.replaceChildren(...P, m);
-    rest.replaceChildren(...R);
   }
   let ticked = 0;
   const live = () => {
@@ -260,7 +297,6 @@ export function mountTag({ S, w, work, root }) {
     mark ? app.setAttribute('aria-label', s) : app.removeAttribute('aria-label');
   };
   name.onclick = () => {
-    if (!tag.classList.contains('out')) return S.onSelf();
     edit(name, w.agent(id)?.name ?? '', async (s) => {
       const r = await w.rename?.(id, s);
       if (r && !r.ok) tell(r.say);
@@ -309,12 +345,13 @@ export function mountTag({ S, w, work, root }) {
   back.onclick = () => S.back();
 
   const keys = (e) => {
-    if (work.on || reply.on || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (work.on || reply.on || ring.on || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key;
     if (k === 'Escape' || k === 'Backspace') S.back();
     else if (k === ' ' && !e.target.closest?.('button')) next();
     else if (k === 'Enter' && id && !e.target.closest?.('button')) work.show({ agent: id });
     else if (k === '/' && id) reply.open();
+    else if (/^(Arrow|ContextMenu$)/.test(k) && id) around({ lit: 'say' });
     else if (/^[1-4]$/.test(k) && id) picks.children[k - 1]?.click();
     else return;
     e.preventDefault();
@@ -324,19 +361,19 @@ export function mountTag({ S, w, work, root }) {
   return {
     next,
     say: () => id && reply.open(),
-    step() {
+    step(dt) {
+      ring.step(dt);
+      farewell(dt);
       const o = S.opened(),
         now = o && w.agent(o) ? o : null;
       if (now !== id) {
         if (reply.on) reply.close();
         id = now;
         drawn = '';
-        sure = null;
-        rest.hidden = true;
-        pinned = false;
+        ring.close();
         was = '';
         picks.replaceChildren();
-        tag.classList.remove('out');
+        tag.classList.remove('out', 'gone');
         clearTimeout(note);
         note = 0;
         tag.hidden = !id;
@@ -362,6 +399,7 @@ export function mountTag({ S, w, work, root }) {
     },
     end() {
       stop();
+      ring.end();
       reply.end();
       box.remove();
       removeEventListener('keydown', keys);

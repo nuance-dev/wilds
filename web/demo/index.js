@@ -278,7 +278,7 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
     },
     fire(a) {
       leave(a);
-      return `${a.name} has left`;
+      return `${a.name} got fired`;
     },
     replace(a, o) {
       const W = work.get(a.id),

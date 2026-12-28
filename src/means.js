@@ -3,7 +3,7 @@ const everyone = {
   praise: 'Tells it: great job.',
   scold: 'Tells it: not good enough, fix it.',
   replace: 'A new agent takes over its job.',
-  fire: 'It stops and leaves. The conversation stays in its app.',
+  fire: 'Fired: it stops for good. The conversation stays in its app.',
   stop: 'It stops. You can wake it again.',
   accept: 'You checked it, so it counts as proven.',
   hire: 'A new agent starts here, on your own plan.',
@@ -21,6 +21,6 @@ export const means = {
     scold: 'Tells it: not good enough, when it next checks in.',
     say: 'It hears you when it next checks in.',
     accept: 'You checked it, so it counts as proven.',
-    fire: 'It leaves the island. To stop it, close its own app.',
+    fire: 'Fired from the island. To stop it, close its own app.',
   },
 }

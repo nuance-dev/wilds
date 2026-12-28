@@ -4,7 +4,7 @@ const typing = (e) => !!(e.composedPath?.()[0] ?? e.target)?.matches?.('input,te
   plain = (s) => s.toLowerCase().normalize('NFD').replace(/[^\p{L}\p{N} ]/gu, '');
 
 export function mountKeys({ S, w, work, tag, whisper }) {
-  const HELP = 'Type a name to go there\nSpace  who needs you\nShift Space  just finished\nEnter  all the work here\nRight-click  talk';
+  const HELP = 'Type a name to go there\nSpace  who needs you\nShift Space  just finished\nEnter  all the work here\nArrows  what you can do\nRight-click  talk';
   let text = '',
     since = 0,
     soon = 0,
@@ -66,7 +66,7 @@ export function mountKeys({ S, w, work, tag, whisper }) {
     if (hush() && (k === '?' || k === 'Escape')) return stop(e);
     if (S.wall?.on) return;
     if (k === '?') {
-      const at = S.room?.(216, 400);
+      const at = S.room?.(248, 400);
       if (!at) return;
       help = true;
       S.ink.open(at);

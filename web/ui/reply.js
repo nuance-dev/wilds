@@ -15,7 +15,7 @@ export function hearer(w, shot, ref) {
 }
 
 // host: the viewer's box. now() gives { shot, ref, face, live }. lift(px) makes room above a phone keyboard.
-export function mountReply({ w, host, now, lift = () => {}, talk = () => {}, sent = () => {} }) {
+export function mountReply({ w, host, now, lift = () => {}, talk = () => {}, sent = () => {}, means = () => false }) {
   const bar = el('form', 'wk-say wk-own', { hidden: true }), things = el('div', 'wk-things'), field = el('textarea', '', { rows: 1, enterKeyHint: 'send' }), said = el('output', ''), pick = el('input', '', { type: 'file', multiple: true, hidden: true })
   const key = (svg, label, type = 'button') => { const b = el('button', '', { type, innerHTML: svg }); b.setAttribute('aria-label', label); return b }
   const add = key(ADD, 'Add'), mic = key(MIC, 'Speak'), send = key(SEND, 'Send', 'submit'); mic.hidden = true; field.setAttribute('aria-label', 'Message')
@@ -44,7 +44,7 @@ export function mountReply({ w, host, now, lift = () => {}, talk = () => {}, sen
       const R = Math.max(14, c.width * .022); for (const [x, y] of draft.spots) for (const [col, line] of [['#fff8ea', R * .42], ['#d2441a', R * .22]]) { g.strokeStyle = col; g.lineWidth = line; g.beginPath(); g.arc(x * c.width, y * c.height, R, 0, 7); g.stroke() }
       const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', .88)); return blob && new File([blob], `${(at.shot.alt || 'work').split('/').at(-1).replace(/\.\w+$/, '').slice(0, 40)}${at.live.time ? '-' + clock(at.live.time()).replace(':', 'm') + 's' : ''}.jpg`, { type: 'image/jpeg' }) } catch { return null } }
   async function go() {
-    const text = field.value.trim(); if (busy || (!text && !draft.files.length && !draft.spots.length)) return; busy = true; bar.classList.add('busy')
+    const text = field.value.trim(); if (busy || (!text && !draft.files.length && !draft.spots.length)) return; if (!draft.files.length && !draft.spots.length && means(text)) { drafts.delete(at?.shot.id); return } busy = true; bar.classList.add('busy')
     const { shot, ref, live } = at, mine = draft, who = hearer(w, shot, ref), name = /^(log|story)$/.test(shot.kind) ? '' : (shot.alt || '').trim(), when = live?.time ? ` at ${clock(live.time())}` : '', shown = await seen()
     const about = name || when ? `About ${name || 'this ' + shot.kind}${when}${mine.spots.length && shown ? ', where I circled' : ''}: ` : ''
     const files = [...(shown ? [shown] : []), ...mine.files], words = about + (text || 'look at this')
