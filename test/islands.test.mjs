@@ -8,11 +8,11 @@ const { toTeam } = await import('../web/world/adapt.js')
 const { createDemo } = await import('../web/demo/index.js')
 
 /** a live world that holds only the first few projects, and whatever lives inside them */
-function world(count) {
+function world(count, from = 0) {
   const demo = createDemo({ run: false }), { projects, agents } = demo.world
   demo.world.mode = 'live'
   const top = (p) => (p.parent ? top(projects.find((q) => q.id === p.parent)) : p.id)
-  const first = new Set(projects.filter((p) => !p.parent).slice(0, count).map((p) => p.id))
+  const first = new Set(projects.filter((p) => !p.parent).slice(from, count).map((p) => p.id))
   const ids = new Set(projects.filter((p) => first.has(top(p))).map((p) => p.id))
   projects.splice(0, Infinity, ...projects.filter((p) => ids.has(p.id)))
   agents.splice(0, Infinity, ...agents.filter((a) => !a.project || ids.has(a.project)))
@@ -20,7 +20,8 @@ function world(count) {
 }
 
 test('an island keeps its place and its shape when the world grows', () => {
-  const before = world(3).isles.flatMap((isle) => isle.lands)
+  // the first three are small ones: the largest of all comes later and takes nothing from them
+  const before = world(9, 6).isles.flatMap((isle) => isle.lands)
   const after = new Map(world(9).isles.flatMap((isle) => isle.lands).map((land) => [land.key, land]))
   assert.ok(before.length > 3 && after.size > before.length)
   for (const land of before) {
