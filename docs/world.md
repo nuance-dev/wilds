@@ -84,7 +84,16 @@ await w.hire({ project, role, text, app? })
 await w.tell(text, files)                 // to the coordinator: it picks who does what
 ```
 
-`w.open(id)` opens a Shot in the person's own app for it, or a project's folder. Same answer as an act.
+`w.open(id)` opens a Shot in the person's own app for it, a project's folder, or an agent in the
+app it lives in. Codex opens the very conversation. Claude Code has no link for that, so it opens
+in the agent's folder. Without the app, the folder opens. Same answer as an act.
+
+`w.rename(id, name)` gives an agent or a project the person's own name for it. It stays through
+restarts and tidying, and an empty name brings the old one back. Same answer as an act.
+
+`w.history(id)` resolves to everything an agent did, oldest first, at most 2,000 lines:
+`[{ t, say, kind, text?, shots? }]`. `text` is the full words behind a short `say`, and `shots`
+is what it made at that moment. It is read from disk each time, so ask only when it is opened.
 
 `option` is the index of the choice. `w.means(agentId, verb)` gives one true sentence about
 what an action does in the app that agent lives in, for whoever wants to know before pressing.
@@ -94,7 +103,10 @@ The words live in `src/means.js`.
 own AI, `w.quit()` closes Wilds. `/connect.html` is the page for all of that. The demo has none
 of these three.
 
-Verbs: `praise {text?}`, `scold {text?}`, `say {text, files}`, `answer {ask, option | text}`,
+Every agent, watched or connected, can be renamed, opened, read back and accepted. `accept` means
+the person looked: `claims` becomes `proven`, until its next change. The agent isn't told.
+
+Verbs: `accept`, `praise {text?}`, `scold {text?}`, `say {text, files}`, `answer {ask, option | text}`,
 `allow {ask}`, `deny {ask, text?}`, `stop`, `fire`, `replace {text?}`.
 `files` are File or Blob objects (paste, drop, camera, recorded voice).
 

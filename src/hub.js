@@ -12,7 +12,7 @@ import { at, folder } from './home.js'
 import { means } from './means.js'
 import { Media } from './media.js'
 import { nameFor } from './people.js'
-import { openFile } from './run.js'
+import { openFile, openLink } from './run.js'
 import { firstLine, hash } from './text.js'
 import { Work } from './work.js'
 import { chiefId, World } from './world.js'
@@ -96,6 +96,7 @@ export class Hub {
     if (!agent) return { ok: false, when: 'now', say: 'It has left' }
     text = String(text ?? '').slice(0, 50_000)
     if (id === chiefId && !this.chief.agent()) return verb === 'say' ? this.tell(text, files) : { ok: false, when: 'now', say: 'Say something first' }
+    if (verb === 'accept') return this.world.accept(id)
     const real = id === chiefId ? this.chief.agent() : id
     const app = this.appOf(real)
     const opened = files.map((file) => this.files.get(file)).filter(Boolean)
@@ -114,8 +115,22 @@ export class Hub {
     return result
   }
 
-  // A piece of work opens in the person's own app for it, a project as its folder.
+  // Everything an agent did, from the start, read only when someone asks.
+  history(id) {
+    const real = id === chiefId ? this.world.kept.chief : id
+    const raw = this.world.get(real)
+    if (!raw) return []
+    const all = this.appOf(real)?.history?.(real, this.media)
+    return all?.length ? all : raw.log.map(({ t, say, kind }) => ({ t, say, kind }))
+  }
+
+  // A piece of work opens in the person's own app for it, a project as its folder,
+  // and an agent in the app it lives in, at its own conversation where the app allows that.
   open(id) {
+    if (this.world.has(id)) {
+      const raw = this.world.get(id)
+      return openLink(this.appOf(id)?.door?.(id), raw.root ?? raw.cwd)
+    }
     const path = this.world.roots.get(id) ?? this.media.pathOf(id)
     if (path) return existsSync(path) ? openFile(path) : { ok: false, when: 'now', say: 'It is gone' }
     const live = [...this.world.projects.values()].flatMap((project) => project.works).find((shot) => shot.id === id && /^http:\/\/localhost:/.test(shot.src ?? ''))

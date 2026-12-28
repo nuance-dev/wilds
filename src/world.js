@@ -194,9 +194,11 @@ export class World {
     if (now - raw.moved > restAfter && !raw.running) return 'rest'
     if (raw.phase === 'lost') return 'quiet'
     if (raw.phase === 'work') return now - raw.moved > (raw.running ? quietAfterLongRun : quietAfter) ? 'quiet' : 'work'
-    if (raw.checked) return 'proven'
+    if (raw.checked || (raw.changed && this.accepted(raw))) return 'proven'
     return raw.changed ? 'claims' : 'rest'
   }
+
+  accepted(raw) { return (this.kept.agents[raw.id]?.accepted ?? 0) > (raw.changedAt ?? 0) }
 
   // One true sentence behind the state, for whoever looks closer.
   why(raw, state) {
@@ -204,6 +206,7 @@ export class World {
     if (state === 'ask') return raw.ask.kind === 'allow' ? 'Waiting for your yes' : raw.ask.kind === 'choice' ? 'Waiting for you to choose' : 'Waiting for your answer'
     if (state === 'work') return last(['read', 'make', 'run', 'look', 'say']) ?? 'Just started'
     if (state === 'quiet') return raw.phase === 'lost' ? 'It closed before it finished' : 'No news for a while, so it may be stuck'
+    if (state === 'proven' && !raw.checked) return 'You checked it'
     if (state === 'proven') return 'A check passed after its last change'
     if (state === 'claims') return raw.failed ? 'Its last check failed' : 'Nothing has checked its last change yet'
     return raw.turns ? 'Nothing to do right now' : 'Has not started yet'
@@ -215,6 +218,34 @@ export class World {
     const role = roleFor({ kind: raw.kind, task: raw.task, helpers, did: raw.did })
     if (Object.values(raw.did ?? {}).reduce((sum, n) => sum + n, 0) >= 12 && note.was !== role) { this.note(raw.id).was = role; this.save() }
     return role
+  }
+
+  // The first name it gets is its name for good.
+  nameOf(raw) {
+    this.names ??= new Map(Object.entries(this.kept.names).map(([name, id]) => [id, name]))
+    if (!this.names.has(raw.id)) { this.names.set(raw.id, nameFor(raw.id, this.kept.names, raw.nick)); this.save() }
+    return this.names.get(raw.id)
+  }
+
+  // The person's own name for someone or for a project. Nothing else ever changes it,
+  // and an empty one brings the old name back.
+  rename(id, name) {
+    name = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 28)
+    const note = this.projects.has(id) ? (this.kept.projects[id] ??= {}) : this.agents.has(id) ? this.note(id) : null
+    if (!note) return { ok: false, when: 'now', say: 'It has left' }
+    if (name) note.named = name
+    else delete note.named
+    this.save()
+    if (this.projects.has(id)) { this.dirtyProjects.add(id); this.schedule() } else this.touch(id)
+    return { ok: true, when: 'now', say: name || 'Its old name is back' }
+  }
+
+  // The person looked at the work and it is good. That counts as proof until the next change.
+  accept(id) {
+    this.note(id).accepted = this.now()
+    this.save()
+    this.touch(id)
+    return { ok: true, when: 'now', say: 'Checked by you' }
   }
 
   // A project whose folder is gone was a test or a copy. Its agents leave with it.
@@ -237,7 +268,7 @@ export class World {
     const scold = note.scold ?? 0
     const state = this.state(raw, now)
     return {
-      id: raw.id, app: raw.app, name: note.name ?? (isChief ? 'Chief' : nameFor(raw.id, this.kept.names)), seed: seedOf(raw.id),
+      id: raw.id, app: raw.app, name: note.named ?? note.name ?? (isChief ? 'Chief' : this.nameOf(raw)), seed: seedOf(raw.id),
       role, rank: rankFor({ role, praise, scold, turns: raw.turns }), project,
       boss: isChief ? null : raw.boss && raw.boss !== this.kept.chief && this.raw.has(raw.boss) ? raw.boss : chiefId,
       state, why: this.why(raw, state), task: note.task ?? short(raw.task || 'Settling in', 56), ask: state === 'ask' ? raw.ask : null,
@@ -317,7 +348,8 @@ export class World {
       const root = this.roots.get(id)
       const better = this.kept.projects[id] ?? {}
       const above = root && [...this.roots].filter(([other, path]) => other !== id && inside(root, path) && people.has(other) && !this.shelf(path)).sort((a, b) => b[1].length - a[1].length)[0]
-      Object.assign(project, { parent: above?.[0] ?? null, kind: this.kept.kinds?.[id] ?? 'code' }, better)
+      Object.assign(project, { parent: above?.[0] ?? null, kind: this.kept.kinds?.[id] ?? 'code', ...(root && { name: projectName(root) }) }, better, better.named && { name: better.named })
+      delete project.named
       const mine = people.get(id) ?? []
       project.lead = mine.find((a) => a.role === 'lead')?.id ?? null
       project.updated = Math.max(0, ...mine.map((a) => a.updated))

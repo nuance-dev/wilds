@@ -97,6 +97,18 @@ export function openFile(path, failed = () => {}) {
   } catch { return { ok: false, when: 'now', say: 'It would not open' } }
 }
 
+// Opens an app through its own kind of link. Without the app, the folder opens instead.
+export async function openLink(link, folder) {
+  const scheme = link?.split(':')[0]
+  const there = !link ? false
+    : windows ? (await run('reg', ['query', `HKCR\\${scheme}`, '/ve'])).ok
+    : process.platform === 'darwin' ? null
+    : !!(await run('xdg-mime', ['query', 'default', `x-scheme-handler/${scheme}`])).out.trim()
+  if (there === null ? (await run('open', [link])).ok : there && openFile(link).ok) return { ok: true, when: 'now', say: 'Opening' }
+  if (!folder || !existsSync(folder)) return { ok: false, when: 'now', say: 'Nothing to open' }
+  return { ...openFile(folder), say: 'Opening its folder' }
+}
+
 // Waits until a program has really closed, for ten seconds at most.
 export async function gone(pid) {
   for (let i = 0; i < 100; i++) {

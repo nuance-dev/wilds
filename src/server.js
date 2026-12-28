@@ -15,7 +15,7 @@ const alone = {
   'content-security-policy': "sandbox allow-scripts allow-pointer-lock; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; connect-src 'self' data: blob:; form-action 'none'",
 }
 // Only the person, in the page, may do these. An agent must not approve itself.
-const personOnly = new Set(['allow', 'deny', 'answer', 'fire', 'replace', 'praise', 'scold'])
+const personOnly = new Set(['accept', 'allow', 'deny', 'answer', 'fire', 'replace', 'praise', 'scold'])
 
 export async function serve(hub, { port = 4747, tools } = {}) {
   const key = secret()       // for helpers on this computer
@@ -63,6 +63,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
         if (path === '/api/news' && person) return news(request, response)
         if (path === '/api/setup' && person) return reply(200, await tools.look())
         if (path === '/api/folders') return reply(200, Object.fromEntries(hub.world.roots))
+        if (path === '/api/history' && person) return reply(200, hub.history(new URL(request.url, 'http://localhost').searchParams.get('id')))
         if (path === '/api/version') return reply(200, { version })
         if (path.startsWith('/media/') && person) return media(request, response, hub.media.find(path.slice(7)))
         if (person) return file(response, path)
@@ -86,7 +87,8 @@ export async function serve(hub, { port = 4747, tools } = {}) {
         if (!person && !slow()) return reply(200, { ok: false, when: 'now', say: 'That is a lot of hiring. Wait a few minutes, or ask the person.' })
         return reply(200, await hub.hire(person ? body : { ...body, model: undefined }))
       }
-      if (path === '/api/open' && person) return reply(200, hub.open(String(body.id ?? '')))
+      if (path === '/api/open' && person) return reply(200, await hub.open(String(body.id ?? '')))
+      if (path === '/api/rename' && person) return reply(200, hub.world.rename(String(body.id ?? ''), body.name))
       if (path === '/api/tell' && person) return reply(200, await hub.tell(String(body.text ?? ''), body.files))
       if (path === '/api/setup' && person) return reply(200, await tools.change(body))
       if (path === '/api/sort') return reply(200, await tools.sort())

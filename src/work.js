@@ -46,7 +46,7 @@ export class Work {
   changed(id, path, { diff, text, t } = {}) {
     const raw = this.world.get(id)
     if (!raw) return
-    Object.assign(raw, { changed: true, checked: false })
+    Object.assign(raw, { changed: true, checked: false, changedAt: t ?? this.world.now() })
     this.did(id, madeOf(path))
     this.world.log(id, `Changed ${fileName(path)}`, 'make', { t, group: counted('make', (n) => `Changed ${n} files`) })
     if (isPage(path)) this.file(id, path, t)
