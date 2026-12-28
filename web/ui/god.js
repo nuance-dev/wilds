@@ -11,7 +11,7 @@ const plain = (s) => s.toLowerCase().replace(/[’']/g, '').replace(/[^\p{L}\p{N
 
 // ---------- what it can answer by looking. Whole sentences only: anything with more in it is the Chief's to think about
 const NEEDS = /^(so )?(who|what|whats|anyone|anybody|anything|does anyone|does anything|is anyone|is anything)( all)?( else)?( is| are)? ?(need|needs|needing|waiting|stuck|blocked|asking|asks)( on| for)?( me| my help| help| us)?( now| right now| today)?$/;
-const DONE = /^(so )?(what|whats|who|which)( all)?( has| have| is| was| got| did)?( been| get| got)? ?(finished|done|completed|ready|finish)( with work)?( tonight| today| now| overnight| last night| this morning| since yesterday| while i slept| while i was away)?$/;
+const DONE = /^(so )?(what|whats|who|which)( all)?( has| have| is| was| got| did)?( been| get| got)? ?(finished|done|completed|ready|finish)( with work)?( tonight| today| now| overnight| last night| this morning| this week| since yesterday| while i slept| while i was away)?$/;
 const LEAD = /^(please )?(take me|bring me|fly me|fly|go|show me|find|where is|wheres|open)( to| over to)? (the )?(.+?)( please)?$/;
 
 /** where a time word begins, for someone living in this time zone */
@@ -20,13 +20,14 @@ export function since(text, now = Date.now()) {
   if (/tonight|last night|overnight|slept/.test(text)) return d.getHours() < 18 ? at(18, 1) : at(18);
   if (/morning/.test(text)) return at(5);
   if (/yesterday/.test(text)) return at(0, 1);
+  if (/week/.test(text)) return at(0, 6);
   if (/today/.test(text)) return at(0);
   return now - 24 * HOUR;
 }
 /** the one whose name was said, and nobody when it could be two */
 export function named(text, { projects, agents }) {
   const t = plain(text).replace(/ (island|project)$/, ''), all = [...projects.map((p) => ({ project: p.id, name: plain(p.name) })), ...agents.filter((a) => a.project).map((a) => ({ agent: a.id, name: plain(a.name) }))].filter((x) => x.name);
-  for (const fits of [(n) => n === t, (n) => t.length > 2 && n.startsWith(t), (n) => t.length > 3 && ` ${n} `.includes(` ${t} `)]) { const L = all.filter((x) => fits(x.name)); if (L.length === 1 || (L.length && fits(t) && L[0].project)) return L[0]; if (L.length) return null; }
+  for (const fits of [(n) => n === t, (n) => t.length > 2 && n.startsWith(t), (n) => t.length > 3 && ` ${n} `.includes(` ${t} `)]) { const L = all.filter((x) => fits(x.name)); if (L.length === 1 || (L[0]?.name === t && L[0].project)) return L[0]; if (L.length) return null; }
   return null;
 }
 const many = (n, one, more) => `${n.toLocaleString('en')} ${n === 1 ? one : more}`;
@@ -47,7 +48,7 @@ export function mentions(text, { projects, agents }) {
 export function mountGod({ S, w, work, root }) {
   const words = el('div', 'godsay', { hidden: true }), line = el('p'), places = el('nav'), picks = el('div', 'picks'); line.setAttribute('role', 'status'); words.append(line, places, picks); root.append(words);
   const box = el('div', 'wk tag-say'); box.style.setProperty('--stone', `url(${stoneTile()})`); document.body.append(box);
-  let god = null, on = false, L = [], at = -1, away = 0, wait = null, asked = '';
+  let turn = 0, god = null, coming = null, on = false, L = [], at = -1, away = 0, wait = null, asked = '';
   const chief = () => w.world.agents.find((a) => a.role === 'chief');
   const reply = mountReply({ w: { get world() { return w.world; }, agent: w.agent, project: w.project, tell: heard }, host: box, now: () => (on && !work.on ? { shot: { id: 'to the god', kind: 'story' }, ref: {}, face: words, live: null } : null), talk: (t) => { box.classList.toggle('on', t); if (t) hush(); } });
   const hush = () => { words.classList.remove('in'); words.hidden = true; };
@@ -63,7 +64,7 @@ export function mountGod({ S, w, work, root }) {
   const link = (name, run) => { const b = el('button', '', { type: 'button', textContent: name }); b.onclick = run; return b; };
 
   function answer({ say = '', agents = [], projects = [], go }) {
-    if (!on) return; wait = null; const M = say ? mentions(say, w.world) : []; if (!agents.length && !projects.length) { agents = M.filter((m) => m.agent).map((m) => m.agent); projects = M.filter((m) => m.project).map((m) => m.project); }
+    if (!on) return; const M = say ? mentions(say, w.world) : []; if (!agents.length && !projects.length) { agents = M.filter((m) => m.agent).map((m) => m.agent); projects = M.filter((m) => m.project).map((m) => m.project); }
     L = spots({ agents, projects }); at = -1; god.light(L.length ? L.slice(0, 12) : null); god.nod();
     if (go) { const p = L[0]; setTimeout(() => on && p && visit(p), 1500); return hush(); }
     // its own words, with every name in them a way there
@@ -76,17 +77,18 @@ export function mountGod({ S, w, work, root }) {
   // ---------- the Chief thinks. the clouds stay shut over everything until it has an answer
   const think = (began) => { wait = { began, c: chief()?.id }; god.light([]); };
   async function heard(text, files) {
-    asked = text; const seen = files?.length ? null : look(text, w.world); if (seen) { setTimeout(() => answer(seen), 60); return { ok: true, when: 'now', say: '' }; }
+    await coming; const mine = ++turn;
+    asked = text; const seen = files?.length ? null : look(text, w.world); if (seen) { setTimeout(() => mine === turn && (reply.close(), answer(seen)), 60); return { ok: true, when: 'now', say: '' }; }
     const began = Date.now(), r = await w.tell(text, files); if (!r?.ok) return r;
-    if (w.world.mode !== 'live') setTimeout(() => { think(began); setTimeout(() => answer(r), 1500); }, 60); else setTimeout(() => think(began), 60);
+    if (w.world.mode !== 'live') setTimeout(() => { reply.close(); think(began); setTimeout(() => mine === turn && (wait = null, answer(r)), 1500); }, 60); else setTimeout(() => (reply.close(), think(began), listen()), 60);
     return { ...r, say: '' };
   }
-  const listen = () => { const c = wait && w.world.mode === 'live' && chief(); if (!c) return; if (c.state === 'ask') return answer({ say: c.ask?.q ?? '' }); if (c.state === 'work') return; const last = c.log.findLast((l) => l.t >= wait.began - 1500 && /^(say|done|fail)$/.test(l.kind)); if (!last) return; const mine = wait; Promise.resolve(w.history?.(c.id)).then((H) => { if (wait !== mine) return; const full = H?.findLast?.((l) => l.t >= mine.began - 1500 && /^(say|done|fail)$/.test(l.kind)); answer({ say: short(full?.text ?? full?.say ?? last.say) }); }); };
+  const listen = () => { const c = wait && w.world.mode === 'live' && chief(); if (!c) return; if (c.state === 'ask') { wait = null; return answer({ say: c.ask?.q ?? '' }); } if (c.state === 'work') return; const last = c.log.findLast((l) => l.t >= wait.began && /^(say|done|fail)$/.test(l.kind)); if (!last) return; const mine = wait; Promise.resolve(w.history?.(c.id)).then((H) => { if (wait !== mine) return; const full = H?.findLast?.((l) => l.t >= mine.began && /^(say|done|fail)$/.test(l.kind)); wait = null; answer({ say: short(full?.text ?? full?.say ?? last.say) }); }); };
   const short = (s) => { s = s.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim(); if (s.length <= 170) return s; const cut = s.slice(0, 170), dot = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? ')); return dot > 60 ? cut.slice(0, dot + 1) : cut.replace(/\s+\S*$/, '') + '…'; };
   const stop = w.on('change', ({ agents }) => { if (wait && agents.has(wait.c)) listen(); });
 
   // ---------- calling and letting go
-  async function call(then) { if (work.on) return; const first = !on; on = true; away = 0; S.audience(); if (first) reply.open(); god = await S.call(); if (!on) return; god.rise(); if (typeof then === 'string') heard(then); else reply.open(); }
+  async function call(then) { if (work.on) return; const first = !on; on = true; away = 0; S.audience(); if (first) reply.open(); coming = S.call().catch((e) => (console.error(e), { rise() {}, light() {}, nod() {} })); god = await coming; if (!on) return; god.rise(); if (typeof then === 'string') heard(then); else reply.open(); }
   function leave() { if (!on) return; on = false; wait = null; L = []; hush(); reply.close(); god?.rise(false); }
   const keys = (e) => {
     if (work.on || reply.on || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return; const k = e.key;
