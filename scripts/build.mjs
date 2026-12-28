@@ -29,7 +29,9 @@ for (const name of wanted.length ? wanted : [here]) {
   rmSync(join(dist, name), { recursive: true, force: true })
   mkdirSync(box, { recursive: true })
   const program = join(box, windows ? 'wilds.exe' : 'wilds')
-  run('bun', ['build', '--compile', '--minify', `--target=${targets[name]}`, join('bin', 'wilds.js'), '--outfile', program])
+  const words = ['build', '--compile', '--minify', `--target=${targets[name]}`, 'bin/wilds.js', '--outfile', `dist/${name}/wilds/${windows ? 'wilds.exe' : 'wilds'}`]
+  // On Windows `bun` is often a .cmd file, which only a shell can start. Nothing here needs quoting.
+  run('bun', words, { shell: process.platform === 'win32' })
   // Macs refuse programs without a signature. This one names nobody.
   if (name.startsWith('mac') && process.platform === 'darwin') {
     run('codesign', ['--remove-signature', program])
