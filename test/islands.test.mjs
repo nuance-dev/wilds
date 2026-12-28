@@ -30,3 +30,24 @@ test('an island keeps its place and its shape when the world grows', () => {
     assert.ok(Buffer.from(land.H.buffer).equals(Buffer.from(now.H.buffer)), `${land.key} changed its shape`)
   }
 })
+
+test('waking agents moves no other island, not even in another browser', async () => {
+  delete kept['wilds.map']
+  const demo = createDemo({ run: false }), sent = []
+  demo.world.mode = 'live'
+  demo.place = (map) => sent.push(JSON.stringify(map))
+  const seen = () => new Map(layout(toTeam(demo), 1.7).isles.map((isle) => [isle.id, isle.lands.map((land) => [land.key, land.X, land.Z, land.R, land.form])]))
+  const before = seen()
+  const top = demo.world.projects.filter((p) => !p.parent)[5]
+  for (let i = 0; i < 40; i++) demo.world.agents.push({ ...demo.world.agents[9], id: `woke${i}`, project: top.id, role: 'maker', state: 'rest' })
+  top.size += 40
+  delete kept['wilds.map'] // a browser that was never here: only Wilds itself remembers
+  demo.world.map = JSON.parse(sent.at(-1))
+  const after = seen()
+  for (const [id, lands] of before) if (id !== top.id) assert.deepEqual(after.get(id), lands, id)
+  const home = (lands) => lands[0].slice(1, 3)
+  assert.deepEqual(home(after.get(top.id)), home(before.get(top.id)))
+  const told = sent.length
+  seen()
+  assert.equal(sent.length, told, 'nothing new, nothing sent')
+})

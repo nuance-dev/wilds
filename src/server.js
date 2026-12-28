@@ -90,6 +90,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
       }
       if (path === '/api/open' && person) return reply(200, await hub.open(String(body.id ?? '')))
       if (path === '/api/everyone' && person) return reply(200, hub.world.everyone(body.on))
+      if (path === '/api/map' && person) return reply(200, hub.world.place(body.map))
       if (path === '/api/wake' && person) return reply(200, hub.world.wake(String(body.project ?? '')))
       if (path === '/api/rename' && person) return reply(200, hub.world.rename(String(body.id ?? ''), body.name))
       if (path === '/api/opened' && person) {

@@ -486,6 +486,10 @@ export class Names {
     if (at && (at[0] !== was[0] || at[1] !== was[1])) this.moved = true;
     return true;
   }
+  /** where the names stand or are about to, on the glass. Whatever else is written on the sea keeps off them */
+  places() {
+    return this.L.filter((e) => e.want).map((e) => this.box(e, e.aim)).filter(Boolean);
+  }
   /** which name is under the finger */
   hit(x, y) {
     for (const e of this.order || [])

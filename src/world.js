@@ -469,6 +469,14 @@ export class World {
     return { ok: true, when: 'now', say: on ? 'Everyone is here' : 'Only the recent ones' }
   }
 
+  // Where every island stands, so that it is the same in any browser and stays when the page's own memory is cleared.
+  place(map) {
+    if (!map || typeof map !== 'object' || Array.isArray(map)) return { ok: false, when: 'now', say: 'No map' }
+    this.kept.map = map
+    this.save()
+    return { ok: true, when: 'now', say: 'Kept' }
+  }
+
   // The last few of a project who went out of sight come back, and stay as long as anyone else.
   wake(project, most = 12) {
     const under = (id) => { for (let one = id; one; one = this.projects.get(one)?.parent) if (one === project) return true; return false }
@@ -481,6 +489,9 @@ export class World {
   agent(raw, now) {
     const note = this.kept.agents[raw.id] ?? {}
     const isChief = raw.id === chiefId
+    // Since when it waits, which is later than when it started.
+    const real = isChief ? this.raw.get(this.kept.chief) ?? raw : raw
+    if (real.ask?.id !== real.asked?.id) real.asked = real.ask ? { id: real.ask.id, t: real.moved } : null
     if (isChief) raw = { ...raw, ...this.raw.get(this.kept.chief), id: chiefId, boss: null, root: null, can: ['say', 'answer', 'allow', 'stop'] }
     const helpers = raw.helpers ?? 0
     const role = isChief ? 'chief' : note.role ?? this.roleOf(raw, note, helpers)
@@ -493,7 +504,7 @@ export class World {
       id: raw.id, app: raw.app, name: note.named ?? note.name ?? (isChief ? 'Chief' : this.nameOf(raw)), seed: seedOf(raw.id),
       role, rank: rankFor({ role, praise, scold, turns: raw.turns }), project,
       boss: isChief ? null : raw.boss && raw.boss !== this.kept.chief && this.raw.has(raw.boss) && !this.earlier.has(raw.boss) ? raw.boss : chiefId,
-      state, why: this.why(raw, state), task, line: raw.log.findLast(({ kind }) => kind === 'say' || kind === 'done')?.say ?? task, ask: state === 'ask' ? raw.ask : null,
+      state, why: this.why(raw, state), task, line: raw.log.findLast(({ kind }) => kind === 'say' || kind === 'done')?.say ?? task, ask: state === 'ask' ? { ...raw.ask, t: real.asked.t } : null,
       log: raw.log.filter((line) => !isNote(line)).map(({ t, say, kind }) => ({ t, say, kind })), shots: raw.shots,
       praise, scold,
       can: raw.adrift ? [] : raw.can ?? [], since: raw.started, updated: raw.moved, ...(state === 'work' && raw.turn && { busy: raw.turn }), ...(raw.model && { model: raw.model }),
@@ -656,6 +667,6 @@ export class World {
 
   all() {
     if (this.dirty.size) this.flush()
-    return { v: 1, mode: 'live', everyone: !!this.kept.everyone, reading: this.reading && { ...this.reading }, apps: this.apps, projects: [...this.projects.values()], agents: [...this.agents.values()] }
+    return { v: 1, mode: 'live', map: this.kept.map ?? {}, everyone: !!this.kept.everyone, reading: this.reading && { ...this.reading }, apps: this.apps, projects: [...this.projects.values()], agents: [...this.agents.values()] }
   }
 }

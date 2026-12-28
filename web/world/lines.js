@@ -90,12 +90,8 @@ export class Lines {
       return e.a > 0.6 && e.on ? e.box : null;
     });
   }
-  /** the places they take, for the names to keep off */
-  get taken() {
-    return this.L.filter((e) => e.on && e.box).map((e) => e.box);
-  }
   // where they go. far: they stand on the horizon side of the islands, as near the middle as there is room
-  seat({ cam, W, H, far, shores, clearing, near }) {
+  seat({ cam, W, H, far, shores, names, clearing, near }) {
     const n = this.want.length,
       wide = Math.max(...this.want.map((_, i) => this.L[i].part)) * CAP.w;
     if (far) {
@@ -105,7 +101,7 @@ export class Lines {
         p = this.p.set(0, 0, -1).transformDirection(cam.matrixWorld),
         flat = p.setY(0).normalize().multiplyScalar(4000).add(cam.position).setY(0).project(cam),
         sky = ((1 - flat.y) / 2) * H,
-        L = shores();
+        L = [...shores(), ...names()];
       let best = null;
       for (let y = Math.max(sky + size * 0.6, size * 2.6); y < sky + H * 0.34; y += 6)
         for (const u of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74]) {
@@ -122,7 +118,7 @@ export class Lines {
       }
     }
     const size = W < 560 ? 23 : 29,
-      at = clearing(near, size * 1.5 * n + 12, Math.min(W - 24, (wide * size) / CAP.size + 24));
+      at = clearing(near, size * 1.5 * n + 12, Math.min(W - 24, (wide * size) / CAP.size + 24), names());
     return at ? { at, up: 0, size } : null;
   }
   /** calm: the eye rests. still: a single picture, everything at once */
@@ -138,8 +134,8 @@ export class Lines {
     if (this.key !== key || this.n !== n) this.good = false;
     else if (this.spot && this.wait < 0) {
       this.wait = 0.2;
-      const { shores, far } = view,
-        L = this.spot.up ? shores() : [];
+      const { shores, names, far } = view,
+        L = [...(this.spot.up ? shores() : []), ...names()]; // a name wins its place
       this.good = !!far === !!this.spot.far && this.L.slice(0, n).every(({ box: b }) => b && b[0] > 4 && b[2] < W - 4 && b[1] > 4 && b[3] < H - 4 && !L.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]));
     }
     const gone = this.L.every((e) => e.a < 0.03);

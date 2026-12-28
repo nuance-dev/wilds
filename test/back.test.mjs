@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { World } from '../src/world.js'
+import { Work } from '../src/work.js'
 import { Hub } from '../src/hub.js'
 import { createDemo } from '../web/demo/index.js'
 
@@ -59,4 +60,21 @@ test('the demo: fired and back is as if nothing happened', async () => {
   const top = w.world.projects.find((p) => p.earlier), asleep = () => w.world.projects.reduce((n, p) => n + (p.earlier ?? 0), 0), had = [asleep(), top.size]
   await w.wake(top.id, 2)
   assert.deepEqual([asleep(), top.size], [had[0] - 2, had[1] + 2])
+})
+
+test('only those who wait for the person are counted, and it is known since when', () => {
+  const { clock, world, ids } = fresh('waiting'), cwd = place('orchard'), start = clock.now
+  const work = new Work(world, { keep: () => 'k', keepData: () => 'k', alive: async () => false })
+  for (const [id, boss] of [['a:boss', null], ['a:helper', 'a:boss'], ['a:guard', 'a:boss']]) world.put(id, { app: 'codex', cwd, boss, phase: 'work', moved: start })
+  ids()
+  clock.now += 60_000
+  work.finished('a:helper', 'Both work. Shall I take the second one?')
+  world.put('a:guard', { ask: { id: 'p1', kind: 'allow', q: 'Run the tests?', options: [] }, moved: clock.now })
+  ids()
+  clock.now += 60_000
+  work.finished('a:boss', 'It is ready. Shall I publish it?')
+  world.log('a:guard', 'Still here')
+  ids()
+  const asks = Object.fromEntries(world.all().agents.filter((one) => one.state === 'ask').map((one) => [one.id, one.ask.t - start]))
+  assert.deepEqual(asks, { 'a:guard': 60_000, 'a:boss': 120_000 })
 })

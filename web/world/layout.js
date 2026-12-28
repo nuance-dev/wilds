@@ -97,8 +97,8 @@ export function* laying(team, asp, memory = recall(team)) {
 const GRAIN = [.24, .30, .36, .44, .55, .70];
 // where everything was the last time. Only for real projects: the demo is always laid out afresh
 const live = (team) => team.w?.world.mode === 'live';
-const recall = (team) => { if (!live(team)) return {}; try { return JSON.parse(localStorage.getItem('wilds.map') || '{}'); } catch { return {}; } };
-const keep = (team, m) => { if (live(team)) try { localStorage.setItem('wilds.map', JSON.stringify(m)); } catch { /* a private window: the map is made anew next time */ } };
+const recall = (team) => { if (!live(team)) return {}; let here = {}; try { here = JSON.parse(localStorage.getItem('wilds.map') || '{}'); } catch { /* none here */ } return { ...here, ...structuredClone(team.w.world.map ?? {}) }; };
+const keep = (team, m) => { if (!live(team)) return; const s = JSON.stringify(m); if (s !== JSON.stringify(team.w.world.map)) { team.w.world.map = JSON.parse(s); team.w.place?.(team.w.world.map); } try { localStorage.setItem('wilds.map', s); } catch { /* a private window: Wilds itself remembers */ } };
 function bound(o, L) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; for (const c of L) { x0 = Math.min(x0, c.x - c.r); x1 = Math.max(x1, c.x + c.r); z0 = Math.min(z0, c.z - c.r); z1 = Math.max(z1, c.z + c.r); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); } return Object.assign(o, { cells: L, x: (x0 + x1) / 2, z: (z0 + z1) / 2, y: (y0 + y1) / 2, rx: (x1 - x0) / 2, rz: (z1 - z0) / 2, y0, y1 }); }
 function place(c, team, spots, r) {
   if (c.court) return;

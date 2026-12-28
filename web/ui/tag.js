@@ -371,7 +371,7 @@ export function mountTag({ S, w, work, root }) {
   };
 
   // ---------- who needs you, longest wait first
-  const waiting = () => w.world.agents.filter((a) => a.state === 'ask').sort((a, b) => b.rank - a.rank || a.since - b.since),
+  const waiting = () => w.world.agents.filter((a) => a.state === 'ask').sort((a, b) => (a.ask?.t ?? a.since) - (b.ask?.t ?? b.since)),
     under = (a, top) => {
       for (let p = w.project(a.project); p; p = w.project(p.parent)) if (p.id === top) return true;
       return false;

@@ -117,7 +117,8 @@ export class Work {
     raw.turns ||= 1 // only the end of a long conversation was read
     raw.running = null
     raw.moved = Math.max(raw.moved, t ?? this.world.now())
-    const asking = lastQuestion(text)
+    // A helper's last question goes to whoever sent it, not to the person.
+    const asking = !raw.boss && lastQuestion(text)
     if (asking) raw.ask = { id: `q${hash(id + text).slice(0, 10)}`, kind: 'text', q: asking, options: [] }
     const say = firstLine(text, 72)
     if (say) this.world.log(id, isSpeech(say) ? say : 'Finished', 'done', { t })
