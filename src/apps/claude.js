@@ -4,6 +4,7 @@
 // which sessions are alive. Talking: a small plugin (plugin/claude) whose hooks call hook()
 // below. Wilds only ever starts the person's own installed `claude`, as they would, and
 // never touches their sign-in.
+import { randomUUID } from 'node:crypto'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { basename, join, sep } from 'node:path'
 import { at, readJson, user } from '../home.js'
@@ -366,11 +367,30 @@ export class Claude {
     return ok ? { ok, when: 'now', say: 'Back at work' } : { ok, when: 'now', say: short(err, 80) || 'It did not wake up' }
   }
 
+  // A conversation without a window, one message at a time. For the Chief's own folder, which
+  // only Wilds writes to, so there is nobody to ask whether they trust it.
+  talk({ cwd, text, files = [], session, args = [], failed }) {
+    const program = findProgram('claude')
+    if (!program) return { ok: false, say: 'Claude Code is not installed' }
+    const known = session ?? randomUUID()
+    const id = `claude:${known}`
+    if (!this.world.has(id)) this.world.put(id, { app: 'claude', cwd, can: all, started: Date.now() })
+    this.world.put(id, { phase: 'work', moved: Date.now() })
+    this.world.log(id, short(text || 'Sent a file', 72), 'you')
+    run(program, ['-p', ...(session ? ['--resume', session] : ['--session-id', known]), ...args], { cwd, input: withFiles(text, files), timeout: 3_600_000 }).then(({ ok, out, err }) => {
+      if (!ok) this.world.log(id, short(err || out, 72) || 'It did not answer', 'fail')
+      this.world.put(id, { phase: 'done', running: null })
+      if (!ok) failed?.()
+    })
+    return { ok: true, id }
+  }
+
   async hire({ cwd, text, files = [], name, model, args = [] }) {
     const program = findProgram('claude')
     if (!program) return { ok: false, say: 'Claude Code is not installed' }
     const { ok, out, err } = await run(program, ['--bg', '--name', name, ...(model ? ['--model', model] : []), ...args, '--', withFiles(text, files)], { cwd })
     const short_ = out.match(/backgrounded\W+([0-9a-f]{6,})/)?.[1]
+    if (/not trusted/i.test(out + err)) return { ok: false, say: 'Open Claude Code in that folder once first, so it can ask if you trust it' }
     if (!ok || !short_) return { ok: false, say: short(err || out, 80) || 'Claude Code did not start' }
     await this.census()
     const session = [...this.alive.values()].find((s) => s.id === short_)

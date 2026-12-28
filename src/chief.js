@@ -46,11 +46,27 @@ export class Chief {
     return id && this.world.get(id) ? id : null
   }
 
+  speak(app, text, files, session) {
+    const { ok, id, say } = app.talk({
+      cwd: at('chief'), text, files, session,
+      args: ['--allowedTools', `Bash(${command()} *)`, 'Skill(chief)'],
+      // If the very first message fails, the next one starts afresh.
+      failed: () => { if (!session) { this.world.kept.chief = null; this.world.save() } },
+    })
+    if (!ok) return { ok, when: 'now', say }
+    this.world.kept.chief = id
+    this.world.save()
+    this.world.alias(id)
+    return { ok, when: 'now', say: 'On it' }
+  }
+
   async tell(text, files) {
     const id = this.agent()
     if (id) {
       this.world.alias(id)
-      const result = await this.hub.appOf(id).act(id, 'say', { text, files })
+      const app = this.hub.appOf(id)
+      if (app.talk && this.world.get(id).phase !== 'work') return this.speak(app, text, files, id.split(':')[1])
+      const result = await app.act(id, 'say', { text, files })
       if (result.ok || !/did not|gone|not found/i.test(result.say)) return result
     }
     const cwd = folder(at('chief'))
@@ -61,9 +77,9 @@ export class Chief {
     const on = this.hub.apps.filter((app) => this.hub.connections[app.id]?.on && app.found())
     if (!on.length) return { ok: false, when: 'now', say: 'Connect an app first' }
     for (const app of on) {
+      if (app.talk) return this.speak(app, text, files)
       const hired = await app.hire({
         cwd, text, files, name: 'Chief',
-        args: ['--allowedTools', `Bash(${command()} *)`, 'Skill(chief)'],
         config: { sandbox_workspace_write: { network_access: true } },
       })
       if (!hired.ok || !hired.id) continue

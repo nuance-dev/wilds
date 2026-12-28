@@ -10,6 +10,8 @@
   "repository": { "type": "git", "url": "git+https://github.com/nuance-dev/wilds.git" },
   "scripts": {
     "start": "node bin/wilds.js",
-    "test": "node --test"
+    "test": "node --test test/*.test.mjs",
+    "test:real": "node test/real/run.mjs",
+    "build": "node scripts/build.mjs"
   }
 }

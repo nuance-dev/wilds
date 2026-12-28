@@ -1,5 +1,6 @@
 // OpenCode. A small plugin (plugin/opencode) inside each open OpenCode sends its news here
 // and carries out what the person decides.
+import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -24,11 +25,18 @@ export class OpenCode {
     this.roles = new Map()
     this.done = new Set()
     this.words = new Map()
+    this.opened = []           // the ones we started ourselves
   }
 
   found() { return !!findProgram('opencode') || existsSync(join(user, '.local', 'share', 'opencode')) }
   start() { this.timer = setInterval(() => this.census(), 5000) }
-  stop() { clearInterval(this.timer); for (const window of this.windows.values()) window.wake?.() }
+  stop() {
+    clearInterval(this.timer)
+    for (const window of this.windows.values()) window.wake?.()
+    // Close the ones we opened, unless someone is still working there.
+    const busy = [...this.world.raw.values()].filter((raw) => raw.app === 'opencode' && raw.phase === 'work').map((raw) => raw.cwd)
+    for (const { child, cwd } of this.opened) if (!busy.includes(cwd)) child.kill()
+  }
   refresh() {}
 
   census() {
@@ -211,11 +219,21 @@ export class OpenCode {
       // No OpenCode is open there, so open one without a window.
       const program = findProgram('opencode')
       if (!program) return { ok: false, say: 'OpenCode is not installed' }
-      const child = start(program, ['serve'], { cwd, stdio: 'ignore', detached: process.platform !== 'win32', env: { OPENCODE_SERVER_PASSWORD: hash(Math.random() + String(process.hrtime.bigint())) } })
-      child.on('error', () => {})
+      const port = 20_000 + Math.floor(Math.random() * 40_000)
+      const password = randomBytes(24).toString('hex')
+      const child = start(program, ['serve', '--hostname', '127.0.0.1', '--port', String(port)], { cwd, stdio: 'ignore', detached: process.platform !== 'win32', env: { OPENCODE_SERVER_PASSWORD: password } })
+      let closed = false
+      child.on('error', () => { closed = true })
+      child.on('exit', () => { closed = true })
       child.unref()
-      for (let i = 0; i < 120 && !window; i++) { await new Promise((go) => setTimeout(go, 500)); window = [...this.windows.values()].find((one) => one.directory === cwd) }
-      if (!window) return { ok: false, say: 'OpenCode did not start' }
+      this.opened.push({ child, cwd })
+      for (let i = 0; i < 300 && !window && !closed; i++) {
+        // It opens a folder, and with it our plugin, when someone first asks about that folder.
+        await fetch(`http://127.0.0.1:${port}/session?directory=${encodeURIComponent(cwd)}`, { headers: { authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}` }, signal: AbortSignal.timeout(60_000) }).catch(() => {})
+        await new Promise((go) => setTimeout(go, 400))
+        window = [...this.windows.values()].find((one) => one.directory === cwd)
+      }
+      if (!window) return { ok: false, say: 'OpenCode is still getting ready. Try again in a minute' }
     }
     const made = await this.order(window.me, { do: 'hire', title: short(text, 48), parts: this.parts(text, files) })
     if (made.error) return { ok: false, say: short(made.error, 80) }

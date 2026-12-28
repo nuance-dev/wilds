@@ -185,6 +185,17 @@ export class World {
     return raw.changed ? 'claims' : 'rest'
   }
 
+  // One true sentence behind the state, for whoever looks closer.
+  why(raw, state) {
+    const last = (kinds) => raw.log.findLast((line) => kinds.includes(line.kind))?.say
+    if (state === 'ask') return raw.ask.kind === 'allow' ? 'Waiting for your yes' : raw.ask.kind === 'choice' ? 'Waiting for you to choose' : 'Waiting for your answer'
+    if (state === 'work') return last(['read', 'make', 'run', 'look', 'say']) ?? 'Just started'
+    if (state === 'quiet') return raw.phase === 'lost' ? 'It closed before it finished' : 'No news for a while, so it may be stuck'
+    if (state === 'proven') return 'A check passed after its last change'
+    if (state === 'claims') return raw.failed ? 'Its last check failed' : 'Nothing has checked its last change yet'
+    return raw.turns ? 'Nothing to do right now' : 'Has not started yet'
+  }
+
   agent(raw, now) {
     const note = this.kept.agents[raw.id] ?? {}
     const isChief = raw.id === chiefId
@@ -194,11 +205,12 @@ export class World {
     const project = isChief ? null : note.group ?? (raw.root ? this.project(raw.root).id : null)
     const praise = note.praise ?? 0
     const scold = note.scold ?? 0
+    const state = this.state(raw, now)
     return {
       id: raw.id, app: raw.app, name: note.name ?? (isChief ? 'Chief' : nameFor(raw.id, this.kept.names)), seed: seedOf(raw.id),
       role, rank: rankFor({ role, praise, scold, turns: raw.turns }), project,
       boss: isChief ? null : raw.boss && raw.boss !== this.kept.chief && this.raw.has(raw.boss) ? raw.boss : chiefId,
-      state: this.state(raw, now), task: note.task ?? short(raw.task || 'Settling in', 56), ask: raw.ask ?? null,
+      state, why: this.why(raw, state), task: note.task ?? short(raw.task || 'Settling in', 56), ask: raw.ask ?? null,
       log: raw.log.map(({ t, say, kind }) => ({ t, say, kind })), shots: raw.shots,
       praise, scold,
       can: raw.can ?? [], since: raw.started, updated: raw.moved, ...(raw.model && { model: raw.model }),

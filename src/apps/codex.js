@@ -1,6 +1,6 @@
 // Codex. Its terminal app keeps one local server that every terminal shares. Wilds joins
 // that server as one more window, so nothing has to be installed in Codex at all.
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { Duplex } from 'node:stream'
 import { user, version } from '../home.js'
@@ -30,6 +30,15 @@ export class Codex {
   }
 
   found() { return !!findProgram('codex') || existsSync(join(home(), 'sessions')) }
+  // How many conversations the last week left on disk, before anyone connects.
+  waiting() {
+    let count = 0
+    for (let day = 0; day < 7; day++) {
+      const [date] = new Date(Date.now() - day * 86_400_000).toISOString().split('T')
+      try { count += readdirSync(join(home(), 'sessions', ...date.split('-'))).filter((name) => name.endsWith('.jsonl')).length } catch {}
+    }
+    return count
+  }
   start() { this.on = true; this.join(); this.timer = setInterval(() => (this.link ? this.census() : this.join()), 10_000) }
   stop() { this.on = false; clearInterval(this.timer); this.link?.close() }
   refresh() { if (this.connected()) this.join(); for (const id of this.world.raw.keys()) if (id.startsWith('codex:')) this.world.put(id, { can: this.connected() ? can : [] }) }
@@ -46,9 +55,10 @@ export class Codex {
     return stream
   }
 
-  async join() {
-    if (this.link || this.joining || !this.connected() || !findProgram('codex')) return
-    this.joining = true
+  join() { return (this.joining ??= this.enter().finally(() => { this.joining = null })) }
+
+  async enter() {
+    if (this.link || !this.connected() || !findProgram('codex')) return
     try {
       let stream = await this.stream().catch(() => null)
       if (!stream) {
@@ -61,7 +71,7 @@ export class Codex {
       await this.call('initialize', { clientInfo: { name: 'wilds', title: 'Wilds', version }, capabilities: { experimentalApi: true } })
       link.send(JSON.stringify({ method: 'initialized' }))
       await this.census()
-    } catch { this.link?.close(); this.link = null } finally { this.joining = false }
+    } catch { this.link?.close(); this.link = null }
   }
 
   left() {

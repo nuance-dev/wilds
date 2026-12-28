@@ -43,6 +43,7 @@ All ids are strings, stable across restarts. Never use an array index as an id.
   project: projectId | null, // null only for the chief
   boss: agentId | null,      // sub-agents point at whoever called them
   state: 'work'|'ask'|'quiet'|'claims'|'proven'|'rest',
+  why: 'one sentence',       // what the state rests on
   task: 'a few words',
   ask: null | { id, kind: 'choice'|'allow'|'text', q, options: [string], detail?: string },
   log:   [{ t, say, kind }], // newest last, at most 40 here. kind: read|make|run|look|say|you|fail|done
@@ -53,8 +54,11 @@ All ids are strings, stable across restarts. Never use an array index as an id.
   model?: string,
 }
 ```
-States: `ask` needs you. `quiet` stopped moving without saying so. `claims` says it is
-done and nothing proves it. `proven` is done with a check that passed. `rest` is idle.
+States, from what the app records:
+- `work` a turn is running. `ask` it is blocked until you answer. `rest` it is idle.
+- `claims` it says it is done, and no check has passed since its last change.
+- `proven` it is done, and a test, build or check passed after its last change.
+- `quiet` it fell silent mid-work or its window closed. Wilds can't know more than that.
 
 ### Shot (an image, a video, a page, or text drawn as a screen)
 ```js
