@@ -1,5 +1,5 @@
 // Paints the pictures for the stones away from the page. What a picture takes to draw, nobody has to wait for.
-import { openShots, paintShot, paintLine } from './shots.js';
+import { openShots, fetched, paintShot, paintLine } from './shots.js';
 
 const ready = openShots(false),
   cv = new Map(); // one canvas for each size
@@ -12,6 +12,7 @@ self.onmessage = async ({ data: { id, sizes, shot, agent, t } }) => {
   await ready;
   const all = [];
   try {
+    await fetched(shot);
     for (const { w, h, line, levels } of sizes) {
       let g = canvas(w, h + line);
       if (paintShot(g, w, h, shot, agent, t) === false) throw 0;

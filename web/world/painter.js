@@ -1,5 +1,5 @@
 // Pictures come from a worker, already in every size, and are handed to the graphics card a little in every frame.
-import { portable } from './shots.js';
+import { portable, refuse } from './shots.js';
 
 const waiting = new Map(), // id → what to do with it
   landing = [];
@@ -36,12 +36,16 @@ export function order(to, shot, agent, t, done) {
   if (!worker) return done(false);
   const id = ++last,
     { name, state, line, task, log, shots } = agent || {};
-  waiting.set(id, (all) => (all ? landing.push({ to, all, done, k: 0, l: 0, y: 0 }) : done(false)));
+  waiting.set(id, (all) => {
+    if (all) return landing.push({ to, all, done, k: 0, l: 0, y: 0 });
+    if (shot?.src) refuse(shot.src); // the page may still be able to
+    done(false);
+  });
   try {
     worker.postMessage({
       id,
       sizes: to.map(({ w, h, line, levels }) => ({ w, h, line, levels })),
-      shot: shot || null,
+      shot: shot?.src ? { ...shot, src: new URL(shot.src, document.baseURI).href } : shot || null,
       agent: { name, state, line, task, log: (log || []).slice(-1).map((l) => ({ say: l?.say })), shots: { length: shots?.length || 0 } },
       t,
     });

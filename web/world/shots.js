@@ -31,41 +31,151 @@ export async function openShots(pieces = true) {
     };
 }
 export const workOf = (shot) => (shot?.work && works?.[shot.work]) || null;
-// a short film of a piece that is only a photograph yet: { src, near }
+// a short film for the giant one looks at: { src, near, at }. near 0: the whole picture. at: where its still was taken
 export const filmOf = (shot) => {
   const src = workOf(shot)?.film;
-  return src ? { src, near } : null;
+  if (src) return { src, near, at: 0 };
+  const m = shot?.kind === 'video' && kept.get(shot.src);
+  return m?.ok && m.light ? { src: shot.src, near: 0, at: m.at } : null;
 };
 
-// pictures and films are fetched once and kept while someone looks at them
-const kept = new Map();
-function media(shot) {
+// Pictures are fetched once and kept while someone looks at them. Of a film a stone shows one good frame, and then lets go of it:
+// a film that runs costs more than everything else here together, so only the giant one looks at runs its own (reel.js)
+const kept = new Map(),
+  refused = new Set(), // what the worker could not read
+  line = [], // films that wait for their still
+  WIDE = 1536,
+  SMALL = 320;
+let busy = 0;
+export const refuse = (src) => refused.add(src);
+const canvas = (w, h, how) => {
+  const c = typeof document === 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  return c.getContext('2d', { alpha: false, ...how });
+};
+// what is large is kept for a few, the small ones for everyone: from afar nobody needs more
+function keep(src, m) {
+  kept.set(src, m);
+  const old = [...kept].filter(([, q]) => q.ok || q.bad);
+  for (const [, q] of old.filter(([, q]) => q.pic && q.small).slice(0, -24)) q.pic = q.pic.close?.();
+  for (const [k, q] of old.slice(0, -(typeof document === 'undefined' ? 40 : 400))) q.pic?.close?.(), kept.delete(k);
+}
+// need: how much somebody wants to see it. w: how wide
+function media(shot, need = 0, w = 0) {
   let m = kept.get(shot.src);
-  if (!m) {
-    const film = shot.kind === 'video';
-    m = { el: document.createElement(film ? 'video' : 'img'), ok: false, film };
-    kept.set(shot.src, m);
-    const done = () => (m.ok = true);
-    if (film) {
-      Object.assign(m.el, { muted: true, loop: true, playsInline: true, preload: 'auto' });
-      m.el.addEventListener('loadeddata', done, { once: true });
-      m.el.play?.().catch(() => {});
-    } else m.el.decoding = 'async';
-    m.el.addEventListener('load', done, { once: true });
-    m.el.addEventListener('error', () => (m.bad = true), { once: true });
-    m.el.src = shot.src;
-    if (kept.size > 80) {
-      const [k, old] = kept.entries().next().value;
-      old.el.removeAttribute('src');
-      kept.delete(k);
-    }
+  const again = m && ((m.bad && performance.now() - m.since > 60e3) || (m.ok && !m.pic && w > SMALL));
+  if (m && !again) {
+    m.need = Math.max(m.need || 0, need);
+    if (m.ok) kept.delete(shot.src), kept.set(shot.src, m); // whoever was asked for last goes last
+    return m;
   }
+  if (m) Object.assign(m, { since: performance.now(), bad: false, need });
+  else keep(shot.src, (m = { since: performance.now(), ok: false, bad: false, pic: null, need }));
+  if (shot.kind === 'video') {
+    if (!m.queued) line.push([shot.src, m]);
+    m.queued = true;
+    next();
+    return m;
+  }
+  const el = (m.pic = document.createElement('img'));
+  el.decoding = 'async';
+  el.addEventListener('load', () => (m.ok = el.naturalWidth > 0) || (m.bad = true), { once: true });
+  el.addEventListener('error', () => (m.bad = true), { once: true });
+  el.src = shot.src;
   return m;
 }
-const moves = (shot) => !!shot && (workOf(shot) ? workOf(shot).moves !== false : shot.demo ? turns(shot) : !!shot.work || shot.kind === 'video');
+// one film after another: its first frame, or a later one if that is only black or white
+function next() {
+  if (busy > 1 || !line.length) return;
+  busy++;
+  line.sort((a, b) => b[1].need - a[1].need);
+  for (const [, q] of line) q.need *= 0.5;
+  const [src, m] = line.shift(),
+    el = Object.assign(document.createElement('video'), { muted: true, playsInline: true, preload: 'auto' }),
+    later = [0.04, 0.12, 0.3, 0.6];
+  let over = false;
+  const end = () => {
+    if (over) return;
+    over = true;
+    busy--;
+    m.queued = false;
+    m.pic ||= m.small; // it was there once, and is not any more
+    m.ok = !!m.pic;
+    m.bad = !m.ok;
+    if (m.pic && m.pic !== m.small) {
+      const k = Math.min(1, SMALL / m.pic.width),
+        g = canvas(Math.max(1, Math.round(m.pic.width * k)), Math.max(1, Math.round(m.pic.height * k)), { willReadFrequently: true });
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(m.pic, 0, 0, g.canvas.width, g.canvas.height);
+      m.small = g.canvas;
+    }
+    clearTimeout(late);
+    el.pause();
+    el.removeAttribute('src');
+    el.load();
+    next();
+  };
+  const late = setTimeout(end, 12e3);
+  const look = () => {
+    if (over) return;
+    el.pause();
+    const W = el.videoWidth,
+      H = el.videoHeight;
+    if (!W || !H) return end();
+    try {
+      const k = Math.min(1, WIDE / W),
+        g = canvas(Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)), { willReadFrequently: true });
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(el, 0, 0, g.canvas.width, g.canvas.height);
+      const t = canvas(16, 9, { willReadFrequently: true });
+      t.drawImage(g.canvas, 0, 0, 16, 9);
+      const d = t.getImageData(0, 0, 16, 9).data;
+      let lo = 255,
+        hi = 0;
+      for (let i = 0; i < d.length; i++)
+        if (i % 4 < 3) {
+          lo = Math.min(lo, d[i]);
+          hi = Math.max(hi, d[i]);
+        }
+      const plain = hi - lo < 40;
+      if (!m.pic || !plain) Object.assign(m, { pic: g.canvas, at: el.currentTime, light: W * H < 2.4e6 });
+      if (plain && later.length && Number.isFinite(el.duration)) return void (el.currentTime = el.duration * later.shift());
+    } catch {}
+    end();
+  };
+  el.addEventListener('loadeddata', look, { once: true });
+  el.addEventListener('seeked', look);
+  el.addEventListener('error', end, { once: true });
+  el.src = src;
+  el.play().catch(() => {});
+}
+/** the same for the worker, where there is no page: small enough for a stone, and made ready beside the world */
+export async function fetched(shot) {
+  if (!shot?.src || shot.kind === 'text' || kept.has(shot.src)) return;
+  const reply = await fetch(shot.src);
+  if (!reply.ok) throw 0;
+  const all = await createImageBitmap(await reply.blob()),
+    W = all.width,
+    H = Math.min(all.height, Math.ceil(W * 1.2)), // of a long one only the top is shown
+    k = Math.min(1, WIDE / W);
+  let pic = all;
+  if (k < 1 || H < all.height) {
+    pic = await createImageBitmap(all, 0, 0, W, H, { resizeWidth: Math.round(W * k), resizeHeight: Math.max(1, Math.round(H * k)), resizeQuality: 'high' });
+    all.close();
+  }
+  keep(shot.src, { ok: true, pic, since: performance.now() });
+}
+/** can it be shown? 1: yes, 0: it is still on its way, -1: no */
+export function ready(shot, need = 1e6) {
+  if (!shot?.src || shot.kind === 'text' || shot.demo || workOf(shot) || portable(shot)) return 1;
+  const m = media(shot, need);
+  return m.ok ? 1 : m.bad ? -1 : 0;
+}
+// a film is a still here: see above
+const moves = (shot) => !!shot && (workOf(shot) ? workOf(shot).moves !== false : shot.demo ? turns(shot) : !!shot.work);
 export { moves };
 // can a worker paint it, without the page?
-export const portable = (shot) => !shot || (!workOf(shot) && (shot.demo ? whole && shot.demo !== 'look' : !shot.src || shot.kind === 'text'));
+export const portable = (shot) =>
+  !shot || (!workOf(shot) && (shot.demo ? whole && shot.demo !== 'look' : !shot.src || shot.kind === 'text' || (shot.kind !== 'video' && !refused.has(shot.src) && typeof createImageBitmap === 'function')));
 
 const cut = (g, s, w) => {
   if (g.measureText(s).width <= w) return s;
@@ -239,10 +349,11 @@ export function paintShot(g, w, h, shot, agent, t) {
       if (workOf(shot).still(g, w, h, t) === false) return false;
     } else if (shot.demo && demo) demo(g, w, h, shot, t);
     else if (shot.src && shot.kind !== 'text') {
-      const m = media(shot);
+      const m = media(shot, 1e6, w),
+        pic = w > SMALL ? m.pic : m.small || m.pic;
       if (m.bad) carved(g, w, h, agent);
-      else if (!m.ok) return false;
-      else fit(g, m.el, w, h);
+      else if (!m.ok || !pic) return false;
+      else fit(g, pic, w, h);
     } else words(g, w, h, shot);
   } catch {
     g.fillStyle = SLATE;

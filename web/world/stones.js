@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import { soon, LIGHT, NOISE } from './gl.js';
 import { raw } from './terra.js';
 import { ib, SHQ } from './crowd.js';
-import { paintShot, paintLine, moves } from './shots.js';
+import { paintShot, paintLine, moves, ready, filmOf } from './shots.js';
+import { film, unfilm } from './sheet.js';
+import { Reel } from './reel.js';
 import { away, order, land, pending } from './painter.js';
 import { UNFILM } from './altar.js';
 import { Keys, KEYS_U, KEYS } from './keys.js';
@@ -130,6 +132,13 @@ class Shelf {
     if (this.flat) gl.texSubImage2D(this.T, l, (i % FAR.cols) * w, Math.floor(i / FAR.cols) * h + y, w, rows, gl.RGBA, gl.UNSIGNED_BYTE, px);
     else gl.texSubImage3D(this.T, l, 0, y, i, w, rows, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   }
+  // a frame of a film on the upper part of the only picture of this shelf: the line at its foot stays
+  film(el, h) {
+    const { gl } = this;
+    film(this.r, (this.frame ||= {}), el, 0, this.w, h, false, () => gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.id, 0, 0));
+    this.bind();
+    gl.generateMipmap(this.T);
+  }
   // the place that was looked at longest ago
   take(who, now) {
     let b = 0;
@@ -147,6 +156,7 @@ class Shelf {
     return b;
   }
   dispose() {
+    unfilm(this.gl, this.frame);
     this.gl.deleteTexture(this.id);
   }
 }
@@ -300,6 +310,16 @@ export class Stones {
     this.painted++;
     return true;
   }
+  // before a frame is drawn: the film on the stone one looks at runs, while the camera rests. True if there is one
+  roll(s, calm) {
+    const f = s && s.tier === 3 && s.slot >= 0 && !s.dirty && !s.asks ? filmOf(s.shot()) : null;
+    if (this.reel && this.reel.src !== f?.src) this.reel = this.reel.close();
+    if (f && calm) this.reel ||= new Reel(f.src, f.at);
+    if (this.reel && this.rolled !== s.last) [this.rolled, this.reel.fresh] = [s.last, true]; // the still was painted again: over it at once
+    const el = this.reel?.next(calm);
+    if (el) this.shelves[3].film(el, Math.round(this.shelves[3].h * this.cut));
+    return !!f;
+  }
   // where the lifted stones are on the glass, in CSS pixels: names keep clear of them
   raised(cam, W, H) {
     const out = [],
@@ -371,6 +391,7 @@ export class Stones {
           continue;
         }
         if (mine || (fly && s.tier > 1 && s.shown)) continue;
+        if (!ready(shot, s.asked)) continue; // nobody waits for a picture that is still on its way
         mine++;
       }
       if ((!s.shown || (s.dirty && s.tier < 2)) && !this.paint(s, 0)) continue;
@@ -471,6 +492,7 @@ export class Stones {
     return u > -0.05 && u < 1.05 && v > -0.08 && v < 1.06;
   }
   dispose() {
+    this.reel?.close();
     this.keys.dispose();
     this.shelves.forEach((s) => s.dispose());
   }

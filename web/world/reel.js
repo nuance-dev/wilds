@@ -1,8 +1,9 @@
 // A short silent film for the stone of the island one looks at. If it cannot be played, the photograph stays.
 export class Reel {
-  constructor(src) {
+  constructor(src, at = 0) {
     this.src = src;
     const el = (this.el = Object.assign(document.createElement('video'), { muted: true, loop: true, playsInline: true, preload: 'auto', src }));
+    if (at) el.addEventListener('loadedmetadata', () => (el.currentTime = at), { once: true });
     this.fresh = false;
     const tick = () => {
       this.fresh = true;

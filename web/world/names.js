@@ -426,6 +426,23 @@ export class Names {
           }
     return L;
   }
+  // do letters that stand on the glass have land behind them instead of water?
+  ashore(R) {
+    const c = this.cam.position,
+      p = this.p;
+    for (let i = 0; i <= 10; i++)
+      for (const j of [0.15, 0.5, 0.85]) {
+        p.set(((R[0] + (R[2] - R[0]) * (i / 10)) / this.W) * 2 - 1, 1 - ((R[1] + (R[3] - R[1]) * j) / this.H) * 2, 0.5).unproject(this.cam).sub(c);
+        if (p.y >= 0) return true;
+        const far = -c.y / p.y, // where it meets the sea
+          up = c.y / (far * Math.hypot(p.x, p.z));
+        for (let s = 0; s * up < 14; s += 0.5) {
+          const k = far - s / Math.hypot(p.x, p.z);
+          if (this.terra.height(c.x + p.x * k, c.z + p.z * k) > s * up - 0.1) return true;
+        }
+      }
+    return false;
+  }
   // is there room for it here, and is it in view?
   fits(e, at, taken, W, H, less = 1) {
     const was = [e.x, e.z],
@@ -449,16 +466,19 @@ export class Names {
     if (e.c && px < 7.5) return no();
     const k = still ? (e.k * still) / px : e.k * clamp(clamp(px, least, most) / px, 0.3, !e.sea ? 1 : this.many ? 4 : 1.9) * less;
     if ((px * k) / e.k < (e.c ? 7 : 5)) return no();
-    const off = still ? 0 : this.afloat(e, k);
+    let off = still ? 0 : this.afloat(e, k);
     e.off = off;
     R = this.box(e, k);
-    e.off = o0;
     if (still) {
-      const rim = Math.max(10, W * 0.026); // clear of the edge of the picture
-      const hit = !R || R[0] < rim || R[2] > W - rim || R[3] > H - 6 || this.coasts.some((q) => R[0] < q[2] && R[2] > q[0] && R[1] + 3 < q[3] && R[3] > q[1]) || taken.some((q) => R[0] < q[2] + 14 && R[2] > q[0] - 14 && R[1] < q[3] + 8 && R[3] > q[1] - 8);
-      if (hit) return no();
-    } else if (R && this.map && !this.lax && (R[0] < 4 || R[2] > W - 4)) return no(); // whole, if there is a place for it
-    else if (!R || (this.map && !(this.many && this.must.has(e)) && this.over(R, e)) || taken.some((q) => R[0] < q[2] + air && R[2] > q[0] - air && R[1] < q[3] + air / 2 && R[3] > q[1] - air / 2) || this.hidden(e, k, off)) return no();
+      const rim = Math.max(10, W * 0.026), // clear of the edge of the picture
+        hit = () => !R || R[0] < rim || R[2] > W - rim || R[3] > H - 6 || this.coasts.some((q) => R[0] < q[2] && R[2] > q[0] && R[1] + 3 < q[3] && R[3] > q[1]) || taken.some((q) => R[0] < q[2] + 14 && R[2] > q[0] - 14 && R[1] < q[3] + 8 && R[3] > q[1] - 8) || this.ashore(R);
+      // if a shore is in the way, a little further out
+      while (hit() && (off += 1.2) < 5) (e.off = off), (R = this.box(e, k));
+    }
+    e.off = o0;
+    if (still && off >= 5) return no();
+    if (!still && R && this.map && !this.lax && (R[0] < 4 || R[2] > W - 4)) return no(); // whole, if there is a place for it
+    if (!still && (!R || (this.map && !(this.many && this.must.has(e)) && this.over(R, e)) || taken.some((q) => R[0] < q[2] + air && R[2] > q[0] - air && R[1] < q[3] + air / 2 && R[3] > q[1] - air / 2) || this.hidden(e, k, off))) return no();
     taken.push(R);
     e.want = 1;
     e.aim = k;

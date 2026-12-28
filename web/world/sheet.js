@@ -1,6 +1,38 @@
 // Pictures for the world, many on one sheet, each replaced on its own without sending the others again.
 import * as THREE from 'three';
 
+// A frame of a film, looked at a little closer, or whole (near 0): what is free beside it keeps what was painted there.
+// It stays on the card: nothing is painted or copied on the page. f: what is kept from frame to frame. up: whether the picture's top is up
+export function film(r, f, el, near, w, h, up, attach) {
+  const gl = r.getContext(),
+    had = r.getRenderTarget(),
+    W = el.videoWidth,
+    H = el.videoHeight,
+    tall = !near && H / W > 1.1, // as fit() in util.js does it
+    k = (near ? Math.min(W / w, H / h) / near : tall ? W / w : Math.max(W / w, H / h)) / 2,
+    y = !tall ? H / 2 : up ? H - h * k : h * k;
+  if (!f.id) Object.assign(f, { id: gl.createTexture(), from: gl.createFramebuffer(), to: gl.createFramebuffer() });
+  r.state.activeTexture(gl.TEXTURE0 + 15);
+  r.state.bindTexture(gl.TEXTURE_2D, f.id);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, up);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
+  r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, f.from);
+  if (!f.ok) gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, f.id, 0);
+  r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, f.to);
+  if (!f.ok) attach();
+  f.ok = true;
+  r.state.disable(gl.SCISSOR_TEST);
+  gl.blitFramebuffer(W / 2 - w * k, y - h * k, W / 2 + w * k, y + h * k, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+  r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  r.setRenderTarget(had);
+}
+export function unfilm(gl, f) {
+  if (f?.id) gl.deleteTexture(f.id), gl.deleteFramebuffer(f.from), gl.deleteFramebuffer(f.to);
+}
+
 export class Sheet {
   constructor(renderer, { cols, rows, w, h, levels = 4, live = false }) {
     // every smaller copy has to come out whole, or the rows slide and a stone shows its neighbour's picture
@@ -56,33 +88,9 @@ export class Sheet {
     this.weigh(i, c[this.levels - 1].getImageData(0, 0, s.width, s.height).data);
     return true;
   }
-  // a frame of a film, looked at a little closer. It stays on the card: nothing is painted or copied here
   film(el, near) {
-    const { gl, r, w, h } = this,
-      had = r.getRenderTarget(),
-      W = el.videoWidth,
-      H = el.videoHeight,
-      k = Math.min(W / w, H / h) / near / 2,
-      f = (this.frame ||= { id: gl.createTexture(), from: gl.createFramebuffer(), to: gl.createFramebuffer() });
-    r.state.activeTexture(gl.TEXTURE0 + 15);
-    r.state.bindTexture(gl.TEXTURE_2D, f.id);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, el);
-    for (const [target, id, at] of [
-      [gl.READ_FRAMEBUFFER, f.id, f.from],
-      [gl.DRAW_FRAMEBUFFER, this.id, f.to],
-    ]) {
-      r.state.bindFramebuffer(target, at);
-      if (!f.ok) gl.framebufferTexture2D(target, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, id, 0);
-    }
-    f.ok = true;
-    r.state.disable(gl.SCISSOR_TEST);
-    gl.blitFramebuffer(W / 2 - w * k, H / 2 - h * k, W / 2 + w * k, H / 2 + h * k, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
-    r.state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-    r.state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    r.setRenderTarget(had);
+    const { gl, w, h } = this;
+    film(this.r, (this.frame ||= {}), el, near, w, h, true, () => gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.id, 0));
     this.bind();
     gl.generateMipmap(gl.TEXTURE_2D);
   }
@@ -113,7 +121,6 @@ export class Sheet {
   }
   dispose() {
     this.gl.deleteTexture(this.id);
-    const f = this.frame;
-    if (f) this.gl.deleteTexture(f.id), this.gl.deleteFramebuffer(f.from), this.gl.deleteFramebuffer(f.to);
+    unfilm(this.gl, this.frame);
   }
 }
