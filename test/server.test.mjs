@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -7,13 +7,14 @@ import { after, before, test } from 'node:test'
 
 process.env.WILDS_HOME = mkdtempSync(join(tmpdir(), 'wilds-server-'))
 const { serve } = await import('../src/server.js')
+const { Media } = await import('../src/media.js')
 const { readJson, at } = await import('../src/home.js')
 
 const acts = []
 const hub = {
   world: { all: () => ({ v: 1, mode: 'live', agents: [], projects: [], apps: [] }), roots: new Map(), listeners: new Set() },
   act: async (...words) => { acts.push(words); return { ok: true, when: 'now', say: 'Heard' } },
-  media: { find: () => null }, app: () => ({ report: () => ({ ok: true }) }),
+  media: new Media(), app: () => ({ report: () => ({ ok: true }) }),
 }
 let server, origin, key
 before(async () => {
@@ -58,4 +59,17 @@ test('an agent with the key can talk, but not approve, fire or judge', async () 
 test('files outside web/ stay outside', async () => {
   const cookie = await enter()
   for (const path of ['/..%2fpackage.json', '/%2e%2e/%2e%2e/etc/passwd', '/..%5cpackage.json']) assert.notEqual((await ask(path, { cookie })).status, 200, path)
+})
+
+test('a page an agent redid shows its new look at once', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wilds-page-'))
+  writeFileSync(join(dir, 'index.html'), `<h1>${'words '.repeat(80)}</h1><link rel="stylesheet" href="/a.css">`)
+  writeFileSync(join(dir, 'a.css'), 'h1{color:red}')
+  const { src } = hub.media.keepPage(join(dir, 'index.html'), dir)
+  const css = src.replace(/index\.html.*$/, 'a.css')
+  const first = await ask(css)
+  assert.match(first.headers['cache-control'], /no-cache/)
+  assert.equal((await ask(css, { 'if-none-match': first.headers.etag })).status, 304)
+  writeFileSync(join(dir, 'a.css'), 'h1{color:green}')
+  assert.equal((await ask(css, { 'if-none-match': first.headers.etag })).status, 200)
 })
