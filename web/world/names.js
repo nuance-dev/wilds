@@ -68,7 +68,7 @@ export class Names {
   lines(c, s, max) {
     s = s.length > 34 ? s.slice(0, 33).trimEnd() + '…' : s;
     const w = (t) => c.measureText(t).width / 100;
-    if (w(s) <= max || s.length < 12) return [s];
+    if (w(s) <= max || s.length < 9) return [s];
     let best = [s],
       b = w(s);
     for (let i = 3; i < s.length - 2; i++) {
@@ -153,7 +153,7 @@ export class Names {
       near = Math.min(...own.map(gap));
     let bad = 0;
     for (const I of e.c ? [e.I] : this.terra.map.isles) if (e.c || (I !== e.I && Math.abs(I.x - x) < 60)) for (const L of I.lands) if (!own.includes(L) && !(e.c && L.main)) bad = Math.max(bad, near + 0.8 - gap(L));
-    return bad * 2.2;
+    return bad * 3;
   }
   place(e) {
     // as large as it will be when the whole world is in view
@@ -168,11 +168,11 @@ export class Names {
       A = !own ? null : { x: c ? c.x * 0.5 + own.x * 0.5 : I.x, z: own.z, rx: own.rx, rz: own.rz };
     let best = null;
     if (A)
-      for (let k = 0; k < 11 && (!best || best[0] > 0.6); k++) {
+      for (let k = 0; k < 15 && (!best || best[0] > 0.6 + k * 0.12); k++) {
         const dx = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.17 * A.rx;
         // down from the middle until the water begins, and a little on
         let shore = null;
-        for (let z = A.z; z < A.z + A.rz + 9; z += 0.5) {
+        for (let z = A.z - (k > 8 ? A.rz * 0.3 : 0); z < A.z + A.rz + 9; z += 0.5) {
           if (this.terra.height(A.x + dx, z) > -0.35) shore = null;
           else shore ??= z;
           if (shore === null || z < shore + 0.5) continue;
@@ -280,7 +280,7 @@ export class Names {
         const px = (R[3] - R[1]) / e.tall,
           least = e.c ? 9 : 11,
           most = e.c ? 24 : 40;
-        if (e.c && px < 7) continue;
+        if (e.c && px < 7.5) continue;
         const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1);
         if ((px * k) / e.k < (e.c ? 7 : 5)) continue;
         R = this.box(e, k);
