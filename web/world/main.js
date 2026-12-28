@@ -441,6 +441,10 @@ export async function start({ canvas, hud, team, still, from, ready }) {
   /** open water at a part of the glass */
   S.water = (u, v) => { const { origin: o, direction: d } = shoot(u * W, v * HH), t = -o.y / d.y; return d.y < 0 && t < 900 ? new V3(o.x + d.x * t, .1, o.z + d.z * t) : null; };
   S.nod = () => ear?.nod(); // it arrived: they nod, and their stone takes the light once
+  /** the lower end of the mask of whoever is open, on the glass, or the upper one */
+  S.chin = (up) => { const m = open?.maskIt?.m; if (!m) return null; mid.set(0, up ? .5 : -.47, .1).applyMatrix4(m).project(cam); return [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH]; };
+  /** nobody is on the way anywhere */
+  S.still = () => !!open && Math.abs(goal.d - view.d) < .05 * view.d;
   /** where the mask of somebody who was fired is on the glass, even after they are gone */
   S.mask = (key) => { const a = actors.findLast((q) => q.agent.key === key), e = a?.maskIt?.f && a.maskIt.m.elements; if (!e) return null; mid.set(e[12], e[13] + .34 * a.big, e[14]).project(cam); return mid.z < 1 ? [(mid.x + 1) / 2 * W, (1 - mid.y) / 2 * HH] : null; };
   S.heard = (key) => { const a = actors.find((q) => q.agent.key === key && !q.gone); if (!a) return; a.nod(); if (a.stone) a.stone.flash = 1; };

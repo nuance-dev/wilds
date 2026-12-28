@@ -13,21 +13,19 @@ const BACK = icon('M14 5.5 7.5 12l6.5 6.5'),
   STOP = icon('M7.5 7.5h9v9h-9z'),
   SWAP = icon('M5 9h13l-3.5-3.5M19 15H6l3.5 3.5'),
   FIRE = icon('M12.4 3.6c.5 3.4 4.9 5 4.9 9.9a5.3 5.3 0 0 1-10.6 0c0-2 .9-3.3 2-4.3.2 1.4.8 2.2 1.6 2.6-.2-3.2.3-6 2.1-8.2z'),
-  TALE = icon('M5.5 7h13M5.5 12h13M5.5 17h8'),
-  OUT = icon('M8 16 17 7M9.5 7H17v7.5');
-// Where each action lies in the ring, in degrees from the right, clockwise. It never moves, so the hand can learn it. Fire lies alone, at the bottom.
+  TALE = icon('M5.5 7h13M5.5 12h13M5.5 17h8');
+// Where each action lies in the ring, in degrees from the right, clockwise. It never moves, so the hand can learn it. Fire is at the bottom.
 const ACTS = {
-  open: { word: 'Open app', svg: OUT, at: -210 },
-  replace: { word: 'Replace', svg: SWAP, at: -170, hold: true },
-  stop: { word: 'Stop', svg: STOP, at: -130 },
   say: { word: 'Talk', svg: TALK, at: -90 },
-  praise: { word: 'Good job', svg: GOOD, at: -50 },
-  scold: { word: 'Redo', svg: AGAIN, at: -10 },
+  praise: { word: 'Good job', svg: GOOD, at: -30 },
   story: { word: 'History', svg: TALE, at: 30 },
   fire: { word: 'Fire', svg: FIRE, at: 90, hold: true },
+  replace: { word: 'Replace', svg: SWAP, at: 150, hold: true },
+  stop: { word: 'Stop', svg: STOP, at: 210 }, // while it works. Once it is done the same place is for doing it again
+  scold: { word: 'Redo', svg: AGAIN, at: 210 },
 };
 // What fits the moment, never more than three. Everything else is there, but small.
-const FITS = { work: ['say', 'stop'], ask: ['say', 'stop'], quiet: ['say', 'replace', 'fire'] },
+const FITS = { work: ['say', 'praise', 'stop'], ask: ['say', 'praise', 'stop'], quiet: ['say', 'replace', 'fire'] },
   DONE = ['say', 'praise', 'scold'];
 // Said in so many words, it is the action itself
 const SAID = [
@@ -114,31 +112,52 @@ export function mountTag({ S, w, work, root }) {
     if (on) tag.classList.add('out');
     else
       away = setTimeout(() => {
+        if (ring.faint && !ring.near) ring.close();
         if (note || tag.matches(':hover')) return;
         tag.classList.remove('out');
       }, 420);
   };
-  S.onPoint = (on) => (on || tag.classList.contains('out')) && out(on);
-  const ring = mountRing({ root, closed: () => root.classList.remove('ringing') });
-  let known = true; // whether they have found the ring before; until then a few words tell them
+  S.onPoint = (on) => {
+    if (on || tag.classList.contains('out')) out(on);
+    if (on) hinted();
+  };
+  const hinted = () => {
+    const a = id && w.agent(id);
+    if (!a || ring.on || ring.faint || work.on || reply.on || gone || !S.still?.()) return false;
+    ring.open(acts(a), { ...middle(), faint: true });
+    return true;
+  };
+  const ring = mountRing({ root, used: () => learnt() });
+  let known = true, // whether they have used the ring before; until then it shows itself to them, once they have arrived
+    shown = 0;
   try {
     known = !!localStorage.getItem('wilds.ring');
   } catch {}
-  const around = (at) => {
-    const a = id && w.agent(id);
-    if (!a || work.on || reply.on) return false;
-    const f = S.feet() ?? [innerWidth / 2, innerHeight * 0.7];
+  const learnt = () => {
     known = true;
     try {
       localStorage.setItem('wilds.ring', 1);
     } catch {}
-    hint.textContent = idle;
-    root.classList.add('ringing');
-    ring.open(acts(a), { x: f[0], y: f[1] - 190, ...at });
+  };
+  // the middle of the ring: below their face, whatever you pressed. Somebody who has lain down has no room there, so it stands over them
+  let low = 1e4; // where their name begins
+  const middle = (touch) => {
+    const f = S.feet() ?? [innerWidth / 2, innerHeight * 0.7],
+      c = S.chin?.() ?? [f[0], f[1] - 250],
+      y = c[1] + (touch ? 158 : 124),
+      top = S.chin?.(true)?.[1] ?? 0;
+    if (y + 106 > low && top > 250) return { x: c[0], y: top - 128 };
+    return { x: (c[0] + f[0]) / 2, y: Math.max(y, Math.min(f[1] - 130, c[1] * 0.45 + f[1] * 0.55)) };
+  };
+  const around = (at) => {
+    const a = id && w.agent(id);
+    if (!a || work.on || reply.on) return false;
+    learnt();
+    ring.open(acts(a), { ...middle(at.touch), ...at });
     return true;
   };
-  S.onSelf = (x, y, touch) => around(x == null ? {} : { x, y, touch });
-  S.onHold = (x, y, press, touch) => around({ x, y, press, touch });
+  S.onSelf = (x, y, touch) => around({ touch });
+  S.onHold = (x, y, press, touch) => around({ from: [x, y], press, touch });
   tag.onpointerenter = (e) => e.pointerType === 'mouse' && out(true);
   tag.onpointerleave = (e) => e.pointerType === 'mouse' && out(false);
 
@@ -197,9 +216,8 @@ export function mountTag({ S, w, work, root }) {
       has = {
         say: can(a, 'say'),
         praise: claims || can(a, 'praise'),
-        scold: can(a, 'scold'),
+        scold: !/work|ask/.test(a.state) && can(a, 'scold'),
         story: true,
-        open: !!w.open && w.world.mode === 'live',
         stop: /work|ask/.test(a.state) && can(a, 'stop'),
         replace: a.role !== 'chief' && can(a, 'replace'),
         fire: a.role !== 'chief' && can(a, 'fire'),
@@ -208,7 +226,6 @@ export function mountTag({ S, w, work, root }) {
         say: () => reply.open(),
         praise: () => act(claims ? 'accept' : 'praise'),
         story: () => work.show({ agent: a.id }, 'story'),
-        open: () => w.open(a.id).then((r) => r?.ok || tell(r?.say ?? 'Not found')),
         fire: async () => {
           const { name } = a;
           tag.classList.add('gone');
@@ -244,9 +261,7 @@ export function mountTag({ S, w, work, root }) {
     if (name.isConnected) name.textContent = a.name;
     const q = a.state === 'ask' && a.ask;
     idle = (q && q.kind !== 'allow' && q.detail) || '';
-    if (!known && !idle) idle = matchMedia('(hover:hover)').matches ? 'Click for more' : 'Tap for more';
     if (fresh || !note) hint.textContent = idle;
-    tag.classList.toggle('first', !known);
     // what is asked is cut into the stone only where the answers do not say it themselves
     const allow = q?.kind === 'allow',
       L = q ? (q.options?.length ? q.options.slice(0, 4) : allow ? ['Allow', 'Refuse'] : ['Answer']) : claims ? ['Good', 'Not yet'] : [],
@@ -319,9 +334,10 @@ export function mountTag({ S, w, work, root }) {
     const half = 104,
       wide = innerWidth > innerHeight,
       up = wide && !!f && f[1] + 42 > innerHeight - 122,
-      low = innerHeight - (wide ? 62 : 122);
+      last = innerHeight - (wide ? 62 : 122);
+    if (f) low = Math.min(last, f[1] + (wide ? 42 : 26));
     tag.classList.toggle('up', up);
-    if (f) tag.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, f[0])).toFixed(1)}px,${Math.min(low, f[1] + (wide ? 42 : 26)).toFixed(1)}px)`;
+    if (f) tag.style.transform = `translate(${Math.max(half, Math.min(innerWidth - half, f[0])).toFixed(1)}px,${low.toFixed(1)}px)`;
     picks.hidden = !R.length;
     R.forEach(([x0, y0, x1, y1], i) => {
       const b = picks.children[i],
@@ -371,6 +387,7 @@ export function mountTag({ S, w, work, root }) {
         id = now;
         drawn = '';
         ring.close();
+        shown = 0;
         was = '';
         picks.replaceChildren();
         tag.classList.remove('out', 'gone');
@@ -381,6 +398,16 @@ export function mountTag({ S, w, work, root }) {
         if (id) (fill(), live(), void tag.offsetWidth, tag.classList.add('in'));
       }
       if (id) put();
+      if (id && !known && !shown && !picks.children.length && hinted()) shown = 1; // never over an answer they are waiting for
+      if (shown && ring.faint && (shown += dt) > 7 && !ring.near) ring.close();
+      tag.classList.toggle('dim', ring.filling);
+      if (ring.faint) {
+        if (work.on || reply.on) ring.close();
+        else {
+          const m = middle();
+          ring.place(m.x, m.y);
+        }
+      }
       else picks.hidden = true;
       if (id && performance.now() - ticked > 1000) live();
       const deep = !!id || S.at() != null || S.court;

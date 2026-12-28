@@ -1,20 +1,22 @@
-// Everything you can do to a spirit, in a ring around your hand. Press and hold (or right-click), slide, let go: with practice, one flick,
-// because every action always lies in the same direction. A plain click leaves the ring open, for one stone at a time.
-// Only what fits the moment is a whole stone. The rest are pebbles until your hand comes near. Only the stone under your hand has a word.
+// Everything you can do to a spirit: beads on a cord, just below its face. Point at the spirit and they are there; the one your hand
+// comes near swells into a stone with a word. Click, or press and hold, and the ones that fit the moment are whole at once.
+// Press, slide, let go is one gesture, and every action always lies in the same place, so the hand learns it.
 const el = (tag, cls, more) => Object.assign(document.createElement(tag), { className: cls ?? '' }, more);
 const R = 92, // from the middle to a stone
   NEAR = 34, // closer to the middle than this is nothing at all
   HOLD = 0.8, // seconds, for what cannot be taken back
   READ = 0.45, // and before that, sliding onto such a stone leaves time to read its word
-  SMALL = 0.3;
+  SMALL = 0.36,
+  HALF = 0.68; // what fits the moment, before you ask
 const mix = (a, b, k) => a + (b - a) * k,
   clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
   turn = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** open(list, { x, y, press, touch }): list of { verb, word, svg, at (degrees), full, hold, run }. */
-export function mountRing({ root, closed = () => {} }) {
+/** open(list, { x, y, press, touch, faint }): the middle of the ring, and { verb, word, svg, at (degrees), full, hold, run } for each. */
+export function mountRing({ root, used = () => {} }) {
   const box = el('div', 'ring', { hidden: true }),
-    word = el('p', 'word');
+    word = el('p', 'word'),
+    cord = el('span', 'cord');
   box.setAttribute('role', 'menu');
   word.setAttribute('aria-hidden', 'true');
   root.append(box);
@@ -24,7 +26,9 @@ export function mountRing({ root, closed = () => {} }) {
     lit = null,
     press = null, // the hand that is down: { id, x, y, slid }
     held = 0,
-    touch = false;
+    filled = 0,
+    touch = false,
+    faint = false; // only pointed at so far
 
   const light = (q) => {
     if (q === lit) return;
@@ -38,10 +42,18 @@ export function mountRing({ root, closed = () => {} }) {
   // a pebble swells as the hand comes near it
   const swell = (px, py) => {
     for (const q of L) {
-      const d = px == null ? 1e3 : Math.hypot(px - q.x, py - q.y),
+      const d = px == null ? 1e3 : Math.hypot(px - x - q.dx, py - y - q.dy),
         k = q === lit ? 1 : clamp((86 - d) / 52, 0, 1);
-      q.b.style.setProperty('--s', q.full ? 1 : mix(SMALL, 1, k * k * (3 - 2 * k)).toFixed(3));
+      q.b.style.setProperty('--s', mix(q.full ? (faint ? HALF : 1) : SMALL, 1, k * k * (3 - 2 * k)).toFixed(3));
     }
+  };
+  // all of it stays on the glass
+  const place = (px, py) => {
+    const m = R + 32;
+    x = clamp(px, m, innerWidth - m);
+    y = clamp(py, m + (touch ? 34 : 0), innerHeight - m);
+    box.style.setProperty('--x', `${x.toFixed(1)}px`);
+    box.style.setProperty('--y', `${y.toFixed(1)}px`);
   };
   const under = (px, py) => {
     const dx = px - x,
@@ -49,8 +61,8 @@ export function mountRing({ root, closed = () => {} }) {
     if (Math.hypot(dx, dy) < NEAR) return null;
     const a = Math.atan2(dy, dx),
       off = (q) => Math.abs(turn(q.a - a)),
-      best = L.reduce((b, q) => (off(q) < off(b) ? q : b));
-    return off(best) < 0.42 ? best : null;
+      best = L.reduce((b, q) => (b && off(b) < off(q) ? b : q), null);
+    return best && off(best) < 0.5 ? best : null;
   };
   function close() {
     if (box.hidden) return;
@@ -58,28 +70,27 @@ export function mountRing({ root, closed = () => {} }) {
     press = null;
     box.hidden = true;
     box.classList.remove('in');
-    closed();
+    faint = false;
   }
-  const run = (q) => (close(), q.run());
+  const run = (q) => (close(), used(), q.run());
 
   function open(list, at) {
     close();
     touch = !!at.touch;
-    const m = R + 34,
-      top = touch ? 40 : 0; // a finger hides the middle, so the word stands over the ring
-    x = clamp(at.x, m, innerWidth - m);
-    y = clamp(at.y, m + top, innerHeight - m);
-    box.classList.toggle('touch', touch);
-    word.style.cssText = `left:${x}px;top:${touch ? y - R - 56 : y}px`;
+    faint = !!at.faint;
+    box.classList.toggle('faint', faint);
+    word.style.top = touch ? `${-R - 50}px` : 0; // a finger hides the middle, so the word stands over the ring
     word.textContent = '';
     L = list.map((q, i) => {
       const a = (q.at * Math.PI) / 180,
         b = el('button', q.full ? 'full' : '', { type: 'button', innerHTML: `<i>${q.svg}</i>` }),
-        o = { ...q, a, b, x: x + Math.cos(a) * R, y: y + Math.sin(a) * R };
+        dx = Math.cos(a) * R,
+        dy = Math.sin(a) * R,
+        o = { ...q, a, b, dx, dy };
       b.dataset.verb = q.verb;
       b.setAttribute('role', 'menuitem');
       b.setAttribute('aria-label', q.word);
-      b.style.cssText = `left:${o.x}px;top:${o.y}px;--dx:${(x - o.x).toFixed(1)}px;--dy:${(y - o.y).toFixed(1)}px;--late:${i * 14}ms`;
+      b.style.cssText = `left:${dx}px;top:${dy}px;--dx:${-dx.toFixed(1)}px;--dy:${-dy.toFixed(1)}px;--late:${i * 14}ms`;
       b.onfocus = () => (light(o), swell());
       // whoever presses without a hand (a screen reader) is asked once more instead of holding
       b.onclick = (e) => {
@@ -89,12 +100,13 @@ export function mountRing({ root, closed = () => {} }) {
       };
       return o;
     });
-    box.replaceChildren(...L.map((q) => q.b), word);
+    box.replaceChildren(cord, ...L.map((q) => q.b), word);
+    place(at.x, at.y);
     swell();
     box.hidden = false;
     void box.offsetWidth;
     box.classList.add('in');
-    press = at.press ? { id: at.press, x: at.x, y: at.y, slid: false, read: READ } : null;
+    press = at.press ? { id: at.press, x: at.from[0], y: at.from[1], slid: false, read: READ } : null;
     if (at.lit) (light(L.find((q) => q.verb === at.lit)), swell(), lit?.b.focus({ preventScroll: true }));
   }
 
@@ -105,7 +117,9 @@ export function mountRing({ root, closed = () => {} }) {
     if (press) press.slid = true;
     if (!press && e.pointerType === 'touch') return;
     const q = under(px, py),
-      far = Math.hypot(px - x, py - y) > R + 60;
+      far = Math.hypot(px - x, py - y) > R + 46;
+    // turning the world, or gone somewhere else
+    if (faint && (e.buttons || Math.hypot(px - x, py - y) > R + 120)) return close();
     light(!press && far ? null : q);
     swell(px, py);
   };
@@ -134,7 +148,7 @@ export function mountRing({ root, closed = () => {} }) {
     if (!lit.hold && !p.first) run(lit);
   };
   const keys = (e) => {
-    if (box.hidden) return;
+    if (box.hidden || faint) return;
     const n = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key];
     if (e.type === 'keyup') {
       if (press?.id === 'key' && /^(Enter| )$/.test(e.key)) {
@@ -156,6 +170,8 @@ export function mountRing({ root, closed = () => {} }) {
   };
   const menu = (e) => e.preventDefault();
   addEventListener('pointermove', move, true);
+  const wheel = () => faint && close();
+  addEventListener('wheel', wheel, true);
   box.addEventListener('pointerdown', down);
   box.addEventListener('contextmenu', menu);
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, up, true);
@@ -165,19 +181,33 @@ export function mountRing({ root, closed = () => {} }) {
     open,
     close,
     get on() {
-      return !box.hidden;
+      return !box.hidden && !faint;
+    },
+    get faint() {
+      return !box.hidden && faint;
+    },
+    /** whether a hand is on it */
+    get near() {
+      return !!lit;
+    },
+    place,
+    /** something that cannot be taken back is about to happen */
+    get filling() {
+      return filled > 0;
     },
     // the stone fills with embers for as long as it is held
     step(dt) {
+      filled = 0;
       if (!press || !lit?.hold || press.first) return;
       if (press.slid) held += dt;
-      const k = (held - press.read) / HOLD;
+      const k = (filled = (held - press.read) / HOLD);
       lit.b.style.setProperty('--fill', clamp(k, 0, 1).toFixed(3));
       if (k >= 1) run(lit);
     },
     end() {
       close();
       removeEventListener('pointermove', move, true);
+      removeEventListener('wheel', wheel, true);
       for (const t of ['pointerup', 'pointercancel']) removeEventListener(t, up, true);
       for (const t of ['keydown', 'keyup']) removeEventListener(t, keys, true);
       box.remove();

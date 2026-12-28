@@ -313,7 +313,7 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
     },
     async rename(id, to) {
       const it = byA.get(id) || byP.get(id);
-      if (!it) return { ok: false, when: 'now', say: 'It has left' };
+      if (!it) return { ok: false, when: 'now', say: 'It is gone' };
       it.first ??= it.name;
       it.name =
         String(to ?? '')

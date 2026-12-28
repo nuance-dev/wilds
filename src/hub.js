@@ -108,7 +108,7 @@ export class Hub {
 
   async act(id, verb, { text = '', files = [], ask, option } = {}) {
     const agent = this.world.agents.get(id)
-    if (!agent) return { ok: false, when: 'now', say: 'It has left' }
+    if (!agent) return { ok: false, when: 'now', say: 'It is gone' }
     text = String(text ?? '').slice(0, 50_000)
     if (id === chiefId && !this.chief.agent()) return verb === 'say' ? this.tell(text, files) : { ok: false, when: 'now', say: 'Say something first' }
     if (verb === 'accept') return this.world.accept(id)
