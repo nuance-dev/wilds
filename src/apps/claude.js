@@ -444,6 +444,9 @@ export class Claude {
     return { ok: false, when: 'now', say: 'It can\'t do that' }
   }
 
+  // Fired and taken back before its next step: it never has to stop.
+  spare(id) { this.stops.delete(id) }
+
   async say(id, session, helper, live, raw, text, files, heard) {
     if (!this.connected()) return { ok: false, when: 'now', say: 'Connect Claude Code first' }
     const words = withFiles(text, files)

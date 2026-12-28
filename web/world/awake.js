@@ -14,16 +14,56 @@ export class Awake {
   constructor() {
     this.now = new Float32Array(N * N).fill(0.5); // .5 the usual sky, 0 shade, 1 always sun
     this.want = new Float32Array(N * N).fill(0.5);
-    this.px = new Uint8Array(N * N * 2);
-    this.tex = new THREE.DataTexture(this.px, N, N, THREE.RGFormat, THREE.UnsignedByteType);
+    this.px = new Uint8Array(N * N * 4);
+    this.tex = new THREE.DataTexture(this.px, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
     this.tex.minFilter = this.tex.magFilter = THREE.LinearFilter;
     this.tex.needsUpdate = true;
     U.tAwake.value = this.tex;
     this.glow = new Float32Array(N * N); // light of the fires on the ground
+    this.held = [null, null];
+    this.turn = 0;
     this.fires = '';
     this.sum = '';
     this.wait = 0;
     this.moving = false;
+  }
+  // the island you point at takes the sun. Its shape goes to one of two places in turn, so that the last one can fade meanwhile
+  // shade: how much darker the rest becomes. It comes slowly and stays a moment, so that a hand passing over the map does not make it flicker
+  point(I, map, dt, still, shade = 1) {
+    const v = U.uHot.value;
+    this.stay = I ? 0.35 : (this.stay || 0) - dt;
+    const dim = this.stay > 0 ? shade : 0;
+    v.z = still ? dim : Math.abs(dim - v.z) < 0.004 ? dim : v.z + (dim - v.z) * (1 - Math.exp(-dt * 5));
+    if (I !== this.hot) {
+      this.hot = I;
+      if (I && I !== this.held[this.turn]) {
+        if (I === this.held[1 - this.turn]) this.turn = 1 - this.turn;
+        else {
+          this.turn = 1 - this.turn;
+          this.held[this.turn] = I;
+          this.shape(I, map.box, this.turn + 2);
+          v.setComponent(this.turn, 0);
+        }
+      }
+    }
+    for (const i of [0, 1]) {
+      const to = I && i === this.turn ? 1 : 0,
+        a = v.getComponent(i);
+      v.setComponent(i, still ? to : Math.abs(to - a) < 0.004 ? to : a + (to - a) * (1 - Math.exp(-dt * (to ? 11 : 6))));
+    }
+  }
+  shape(I, B, at) {
+    const w = (B.x1 - B.x0) / N,
+      h = (B.z1 - B.z0) / N;
+    for (let j = 0; j < N; j++)
+      for (let i = 0; i < N; i++) {
+        const x = B.x0 + (i + 0.5) * w,
+          z = B.z0 + (j + 0.5) * h;
+        let d = 9;
+        for (const L of I.lands) d = Math.min(d, Math.hypot(L.x - x, L.z - z) - L.R);
+        this.px[(j * N + i) * 4 + at] = 255 * (1 - soft(-0.5, 3, d));
+      }
+    this.tex.needsUpdate = true;
   }
   // which tribes have someone at work, or someone waiting for you
   read(map, actors) {
@@ -63,8 +103,8 @@ export class Awake {
       const d = this.want[i] - this.now[i];
       this.now[i] += d * k;
       if (Math.abs(d) > far) far = Math.abs(d);
-      this.px[i * 2] = this.now[i] * 255 + 0.5;
-      this.px[i * 2 + 1] = this.glow[i] * 255;
+      this.px[i * 4] = this.now[i] * 255 + 0.5;
+      this.px[i * 4 + 1] = this.glow[i] * 255;
     }
     this.tex.needsUpdate = true;
     this.moving = far > 0.004;

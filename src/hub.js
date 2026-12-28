@@ -107,6 +107,7 @@ export class Hub {
   // ---- the person's actions
 
   async act(id, verb, { text = '', files = [], ask, option } = {}) {
+    if (verb === 'rehire') return this.rehire(id)
     const agent = this.world.agents.get(id)
     if (!agent) return { ok: false, when: 'now', say: 'It is gone' }
     text = String(text ?? '').slice(0, 50_000)
@@ -128,6 +129,19 @@ export class Hub {
       this.world.touch(real)
     }
     return result
+  }
+
+  // Fired by mistake. Its conversation never left, so it only has to be shown again.
+  // One that was told to stop but had not yet carries on.
+  rehire(id) {
+    const raw = this.world.get(id), note = this.world.kept.agents[id]
+    if (!raw || !note?.fired) return { ok: false, when: 'now', say: 'It is gone' }
+    delete note.fired
+    note.back = this.world.now()
+    this.appOf(id)?.spare?.(id)
+    this.world.save()
+    this.world.touch(id)
+    return { ok: true, when: 'now', say: 'Back again' }
   }
 
   // Everything an agent did, from the start, read only when someone asks.

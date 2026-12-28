@@ -89,22 +89,26 @@ export function mountTag({ S, w, work, root }) {
     tag = el('aside', 'tag', { hidden: true }),
     fired = el('p', 'fired', { hidden: true }),
     picks = el('div', 'picks'),
-    back = el('button', 'peb back', { type: 'button', innerHTML: BACK, hidden: true }),
-    calls = el('button', 'peb calls', { type: 'button', hidden: true });
+    undo = el('button', 'undo', { type: 'button', textContent: 'Undo' }),
+    says = el('span'),
+    back = el('button', 'peb back', { type: 'button', innerHTML: BACK, hidden: true });
   more.append(hint);
-  fired.setAttribute('role', 'status');
+  says.setAttribute('role', 'status');
+  fired.append(says, undo);
   from.append(app, time);
   tag.append(name, from, more);
   hint.setAttribute('role', 'status');
   back.setAttribute('aria-label', 'Back');
-  root.append(back, calls, picks, tag, fired);
+  root.append(back, picks, tag, fired);
   let id = null,
     drawn = '',
     note = 0,
     after = null,
     idle = '',
     away = 0,
-    gone = null; // whoever was just fired: { key, t }
+    gone = null, // whoever was just fired and whose mask still lies there: { key, t }
+    last = [], // everybody you fired since you came, for undo
+    met = null; // whoever you have just answered
 
   // ---------- pointing at someone brings out the little there is to read
   const out = (on) => {
@@ -230,31 +234,52 @@ export function mountTag({ S, w, work, root }) {
           const { name } = a;
           tag.classList.add('gone');
           if (!(await act('fire'))?.ok) return tag.classList.remove('gone');
-          fired.textContent = `${name} got fired`;
+          says.textContent = `${name} got fired`;
           gone = { key: a.id, t: 0 };
+          last.push(a.id);
         },
       };
     return Object.entries(ACTS)
       .filter(([verb]) => has[verb])
       .map(([verb, q]) => ({ verb, ...q, full: fits.includes(verb), run: run[verb] ?? (() => act(verb)) }));
   }
-  // over the mask, from when it lies there until just before it goes too
+  // fired by mistake: press the mask, or Undo, or the keys you undo everything else with
+  async function rehire() {
+    const key = last.pop();
+    if (!key) return;
+    const here = S.opened() === key;
+    let r;
+    try {
+      r = await w.act(key, 'rehire');
+    } catch {}
+    if (!r?.ok) return void (last.push(key), (says.textContent = r?.say ?? 'Not heard'));
+    if (gone?.key === key) gone.over = true;
+    if (here) return;
+    // meet them where they stand, as soon as the news of it is here
+    const go = () => w.agent(key) && (off(), S.open(key)),
+      off = w.on('change', () => setTimeout(go));
+    go();
+  }
+  S.onMask = () => gone && !gone.over && last.at(-1) === gone.key && rehire();
+  undo.onclick = rehire;
+  // over the mask, for as long as you stay
   const farewell = (dt) => {
     if (!gone) return;
     gone.t += dt;
     const at = S.mask?.(gone.key);
     if (at) fired.style.transform = `translate(${clamp(at[0], 150, innerWidth - 150).toFixed(1)}px,${clamp(at[1], 90, innerHeight - 40).toFixed(1)}px)`;
-    const { t } = gone;
-    fired.hidden = t < 2.8 || !at;
-    fired.classList.toggle('in', t > 2.85 && t < 5.4);
-    if (t > 6) ((gone = null), (fired.hidden = true));
+    if (gone.over || S.opened() !== gone.key) gone.end = (gone.end ?? 0) + dt;
+    fired.hidden = gone.t < 2.8 || !at;
+    fired.classList.toggle('in', gone.t > 2.85 && !gone.end);
+    if (gone.end > 0.5) ((gone = null), (fired.hidden = true));
   };
 
   function fill() {
     const a = id && w.agent(id);
     if (!a) return;
     const claims = a.state === 'claims',
-      sig = [id, a.name, a.state, a.ask?.id, a.ask?.q].join('|');
+      left = met === id && !/ask|claims/.test(a.state) ? waiting().length : 0, // you have just answered them, and others wait too
+      sig = [id, a.name, a.state, a.ask?.id, a.ask?.q, left].join('|');
     if (sig === drawn) return;
     const fresh = !drawn.startsWith(id + '|');
     drawn = sig;
@@ -264,10 +289,12 @@ export function mountTag({ S, w, work, root }) {
     if (fresh || !note) hint.textContent = idle;
     // what is asked is cut into the stone only where the answers do not say it themselves
     const allow = q?.kind === 'allow',
-      L = q ? (q.options?.length ? q.options.slice(0, 4) : allow ? ['Allow', 'Refuse'] : ['Answer']) : claims ? ['Good', 'Not yet'] : [],
+      L = q ? (q.options?.length ? q.options.slice(0, 4) : allow ? ['Allow', 'Refuse'] : ['Answer']) : claims ? ['Good', 'Not yet'] : left ? [left > 1 ? `${left} more need you` : '1 more needs you'] : [],
       run = (i) => {
+        if (left) return next();
         if (claims) return act(i ? 'scold' : 'accept');
         if (!allow && !q.options?.length) return reply.open();
+        met = id;
         return act(allow ? (i ? 'deny' : 'allow') : 'answer', { ask: q.id, option: i });
       };
     S.keys.offer(L.length ? { options: L, ask: q && (allow || !q.options?.length || bare(L)) ? q.q : '', detail: allow ? q.detail || '' : '' } : null);
@@ -322,14 +349,11 @@ export function mountTag({ S, w, work, root }) {
   let was = '';
   const put = () => {
     const f = S.feet(),
-      way = S.beyond(),
       R = S.keys.rects(),
-      sig = [f, [way ?? 9], ...R].flat().map((v) => Math.round(v * 2)).join();
+      sig = [f, ...R].flat().map((v) => Math.round(v * 2)).join();
     if (sig === was) return;
     was = sig;
     tag.classList.toggle('pale', !!S.pale);
-    calls.classList.toggle('far', way != null);
-    if (way != null) calls.style.setProperty('--way', `${way.toFixed(2)}rad`);
     // where the glass ends close under the name, what can be done opens above it
     const half = 104,
       wide = innerWidth > innerHeight,
@@ -347,20 +371,28 @@ export function mountTag({ S, w, work, root }) {
   };
 
   // ---------- who needs you, longest wait first
-  const waiting = () => w.world.agents.filter((a) => a.state === 'ask').sort((a, b) => b.rank - a.rank || a.since - b.since);
-  function next() {
-    const L = waiting();
+  const waiting = () => w.world.agents.filter((a) => a.state === 'ask').sort((a, b) => (a.ask?.t ?? a.since) - (b.ask?.t ?? b.since)),
+    under = (a, top) => {
+      for (let p = w.project(a.project); p; p = w.project(p.parent)) if (p.id === top) return true;
+      return false;
+    };
+  // of one island, if you ask from there
+  function next(at) {
+    let L = waiting();
+    if (at != null) L = L.filter((a) => under(a, at));
     if (!L.length) return;
     const i = L.findIndex((a) => a.id === (id ?? after));
     S.open((after = L[(i + 1) % L.length].id));
   }
-  let old = true,
-    count = -1;
+  let old = true;
   const stop = w.on('change', () => (old = true));
-  calls.onclick = next;
   back.onclick = () => S.back();
 
   const keys = (e) => {
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && last.length && !work.on && !reply.on && !typing(e)) {
+      e.preventDefault();
+      return rehire();
+    }
     if (work.on || reply.on || ring.on || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key;
     if (k === 'Escape' || k === 'Backspace') S.back();
@@ -385,6 +417,7 @@ export function mountTag({ S, w, work, root }) {
       if (now !== id) {
         if (reply.on) reply.close();
         id = now;
+        met = null;
         drawn = '';
         ring.close();
         shown = 0;
@@ -416,13 +449,6 @@ export function mountTag({ S, w, work, root }) {
       old = false;
       fill();
       live();
-      const n = waiting().length;
-      if (n !== count) {
-        count = n;
-        calls.hidden = !n;
-        calls.textContent = n;
-        calls.setAttribute('aria-label', `${n} need you`);
-      }
     },
     end() {
       stop();

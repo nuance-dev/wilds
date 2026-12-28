@@ -108,6 +108,10 @@ export async function connect({ demo, reading } = {}) {
     rename: (id, name) => send('/api/rename', { id, name }),
     // Brings back those who finished long ago (project.earlier counts them), or hides them again.
     everyone: (on = true) => send('/api/everyone', { on }),
+    // Where every island stands. Kept by Wilds, so no browser lays them out anew.
+    place: (map) => send('/api/map', { map }),
+    // Brings back the newest few of them, for one project and whatever is inside it.
+    wake: (project) => send('/api/wake', { project }),
     // Everything an agent did, oldest first. Read only when asked for.
     history: (id) => fetch(`/api/history?id=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => []),
     // Opens a piece of work, a project's folder, or an agent's conversation (its folder if its app has no link for that).

@@ -16,7 +16,7 @@ const alone = {
   'content-security-policy': "sandbox allow-scripts allow-pointer-lock; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; connect-src 'self' data: blob:; form-action 'none'",
 }
 // Only the person, in the page, may do these. An agent must not approve itself.
-const personOnly = new Set(['accept', 'allow', 'deny', 'answer', 'fire', 'replace', 'praise', 'scold'])
+const personOnly = new Set(['accept', 'allow', 'deny', 'answer', 'fire', 'rehire', 'replace', 'praise', 'scold'])
 
 export async function serve(hub, { port = 4747, tools } = {}) {
   const key = secret()       // for helpers on this computer
@@ -90,6 +90,8 @@ export async function serve(hub, { port = 4747, tools } = {}) {
       }
       if (path === '/api/open' && person) return reply(200, await hub.open(String(body.id ?? '')))
       if (path === '/api/everyone' && person) return reply(200, hub.world.everyone(body.on))
+      if (path === '/api/map' && person) return reply(200, hub.world.place(body.map))
+      if (path === '/api/wake' && person) return reply(200, hub.world.wake(String(body.project ?? '')))
       if (path === '/api/rename' && person) return reply(200, hub.world.rename(String(body.id ?? ''), body.name))
       if (path === '/api/opened' && person) {
         console.log(`A page opened: ${['files', 'land', 'shaders', 'up'].map((step) => `${step} ${(Number(body[step]) / 1000).toFixed(1)}`).join(', ')} s`)

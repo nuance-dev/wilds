@@ -14,6 +14,8 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
     subs = new Set(),
     soon = [], // things that will happen: { t, id, do }
     any = (list) => list[Math.floor(r() * list.length)];
+  // those who finished long ago are out of sight
+  for (const p of projects) if (teams.get(p.id)?.keys.length && p.size > 3) p.earlier = 1 + Math.round(p.size * 0.2);
   let clock = 0,
     news = 0,
     A = new Set(),
@@ -64,7 +66,7 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
   };
 
   // ---- people come and go
-  const arrive = ({ project, role, text, from, boss }) => {
+  const arrive = ({ project, role, text, from, boss, woke }) => {
     const p = byP.get(project) || projects[0],
       T = teams.get(p.id),
       keys = T.keys.length ? T.keys : ['solo'],
@@ -96,29 +98,50 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
     byA.set(id, a);
     work.set(id, W || { story: T.story, team: p.id, plan: pl, at: 0, line: 0, n: 0 });
     count(p.id, 1);
+    if (woke) {
+      show(a);
+      say(a, any(DONE), 'done');
+      turn(a, 'rest');
+      a.since = a.updated = Date.now() - woke;
+      return a;
+    }
     say(a, from ? 'Reading what was left for me' : 'Just arrived');
     later(3 + r() * 3, a, () => (next(a), show(a)));
     return a;
   };
+  // returns the way back: everything as it was before
   const leave = (a) => {
-    const p = byP.get(a.project);
-    agents.splice(agents.indexOf(a), 1);
+    const p = byP.get(a.project),
+      at = agents.indexOf(a),
+      was = [];
+    agents.splice(at, 1);
     byA.delete(a.id);
     A.add(a.id);
     for (const b of agents)
       if (b.boss === a.id) {
+        was.push([b, { boss: a.id }]);
         b.boss = a.boss;
         A.add(b.id);
       }
+    const led = p?.lead === a.id;
     if (p?.lead === a.id) {
       const heir = agents.filter((b) => b.project === p.id).sort((x, y) => y.rank - x.rank || y.praise - x.praise)[0];
       p.lead = heir?.id ?? null;
       if (heir) {
+        was.push([heir, { role: heir.role, rank: heir.rank, boss: a.id }]);
         Object.assign(heir, { role: 'lead', rank: 3, boss: a.boss });
         say(heir, 'I will take it from here');
       }
     }
     if (p) count(p.id, -1);
+    return () => {
+      agents.splice(Math.min(at, agents.length), 0, a);
+      byA.set(a.id, a);
+      for (const [b, how] of was) if (byA.has(b.id)) (Object.assign(b, how), A.add(b.id));
+      if (led) p.lead = a.id;
+      if (p) count(p.id, 1);
+      touch(a);
+    };
   };
 
   // ---- what people do when nobody asks them to
@@ -208,6 +231,7 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
   };
 
   // ---- what you can do
+  const sent = new Map(); // whoever you fired: their way back
   const VERBS = {
     praise(a, o) {
       a.praise++;
@@ -277,7 +301,7 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
       return 'Stopped';
     },
     fire(a) {
-      leave(a);
+      sent.set(a.id, leave(a));
       return `${a.name} got fired`;
     },
     replace(a, o) {
@@ -303,6 +327,14 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
       return () => subs.delete(f);
     },
     async act(id, verb, o = {}) {
+      if (verb === 'rehire' && sent.has(id)) {
+        sent.get(id)();
+        sent.delete(id);
+        const a = byA.get(id);
+        later(5, a, () => (say(a, 'Where was I?'), a.state === 'work' && later(3, a, () => next(a))));
+        flush();
+        return { ok: true, when: 'now', say: 'Back again' };
+      }
       const a = byA.get(id);
       if (!a) return { ok: false, when: 'now', say: 'Already gone' };
       if (!Object.hasOwn(VERBS, verb)) return { ok: false, when: 'now', say: 'Cannot do that' };
@@ -310,6 +342,21 @@ export function createDemo({ seed = 11, size = 480, run = true } = {}) {
       const heard = VERBS[verb](a, o);
       flush();
       return heard ? { ok: true, when: 'now', say: heard } : { ok: false, when: 'now', say: 'Nothing to answer' };
+    },
+    // the last few who finished long ago come back, newest first
+    async wake(id, most = 12) {
+      const under = (p) => p && (p.id === id || under(byP.get(p.parent))),
+        homes = projects.filter((p) => p.earlier && under(p));
+      let n = 0;
+      for (; n < most && homes.some((p) => p.earlier); )
+        for (const p of homes) {
+          if (n >= most || !p.earlier) continue;
+          arrive({ project: p.id, woke: (4 * 24 + n++ * 5) * 36e5 });
+          if (!--p.earlier) delete p.earlier;
+          P.add(p.id);
+        }
+      flush();
+      return { ok: n > 0, when: 'now', say: n ? 'Awake' : 'Nobody is asleep here' };
     },
     async rename(id, to) {
       const it = byA.get(id) || byP.get(id);

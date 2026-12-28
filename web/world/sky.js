@@ -26,7 +26,10 @@ vec3 afar(vec3 c,vec3 wp,vec3 v,float d){ float f=1.-exp(-pow(max(0.,d*uHaze.w-.
 vec3 fog(vec3 c,vec3 wp){ vec3 v=wp-uCam; float d=length(v); if(uHaze.z>.995) return afar(c,wp,v/d,d); if(d<=uHaze.x&&uHaze.z<=0.) return c; v/=d; vec3 c0=c; float f=1.-exp(-pow(max(0.,d-uHaze.x)*uHaze.y*.8,1.3)); f*=.98; float s=max(dot(v,uSunDir),0.); float w=v.x*uSunDir.x+v.z*uSunDir.z; c=mix(c,mix(mix(mix(vec3(0.05,0.22,0.38),vec3(.84,.98,1.05),smoothstep(-.13,-.018,v.y)),vec3(0.34,0.5,0.6),smoothstep(-0.1,0.8,w)),vec3(1.15,1.02,0.86),smoothstep(0.72,1.,w))+vec3(0.9,0.78,0.6)*pow(s,3.)*0.18,f)*mix(vec3(1.),vec3(.40,.47,.56)+vec3(.30,.20,.08)*smoothstep(-.3,1.,w),uGod.x*f); if(uHaze.z>0.) c=mix(c,afar(c0,wp,v,d),uHaze.z); return c; }
 // under the closed clouds everything is dim, but not where the sun still falls
 float under(vec3 wp){ return uGod.y>0.?mix(1.,mix(.64,1.2,pool(wp.xz)),shut(wp.z,smoothstep(.3,1.2,wp.y))):1.; }
-vec3 haze(vec3 c,vec3 wp){ c*=under(wp); if(uGod.x>0.) wp=uCam+(wp-uCam)*mix(1.,.46,uGod.x*smoothstep(.2,1.4,wp.y)*smoothstep(uGod.w-60.,uGod.w-20.,wp.z)); return fog(c,wp); }`;
+// the island under your hand stands in the sun, with everyone and everything on it, and a cloud passes over the rest (uHot.z).
+// xy: two of them, so that one fades while the next one lights up
+uniform highp vec3 uHot; vec3 lit(vec3 c,vec3 wp){ if(uHot.x+uHot.y+uHot.z<=0.||uAwake.z<=0.) return c; vec2 q=texture(tAwake,(wp.xz-uAwake.xy)*uAwake.zw).ba*uHot.xy; float k=max(q.x,q.y); return c*mix(mix(vec3(1.),vec3(.50,.56,.64),uHot.z),vec3(1.42,1.34,1.20),k*mix(.35,1.,smoothstep(.0,.35,wp.y))); }
+vec3 haze(vec3 c,vec3 wp){ c=lit(c,wp)*under(wp); if(uGod.x>0.) wp=uCam+(wp-uCam)*mix(1.,.46,uGod.x*smoothstep(.2,1.4,wp.y)*smoothstep(uGod.w-60.,uGod.w-20.,wp.z)); return fog(c,wp); }`;
 export const HEAVEN = /* glsl */`const vec4 HEAPS[6]=vec4[6](vec4(.36,.22,.070,.034),vec4(.66,.28,.110,.026),vec4(-.78,.20,.09,.035),vec4(1.35,.30,.10,.03),vec4(-1.6,.30,.11,.04),vec4(2.6,.4,.10,.03)); // where, how wide, how tall, how high its foot
 float heap(float az,float sy){ float m=-1.; for(int i=0;i<6;i++){ vec4 h=HEAPS[i]; float x=(az-h.x)/h.y; if(abs(x)>1.5) continue; float up=(sy-h.w)/h.z; m=max(m,1.-sqrt(x*x+(up>0.?up*up:up*up*22.))); } return m; }
 float puff(vec2 q){ return (fbm(vec3(q,2.+uTime*.004))-.5)*1.7+(fbm(vec3(q*4.3,3.))-.5)*.42; }
