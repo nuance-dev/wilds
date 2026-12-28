@@ -1,3 +1,5 @@
+<img src="icons/wilds.png" width="96" alt="">
+
 # Wilds
 
 **Your AI agents, on islands.**

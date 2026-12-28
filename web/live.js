@@ -21,12 +21,22 @@ async function upload(files = []) {
   return ids
 }
 
-export async function connect({ demo } = {}) {
+// While the history is read, `reading` hears { done, total, agents, projects } and the World
+// comes once it is complete.
+const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+
+export async function connect({ demo, reading } = {}) {
   let first
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !new URLSearchParams(location.search).has('demo')) {
     try {
-      const reply = await fetch('/api/world', { signal: AbortSignal.timeout(900) })
-      if (reply.ok) first = await reply.json()
+      for (;;) {
+        const reply = await fetch('/api/world', { signal: AbortSignal.timeout(60_000) })
+        if (!reply.ok) break
+        first = await reply.json()
+        if (!first.reading) break
+        reading?.({ ...first.reading, agents: first.agents.length - 1, projects: first.projects.length })
+        await pause(120)
+      }
     } catch {}
   }
   if (first?.mode !== 'live') return demo
@@ -92,7 +102,7 @@ export async function connect({ demo } = {}) {
     rename: (id, name) => send('/api/rename', { id, name }),
     // Everything an agent did, oldest first. Read only when asked for.
     history: (id) => fetch(`/api/history?id=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => []),
-    // Opens a piece of work, a project's folder, or an agent in the app it lives in.
+    // Opens a piece of work, a project's folder, or an agent's conversation (its folder if its app has no link for that).
     open: (id) => send('/api/open', { id }),
     setup: (change) => (change ? send('/api/setup', change) : fetch('/api/setup').then((r) => r.json()).catch(() => lost)),
     tidy: () => send('/api/sort', {}),

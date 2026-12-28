@@ -13,6 +13,7 @@ const { Claude } = await import('../src/apps/claude.js')
 const { Codex } = await import('../src/apps/codex.js')
 const { Gallery } = await import('../src/gallery.js')
 const { Media } = await import('../src/media.js')
+const { nameFor } = await import('../src/people.js')
 const { World } = await import('../src/world.js')
 const { Work } = await import('../src/work.js')
 
@@ -49,6 +50,9 @@ const reader = claude(site, { ask: 'Make it nice', tools: Array.from({ length: 8
 const tester = claude(site, { ask: 'Make it nice', tools: Array.from({ length: 6 }, () => ['Bash', { command: 'npm test' }]) })
 const author = claude(site, { ask: 'Make it nice', tools: Array.from({ length: 6 }, (_, i) => ['Write', { file_path: join(site, `post-${i}.md`), content: 'words' }]) })
 claude(copy, { ask: 'Same again' })
+const coded = claude(site, { ask: '<wake>\n<message trigger="true" from="human">It&amp;#39;s too dark &amp; cold</message>\n</wake>' })
+const moon = claude(repo('moon/game'), { ask: 'One more level' }), star = claude(repo('star/game'), { ask: 'One more star' })
+const early = claude(repo('../passing/try-1'), { ago: 5, ask: 'Try it' }), now1 = claude(repo('../passing/try-2'), { ago: 0.1, ask: 'Try it now' })
 for (let i = 0; i < 4; i++) file(join(film, `cut-${i}.mp4`), 9000 + i, 1.2)
 for (let i = 0; i < 20; i++) file(join(film, 'sound', `wave ${String.fromCharCode(97 + i)}.wav`), 9000 + i, 1.1 + i / 100)
 file(join(game, 'project.godot'), 'x'); for (let i = 0; i < 6; i++) file(join(game, `s${i}.gd`), 'x')
@@ -57,7 +61,7 @@ file(join(site, 'README.md'), 900, 1.2); file(join(site, 'home.png'), 9100, 1.4)
 rmSync(gone, { recursive: true })
 
 const day = new Date(now - HOUR)
-const codex = (n, about, lines) => {
+const codex = (n, about, lines, day = new Date(now - HOUR)) => {
   const id = `01a2ba9b-1985-7b43-a509-${String(n).padStart(12, '0')}`
   const all = [['session_meta', { id, cwd: site, timestamp: day.toISOString(), base_instructions: { text: 'z'.repeat(20_000) }, ...about }],
     ['response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>\n<cwd>/x</cwd>\n</environment_context>' }] }], ...lines]
@@ -83,14 +87,19 @@ const newer = codex(2, { source: 'vscode' }, [
   ['event_msg', { type: 'task_complete', last_agent_message: 'It is blue now.' }],
 ])
 const helper = codex(3, { source: { subagent: {} }, parent_thread_id: newer.slice(6), agent_nickname: 'Ada' }, [asked('Find the blue'), ['event_msg', { type: 'task_started' }]])
+// It began eleven days ago and is still at it. Its helpers get their job in a form only Codex can read.
+const boss = codex(4, { source: 'vscode' }, [asked('Run the whole launch')], new Date(now - 11 * 24 * HOUR))
+const quiet = codex(5, { source: { subagent: {} }, parent_thread_id: boss.slice(6), agent_path: '/root/check_the_links' }, [['response_item', { type: 'agent_message', content: [{ type: 'input_text', text: 'Message Type: NEW_TASK' }, { type: 'encrypted_content', encrypted_content: 'zz' }] }]])
+const late = codex(6, { source: 'vscode' }, [...Array.from({ length: 500 }, () => ['world_state', { full: 'w'.repeat(900) }]), done({ type: 'UserMessage', content: [{ type: 'text', text: 'Name the boat' }] })])
 
-const world = new World({ file: join(home, 'people.json') })
+const passing = (root) => /[\\/]passing[\\/]/.test(root)
+const world = new World({ file: join(home, 'people.json'), passing })
 const media = new Media(join(home, 'seen'))
 const work = new Work(world, media)
 const claudes = new Claude({ world, work, connected: () => false })
 const codexes = new Codex({ world, work, connected: () => false })
-claudes.scan()
-codexes.disk.look()
+await claudes.scan()
+await codexes.disk.look()
 world.all()
 const gallery = new Gallery(world, media)
 for (let i = 0; i < 12; i++) await gallery.step()
@@ -110,7 +119,7 @@ test('a folder that is gone takes its island with it', () => {
 })
 test('a folder full of projects does not swallow them', () => {
   assert.ok(agent(holder))
-  assert.ok(projects.length === 5 && projects.every((one) => one.parent === null))
+  assert.ok(projects.length === 8 && projects.every((one) => one.parent === null))
 })
 test('an old question rests, a new one waits', () => {
   assert.deepEqual([agent(oldAsk).state, agent(oldAsk).ask], ['rest', null])
@@ -144,6 +153,18 @@ test('someone\'s whole story is there when asked for', () => {
   assert.deepEqual(codexes.history(newer, media).map((line) => line.say).slice(0, 3), ['Paint the hero blue', 'Checked it: failed', 'Changed hero.css'])
   assert.equal(agent(long).log.length <= 40, true)
 })
+test('helpers stand with whoever called them, however long ago that began', () => {
+  assert.deepEqual([agent(boss).task, agent(quiet).boss, agent(quiet).task, agent(late).task], ['Run the whole launch', boss, 'Check the links', 'Name the boat'])
+})
+test('tests in a passing folder leave after an hour', () => assert.deepEqual([!!agent(early), !!agent(now1)], [false, true]))
+test('names tell things apart', () => {
+  assert.equal(agent(coded).task, "It's too dark & cold")
+  assert.deepEqual([moon, star].map((id) => projects.find((one) => one.id === agent(id).project).name), ['Moon game', 'Star game'])
+  const taken = {}
+  const many = Array.from({ length: 1200 }, (_, i) => nameFor(`x${i}`, taken))
+  assert.equal(new Set(many).size, 1200)
+  assert.ok(many.every((name) => /^\p{Lu}\p{L}+$/u.test(name)))
+})
 test('the person\'s names stay, whatever else happens', async () => {
   assert.equal(agent(helper).name, 'Ada')
   const old = agent(reader).name, id = project('Site').id
@@ -152,8 +173,8 @@ test('the person\'s names stay, whatever else happens', async () => {
   world.saveNow()
   world.flush()
   assert.deepEqual([world.agents.get(reader).name, world.projects.get(id).name], ['Captain Blue', 'Shop'])
-  const later = new World({ file: join(home, 'people.json') })
-  new Claude({ world: later, work: new Work(later, media), connected: () => false }).scan()
+  const later = new World({ file: join(home, 'people.json'), passing })
+  await new Claude({ world: later, work: new Work(later, media), connected: () => false }).scan()
   later.all()
   assert.deepEqual([later.agents.get(reader).name, later.projects.get(id).name], ['Captain Blue', 'Shop'])
   assert.equal(later.agents.get(long).name, agent(long).name)

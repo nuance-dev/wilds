@@ -104,6 +104,7 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
   let live = true,
     want = view,
     last = clock(),
+    since = clock(),
     light = 0,
     asked = 0;
   const size = (a) => {
@@ -125,7 +126,7 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
       paint();
       if (!left) goal = null;
     }
-    if (t > SOON) light += (asked - light) * (1 - Math.exp(-dt * 1.5));
+    if (t - since > SOON) light += (asked - light) * (1 - Math.exp(-dt * 1.5));
     g.uniform1f(U.uLight, light);
     for (const q of PATH) eye[q] += ((want[q] || 0) - eye[q]) * k;
     const c = Math.cos(eye.pitch),
@@ -166,7 +167,7 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
     },
     // so many projects so far
     found(k) {
-      k = Math.max(1, Math.min(40, k));
+      k = Math.max(n, Math.min(40, k));
       if (k === n) return;
       n = k;
       goal = patches();

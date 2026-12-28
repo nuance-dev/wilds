@@ -7,9 +7,9 @@ import { user, version } from '../home.js'
 import { Recorder, Tape } from '../history.js'
 import { withFiles } from '../mail.js'
 import { findProgram, run, start } from '../run.js'
-import { hash, isImage, isSound, personWords, short, unwrap } from '../text.js'
+import { firstLine, hash, isImage, isSound, personWords, short, unwrap } from '../text.js'
 import { overSocket, webSocket } from '../ws.js'
-import { Rollouts } from './rollouts.js'
+import { jobOf, Rollouts } from './rollouts.js'
 
 const list = (dir) => { try { return readdirSync(dir) } catch { return [] } }
 const WEEK = 7 * 86_400
@@ -34,7 +34,13 @@ export class Codex {
   }
 
   found() { return !!findProgram('codex') || existsSync(join(home(), 'sessions')) }
-  start() { this.on = true; this.disk.start(); this.join(); this.timer = setInterval(() => (this.link && !this.alone ? this.census() : this.join()), 10_000) }
+  start() {
+    this.on = true
+    this.timer = setInterval(() => (this.link && !this.alone ? this.census() : this.join()), 10_000)
+    const read = this.disk.start()
+    this.join()
+    return read
+  }
   stop() { this.on = false; this.disk.stop(); clearInterval(this.timer); this.link?.close() }
   refresh() { if (this.connected()) this.join(); for (const id of this.world.raw.keys()) if (id.startsWith('codex:')) this.world.put(id, { can: this.connected() ? can : [] }) }
 
@@ -52,7 +58,7 @@ export class Codex {
     return stream
   }
 
-  join() { return (this.joining ??= this.enter().finally(() => { this.joining = null })) }
+  join() { return (this.joining ??= Promise.resolve(this.disk.ready).then(() => this.enter()).finally(() => { this.joining = null })) }
 
   async enter() {
     if (!this.connected() || !findProgram('codex') || (this.link && !this.alone)) return
@@ -153,7 +159,7 @@ export class Codex {
       app: 'codex', cwd: thread.cwd, fromDisk: false, boss: thread.parentThreadId ? `codex:${thread.parentThreadId}` : null, kind: thread.agentRole ?? '', nick: thread.agentNickname,
       started: thread.createdAt * 1000, can, ...(thread.model && { model: thread.model }),
       phase: active ? 'work' : known?.phase ?? 'done', moved: Math.max(known?.moved ?? 0, thread.updatedAt * 1000),
-      ...(thread.name || !known?.task ? { task: short(thread.name || thread.preview || 'Settling in', 56) } : {}),
+      ...(thread.name || !known?.task ? { task: short(thread.name || jobOf(thread) || firstLine(personWords(thread.preview), 56) || 'Settling in', 56) } : {}),
     })
     if (!known && thread.parentThreadId) {
       const boss = this.world.get(`codex:${thread.parentThreadId}`)
