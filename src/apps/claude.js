@@ -40,7 +40,7 @@ export class Claude {
 
   start() {
     this.world.open.then(() => this.census())
-    this.timers = [setInterval(() => this.follow(), 1500), setInterval(() => this.scan(), 8000), setInterval(() => this.census(), 6000)]
+    this.timers = [setInterval(() => this.follow(), 1500), setInterval(() => this.scan(), 8000), setInterval(() => this.rounds(), 5000)]
     return this.scan()
   }
   stop() { this.timers?.forEach(clearInterval) }
@@ -259,11 +259,20 @@ export class Claude {
   // Which sessions are alive, from the command Claude Code offers for this.
   census() { return (this.counting ??= this.count().finally(() => { this.counting = null })) }
 
+  // The command takes about half a second of work, so it is asked less often the longer it takes,
+  // and once a minute while nobody is busy.
+  rounds() {
+    const busy = [...this.files.values()].some((file) => { const raw = this.world.get(file.id); return raw?.phase === 'work' || raw?.ask?.id === 'window' })
+    if (Date.now() - (this.counted ?? 0) > Math.max(busy ? 5000 : 60_000, 30 * (this.took ?? 0)) - 500) this.census()
+  }
+
   async count() {
     await this.world.open
+    const began = Date.now()
     const program = findProgram('claude')
     if (!program) return
     const { ok, out } = await run(program, ['agents', '--json', '--all'], { cwd: user })
+    Object.assign(this, { counted: Date.now(), took: Date.now() - began })
     let sessions
     try { sessions = JSON.parse(out) } catch { return }
     if (!ok || !Array.isArray(sessions)) return
@@ -414,7 +423,7 @@ export class Claude {
     if (!this.connected()) return { ok: false, when: 'now', say: 'Connect Claude Code first' }
     const words = withFiles(text, files)
     // Opening a conversation that is still open would make a copy of it, so look again first.
-    if (!helper && !live?.pid) { await this.census(); live = this.alive.get(session) }
+    if (!helper && (!live?.pid || Date.now() - this.counted > 8000)) { await this.census(); live = this.alive.get(session) }
     const justBorn = Date.now() - (live?.startedAt ?? 0) < 30_000
     if (live?.pid && !this.hears.has(session) && !justBorn) return { ok: false, when: 'now', say: 'Restart it in Claude Code so it can hear you' }
     // A session without a window can take a real message, as long as it isn't in the middle of something.

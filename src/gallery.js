@@ -95,13 +95,17 @@ export class Gallery {
     this.world = world
     this.media = media
     this.looked = new Map() // project id to when it was last looked through
+    this.took = new Map()   // project id to how long that took
+    this.calm = 0           // when the next second look may begin
     this.first = new Map()  // a piece of work to the project that made it first
   }
 
   start() { this.timer = setInterval(() => this.step(), 1500); this.timer.unref?.() }
   stop() { clearInterval(this.timer) }
 
-  // One project at a time, those with the latest news first.
+  // One project at a time, those with the latest news first. Every project is looked through once,
+  // and again only while someone works there. A large folder is looked through less often, so that
+  // all of this stays a few hundredths of what the computer can do, however long Wilds is open.
   async step() {
     if (this.busy) return
     const now = Date.now()
@@ -110,12 +114,19 @@ export class Gallery {
       .map((one) => ({ ...one, moved: Math.max(0, ...one.team.map((raw) => raw.moved)) }))
       .filter(({ id, root, moved, team }) => {
         const last = this.looked.get(id) ?? 0
-        return team.length && this.world.projects.has(id) && !tooWide(root) && moved + MINUTE > last && now - last > (last ? 15_000 : 0)
+        return team.length && this.world.projects.has(id) && !tooWide(root) && moved + MINUTE > last && (!last || (now > this.calm && now - last > Math.max(15_000, 100 * (this.took.get(id) ?? 0))))
       })
       .sort((a, b) => b.moved - a.moved)[0]
     if (!next) return
     this.busy = true
-    try { await this.scan(next, now) } catch {} finally { this.looked.set(next.id, now); this.busy = false }
+    const again = this.looked.has(next.id)
+    try { await this.scan(next, now) } catch {} finally {
+      const took = Date.now() - now
+      this.looked.set(next.id, now)
+      this.took.set(next.id, took)
+      if (again) this.calm = Date.now() + 30 * took
+      this.busy = false
+    }
   }
 
   async scan({ id, root, team }) {
