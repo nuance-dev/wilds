@@ -26,8 +26,10 @@ const MEANS = {
   story: 'Everything it did',
   open: 'Open where it lives',
 };
-// Which app they live in, and how long this piece of work has been going. A mark can take the place of a name in `.app`.
+// Which app they live in, and how long this piece of work has been going. An app's own mark stands for its name (web/logos, hud.css),
+// only here and only small. An app without one keeps its name.
 const APPS = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode' };
+const MARKED = new Set(['claude', 'codex', 'opencode']);
 const long = (ms) => {
   const m = Math.floor(ms / 60e3);
   return m < 1 ? '' : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h`;
@@ -247,9 +249,15 @@ export function mountTag({ S, w, work, root }) {
       s = APPS[a?.app] ?? '',
       t = a?.state === 'work' && a.busy ? long(Date.now() - a.busy) : '';
     ticked = performance.now();
-    if (app.textContent !== s) app.textContent = s;
     if (time.textContent !== t) time.textContent = t;
+    if (app.title === s && app.dataset.app === (a?.app ?? '')) return;
+    const mark = MARKED.has(a?.app);
     app.dataset.app = a?.app ?? '';
+    app.title = s;
+    app.textContent = mark ? '' : s;
+    app.classList.toggle('mark', mark);
+    mark ? app.setAttribute('role', 'img') : app.removeAttribute('role');
+    mark ? app.setAttribute('aria-label', s) : app.removeAttribute('aria-label');
   };
   name.onclick = () => {
     if (!tag.classList.contains('out')) return S.onSelf();

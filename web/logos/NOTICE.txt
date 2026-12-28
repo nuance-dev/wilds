@@ -1,0 +1,1 @@
+These marks belong to their owners (GitHub, Anthropic, OpenAI, OpenCode) and are not covered by the MIT licence of Wilds. They only say which app an agent runs in, or link to the repository. Wilds is not affiliated with any of them.
