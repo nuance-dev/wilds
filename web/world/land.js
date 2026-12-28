@@ -67,6 +67,7 @@ export function makeLand({ form, R, seed, rock: rk, seats = [], cell = .17, flip
   const done = [], cx = F.court[0] * fl, cz = F.court[1]; land_.seats = seats.map((s) => { const q = s.at ? { x: s.at[0] * R, z: s.at[1] * R } : find(land_, s, done, cx * R, cz * R, r); q.r = s.r; let sum = 0, w = 0; for (let a = 0; a < 25; a++) { const e = a / 24 * s.r, t = a * 2.4; sum += Math.max(.2, at(land_, q.x + Math.cos(t) * e, q.z + Math.sin(t) * e)); w++; } q.y = Math.max(s.court ? .95 : .66, sum / w - .05); if (s.court) q.y = Math.min(q.y, 1.0 + Math.max(0, lift) + peak * .26); done.push(q); level(land_, q, s, sx); return q; });
   // no needles: a point that fewer than three of its neighbours stand beside comes down to them
   const Q = new Float32Array(8); for (let it = 0; it < 3; it++) for (let j = 1; j < n; j++) for (let i = 1; i < n; i++) { const k = j * W + i, h = H[k]; if (h < .4) continue; let up = 0; for (let q = 0; q < 8; q++) if ((Q[q] = H[k + NB[q][1] * W + NB[q][0]]) > h - .45 - st) up++; if (up < 3) { Q.sort(); H[k] = Math.max(Q[5], .3); } }
+  let hk = 0; for (let k = 1; k < N; k++) if (H[k] > H[hk]) hk = k; land_.top = { x: ox + (hk % W) * st, y: H[hk], z: ox + (hk / W | 0) * st };
   return land_;
 }
 // which block of a jointed rock a point belongs to: its middle and two numbers of its own
