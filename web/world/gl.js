@@ -4,7 +4,7 @@ export const V3 = THREE.Vector3;
 export const COLS = 12;                       // texels of state for each body
 export const U = {                            // uniforms shared by reference
   tChar: { value: null }, uTime: { value: 0 }, uWind: { value: new THREE.Vector4(0.86, 0, 0.5, 0.6) },
-  uSunDir: { value: new V3(-0.80, 0.52, 0.10).normalize() }, uSunCol: { value: new V3(6.9, 5.0, 3.15) },
+  uSunDir: { value: new V3(-0.80, 0.38, 0.20).normalize() }, uSunCol: { value: new V3(8.8, 5.6, 2.95) },
   uSH: { value: Array.from({ length: 9 }, () => new V3()) },
   tShC: { value: null }, tShL: { value: null }, uShC: { value: new THREE.Matrix4() }, uShL: { value: new THREE.Matrix4() }, uShInfo: { value: new THREE.Vector4(1 / 2048, 10, 30, 0) },
   uCam: { value: new V3() }, uPix: { value: 0.001 }, tWood: { value: null }, tRock: { value: null }, tEnv: { value: null }, uHaze: { value: new THREE.Vector4(26, .0125, 1, 0) }, uShL2: { value: new THREE.Vector4(.06, .02, 0, 0) },
@@ -24,14 +24,14 @@ const vec2 VG[12]=vec2[12](vec2(.204,0),vec2(-.26,.239),vec2(.0427,-.4545),vec2(
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 // how much sun is left at wp behind the bodies: a contact-hardening penumbra; soft>0 lets some light seep through a coat
 float shBodies(vec3 wp,float bias,float soft){
-  vec3 q=(uShC*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))) return 1.;
+  vec3 q=(uShC*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))||q.z>.999) return 1.;
   float a=ign(gl_FragCoord.xy)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float D=uShInfo.z,W=uShInfo.y; float z=q.z*D-bias; float bs=0.,bn=0.;
   for(int i=0;i<6;i++){ float d=texture(tShC,q.xy+R*VG[i*2]*(.075/W)).r*D; if(d<z){ bs+=d; bn+=1.; } }
   if(bn<.5) return 1.; float gap=z-bs/bn; float r=clamp(gap*.030+.006,.006,.11)/W; float s=0.;
   for(int i=0;i<10;i++){ float d=z-texture(tShC,q.xy+R*VG[i]*r).r*D; s+=soft>0.?exp(-max(d,0.)*soft):step(d,0.); } return s/10.; }
-float shLand(vec3 wp,float bias){ vec3 q=(uShL*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))) return 1.;
+float shLand(vec3 wp,float bias){ vec3 q=(uShL*vec4(wp,1)).xyz*.5+.5; if(any(lessThan(q.xy,vec2(.002)))||any(greaterThan(q.xy,vec2(.998)))||q.z>.999) return 1.;
   float a=ign(gl_FragCoord.yx+3.)*6.283; mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a)); float s=0.; for(int i=0;i<6;i++) s+=step((q.z-texture(tShL,q.xy+R*VG[i*2]*uShL2.x*1.4*uShL2.y).r)*uShInfo.w,bias+uShL2.x*1.3); return s/6.; }
-vec3 haze(vec3 c,vec3 wp){ vec3 v=wp-uCam; float d=length(v); v/=d; float f=1.-exp(-pow(max(d-uHaze.x,0.)*uHaze.y,1.3)); float s=max(dot(v,uSunDir),0.); return mix(c,vec3(.86,.93,.90)+vec3(1.,.62,.30)*pow(s,3.)*.75,f); }`;
+vec3 haze(vec3 c,vec3 wp){ vec3 v=wp-uCam; float d=length(v); v/=d; float f=1.-exp(-pow(max(d-uHaze.x,0.)*uHaze.y,1.3)); float s=max(dot(v,uSunDir),0.); float w=v.x*uSunDir.x+v.z*uSunDir.z; return mix(c,mix(vec3(.60,.76,.86),vec3(1.30,1.02,.74),smoothstep(-.75,.75,w))+vec3(1.,.62,.30)*pow(s,3.)*.75,f); }`;
 // how a body bends, sits, twists, sheds. p is in the body's own space
 export const DEFORM = /* glsl */`
 uniform highp sampler2D tChar; uniform vec4 uWind;

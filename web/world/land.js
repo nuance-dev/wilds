@@ -19,9 +19,9 @@ export const formsFor = { highland: ['horn', 'slab', 'spine', 'sail', 'twins', '
 export const tinyFor = Object.keys(TINY);
 
 // { form, R, seed, rock, seats: [{ r, at?: [x, z], high?, court? }], step } -> { n, st, ox, H, seats }
-export function makeLand({ form, R, seed, rock: rk, seats = [], cell = .17, flip = false }) {
+export function makeLand({ form, R, seed, rock: rk, seats = [], cell = .17, flip = false, tall = 1, lift = 0 }) {
   const F = FORMS[form] || TINY[form], K = ROCK[rk], r = rng(seed * 2654435761 + 7), n = Math.max(20, Math.min(232, Math.round(2 * SPAN * R / cell))), st = 2 * SPAN * R / n, W = n + 1, N = W * W, H = new Float32Array(N), C = new Float32Array(N), S0 = new Float32Array(N), ox = -SPAN * R;
-  const peak = (2.2 + .82 * R) * K.tall * lerp(.92, 1.12, r()), sx = r() * 200, sz = r() * 200, turn = (r() - .5) * .34, cs = Math.cos(turn), sn = Math.sin(turn), fl = flip ? -1 : 1, wob = Math.min(1, R / 6);
+  const peak = (2.2 + .82 * R) * K.tall * tall * lerp(.92, 1.12, r()), sx = r() * 200, sz = r() * 200, turn = (r() - .5) * .34, cs = Math.cos(turn), sn = Math.sin(turn), fl = flip ? -1 : 1, wob = Math.min(1, R / 6);
   // 1. the drawing
   const jit = (S, a) => S.map((q, i) => (i < 4 ? q + (r() - .5) * a : q)), land = F.land.map((S) => jit(S, .05)), bay = (F.bay || []).map((S) => jit(S, .06)), mesa = (F.mesa || []).map((S) => [...jit(S.slice(0, 4), .05), S[4] * lerp(.92, 1.12, r()), S[4] * lerp(.92, 1.12, r()), S[5]]), ridge = (F.ridge || []).map((L) => [L[0], ...L.slice(1).map((p) => [p[0] + (r() - .5) * .05, p[1] + (r() - .5) * .05, p[2] * lerp(.9, 1.1, r())])]), low = F.low ? .06 : .13;
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
@@ -53,12 +53,14 @@ export function makeLand({ form, R, seed, rock: rk, seats = [], cell = .17, flip
   settle(G, W, .22, Math.max(1, Math.round(.42 / st)), peak * .72); settle(G, W, .12);
   // 4. the coast: headlands stand as cliffs, bays fill with sand, and the ground goes on under the water
   const rad = Math.max(2, Math.round(R * .20 / st)), M = blur(C.map((c) => ss(.5, -.5, c / (st * 2))), W, rad, 2), even = (c) => { const t = clamp(-c / (rad * st * 2), -1, 1); return .5 + t - .5 * t * Math.abs(t); };
-  for (let k = 0; k < N; k++) { const x = ox + (k % W) * st, z = ox + (k / W | 0) * st, bay_ = ss(-.03, .07, M[k] - even(C[k]) + noise(x * .28 + sz, z * .28) * .08 + clamp(z / R, -1, 1) * .045 - .06 * K.wall) * ss(4.5, 1.2, C[k]), c = lerp(E[k], C[k], bay_), e = -c;
-    if (c < 0) { const sand = .015 + .34 * ss(0, 1.5, e) + .22 * ss(1.2, 3, e), beach = bay_ * ss(1.9 + R * .06, 1.0 + R * .04, -E[k] + noise(x * .5, z * .5) * .7); const land = Math.max(G[k], .62 + .45 * K.wall + .3 * noise(x * .3, z * .3 + sx)); H[k] = beach > .5 ? sand : lerp(land, Math.min(land, sand + (.5 - beach) * 3), ss(.0, .5, beach)); }
+  for (let k = 0; k < N; k++) { const x = ox + (k % W) * st, z = ox + (k / W | 0) * st, bay_ = ss(-.03, .07, M[k] - even(C[k]) + noise(x * .28 + sz, z * .28) * .08 + clamp(z / R, -1, 1) * .045 - .06 * K.wall) * ss(4.5, 1.2, C[k]), c = lerp(E[k], C[k], Math.max(bay_, ss(.2, 1.3, E[k]))), e = -c;
+    if (c < 0) { const sand = .015 + .34 * ss(0, 1.5, e) + .22 * ss(1.2, 3, e), beach = bay_ * ss(1.9 + R * .06, 1.0 + R * .04, -E[k] + noise(x * .5, z * .5) * .7); const edge = .62 + .45 * K.wall + .3 * noise(x * .3, z * .3 + sx), land = lift < 0 ? Math.max(G[k] + lift, edge * .62) : Math.max(G[k] + lift * ss(0, .6, e), edge + lift * .8 * (.75 + .5 * noise(x * .14 + sz, z * .14))); H[k] = beach > .5 ? sand : lerp(land, Math.min(land, sand + (.5 - beach) * 3), ss(.0, .5, beach)); }
     else { const wall = 1 - bay_, reach = lerp(1.5 + R * .17, .8 + R * .05, wall) * (1 + .5 * noise(x * .22 + 9, z * .22)), t = c / reach; H[k] = Math.max(FLOOR, -lerp(.02, .9, wall) * ss(0, .25, c) - 1.15 * ss(0, 1.15, t) - 1.6 * ss(.7, 2.1, t)); C[k] = c; } }
-  const land_ = { n, W, st, ox, R, H, C, M, seed, peak, form, rock: rk, x: 0, z: 0 };
+  // under water nothing is sharp: sand has filled the steps
+  { const U = blur(H.map((h) => Math.min(h, -.15)), W, Math.max(1, Math.round(.55 / st)), 2); for (let k = 0; k < N; k++) if (H[k] < -.12) H[k] = lerp(H[k], U[k], ss(-.12, -.7, H[k])); }
+  const land_ = { lift, n, W, st, ox, R, H, C, M, seed, peak, form, rock: rk, x: 0, z: 0 };
   // 5. places to stand, one after the other, so that a newcomer never moves the others
-  const done = [], cx = F.court[0] * fl, cz = F.court[1]; land_.seats = seats.map((s) => { const q = s.at ? { x: s.at[0] * R, z: s.at[1] * R } : find(land_, s, done, cx * R, cz * R, r); q.r = s.r; let sum = 0, w = 0; for (let a = 0; a < 25; a++) { const e = a / 24 * s.r, t = a * 2.4; sum += Math.max(.2, at(land_, q.x + Math.cos(t) * e, q.z + Math.sin(t) * e)); w++; } q.y = Math.max(s.court ? .95 : .72, sum / w - .05); if (s.court) q.y = Math.min(q.y, 1.0 + peak * .30); done.push(q); level(land_, q, s, sx); return q; });
+  const done = [], cx = F.court[0] * fl, cz = F.court[1]; land_.seats = seats.map((s) => { const q = s.at ? { x: s.at[0] * R, z: s.at[1] * R } : find(land_, s, done, cx * R, cz * R, r); q.r = s.r; let sum = 0, w = 0; for (let a = 0; a < 25; a++) { const e = a / 24 * s.r, t = a * 2.4; sum += Math.max(.2, at(land_, q.x + Math.cos(t) * e, q.z + Math.sin(t) * e)); w++; } q.y = Math.max(s.court ? .95 : .66, sum / w - .05); if (s.court) q.y = Math.min(q.y, 1.0 + Math.max(0, lift) + peak * .26); done.push(q); level(land_, q, s, sx); return q; });
   return land_;
 }
 // which block of a jointed rock a point belongs to: its middle and two numbers of its own
