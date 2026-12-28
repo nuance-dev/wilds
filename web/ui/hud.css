@@ -11,7 +11,7 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 #ui svg{display:block;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.1;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 0 #fff8e8b3)}
 #ui .row button:last-child svg{stroke-width:3.4}#ui .rest button:last-child svg{stroke-width:2.1}
 
-#ui .tag{position:absolute;left:0;top:0;width:0;opacity:0;color:#fffaf0;text-shadow:0 1px 1px #0d0a06cc,0 0 4px #0d0a06a6,0 0 18px #0d0a0699}
+#ui .tag{position:absolute;left:0;top:0;width:0;opacity:0;color:#fffaf0;text-shadow:0 1px 2px #0d0a06f2,0 0 3px #0d0a06cc,0 0 9px #0d0a06b3,0 0 22px #0d0a0680}
 #ui .tag.in{opacity:1;transition:opacity .5s .5s}
 #ui.talking .tag,#ui.talking .picks{opacity:0;pointer-events:none;transition:opacity .2s}
 #ui .name{position:relative;display:block;width:max-content;max-width:min(320px,80vw);translate:-50% 0;font-size:19px!important;font-weight:620!important;line-height:1.3!important;letter-spacing:-.012em;border-radius:5px;pointer-events:auto}
