@@ -28,11 +28,13 @@ export function named(text, { projects, agents }) {
   for (const fits of [(n) => n === t, (n) => t.length > 2 && n.startsWith(t), (n) => t.length > 3 && ` ${n} `.includes(` ${t} `)]) { const L = all.filter((x) => fits(x.name)); if (L.length === 1 || (L[0]?.name === t && L[0].project)) return L[0]; if (L.length) return null; }
   return null;
 }
-const many = (n, one, more) => `${n.toLocaleString('en')} ${n === 1 ? one : more}`;
+/** the islands these spirits stand on, once each, in the order they came */
+const isles = (L, projects) => { const by = new Map(projects.map((p) => [p.id, p])), out = new Map(); for (const a of L) { let p = by.get(a.project); while (p?.parent && by.has(p.parent)) p = by.get(p.parent); if (p) out.set(p.id, p); } return [...out.values()]; };
+const told = (L, projects, one, more, none) => { const I = isles(L, projects); return !L.length ? none : I.length === 1 ? `${I[0].name} ${one}` : I.length ? `${I.length.toLocaleString('en')} projects ${more}` : `1 ${one}`; };
 export function look(text, world, now = Date.now()) {
   const t = plain(text);
-  if (NEEDS.test(t)) { const L = world.agents.filter((a) => a.state === 'ask').sort((a, b) => b.rank - a.rank || a.updated - b.updated); return { say: L.length ? many(L.length, 'needs you', 'need you') : 'Nobody needs you', agents: L.map((a) => a.id) }; }
-  if (DONE.test(t)) { const from = since(t, now), end = (a) => a.log.findLast?.((l) => l.kind === 'done')?.t ?? a.updated, L = world.agents.filter((a) => a.project && /claims|proven/.test(a.state) && end(a) >= from).sort((a, b) => end(b) - end(a)); return { say: L.length ? `${L.length.toLocaleString('en')} finished` : 'Nothing finished yet', agents: L.map((a) => a.id) }; }
+  if (NEEDS.test(t)) { const L = world.agents.filter((a) => a.state === 'ask').sort((a, b) => b.rank - a.rank || a.updated - b.updated); return { say: told(L, world.projects, 'needs you', 'need you', 'Nobody needs you'), agents: L.map((a) => a.id) }; }
+  if (DONE.test(t)) { const from = since(t, now), end = (a) => a.log.findLast?.((l) => l.kind === 'done')?.t ?? a.updated, L = world.agents.filter((a) => a.project && /claims|proven/.test(a.state) && end(a) >= from).sort((a, b) => end(b) - end(a)); return { say: told(L, world.projects, 'has finished work', 'have finished work', 'Nothing finished yet'), agents: L.map((a) => a.id) }; }
   const m = t.match(LEAD), who = m && named(m[5], world);
   return who ? { say: '', ...(who.agent ? { agents: [who.agent] } : { projects: [who.project] }), go: who } : null;
 }
@@ -68,7 +70,7 @@ export function mountGod({ S, w, work, root, whisper }) {
     if (go) { const p = L[0]; setTimeout(() => on && p && visit(p), 1500); return hush(); }
     // its own words, with every name in them a way there
     line.replaceChildren(); let i = 0; for (const m of M) { line.append(say.slice(i, m.i), link(m.name, () => (m.agent ? S.open(m.agent) : S.go(m.project)))); i = m.j; } line.append(say.slice(i));
-    places.replaceChildren(...(M.length ? [] : L.slice(0, 4).map((p) => link(w.project(p.project).name, () => visit(p))))); const c = chief(), q = c?.state === 'ask' && c.ask; const O = !q ? [] : q.options?.length ? q.options : q.kind === 'allow' ? ['Allow', 'Refuse'] : [];
+    places.replaceChildren(...(M.length ? [] : [...L.slice(0, L.length > 5 ? 4 : 5).map((p) => link(w.project(p.project).name, () => visit(p))), ...(L.length > 5 ? [link(`+${L.length - 4}`, () => visit(L[4]))] : [])])); const c = chief(), q = c?.state === 'ask' && c.ask; const O = !q ? [] : q.options?.length ? q.options : q.kind === 'allow' ? ['Allow', 'Refuse'] : [];
     picks.replaceChildren(...O.slice(0, 4).map((s, k) => { const b = el('button', k ? '' : 'yes', { type: 'button', textContent: s }); b.onclick = async () => { hush(); await w.act(c.id, q.kind === 'allow' ? (k ? 'deny' : 'allow') : 'answer', { ask: q.id, option: k }); think(Date.now()); }; return b; }));
     words.hidden = false; void words.offsetWidth; words.classList.add('in'); away = 0;
     if (/\?\s*$/.test(say) && !O.length && c && !q) reply.open();

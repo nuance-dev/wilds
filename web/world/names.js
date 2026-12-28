@@ -211,7 +211,7 @@ export class Names {
   fill() {
     const { iA, iB, iC, iD } = this.at;
     this.L.forEach((e, i) => {
-      iA.setXYZW(i, e.x, e.z, e.w, e.d);
+      iA.setXYZW(i, e.x, e.z + (e.off || 0), e.w, e.d);
       iB.setXYZW(i, ...e.uv);
       iC.setXYZW(i, e.sea ? 0 : 1, !e.sea && /snow|salt|sand/.test(e.c.ground) ? 1 : 0, e.y, 0);
       e.size ??= e.k;
@@ -239,12 +239,13 @@ export class Names {
     const p = this.p,
       H = this.H,
       x0 = e.x - (e.w * k) / 2,
+      Z = e.z + (e.off || 0),
       R = [1e9, 1e9, -1e9, -1e9];
     for (const [x, z] of [
-      [x0, e.z],
-      [x0 + e.w * k, e.z],
-      [x0, e.z + e.d * k],
-      [x0 + e.w * k, e.z + e.d * k],
+      [x0, Z],
+      [x0 + e.w * k, Z],
+      [x0, Z + e.d * k],
+      [x0 + e.w * k, Z + e.d * k],
     ]) {
       p.set(x, e.y + 0.05, z).project(this.cam);
       if (p.z > 1) return null;
@@ -256,6 +257,16 @@ export class Names {
       R[3] = Math.max(R[3], Y);
     }
     return R;
+  }
+  // letters that grow would run up their own beach: how far out they have to float to stay whole
+  afloat(e, k) {
+    if (this.map || !e.sea) return 0;
+    for (let s = 0; s < 4; s += 0.4) {
+      let dry = 0;
+      for (let i = 0; i <= 12 && !dry; i++) for (const j of [0.1, 0.5, 0.9]) if (this.terra.height(e.x + (i / 12 - 0.5) * e.w * k, e.z + s + e.d * k * j) > -0.1) dry++;
+      if (!dry) return s;
+    }
+    return 0;
   }
   // a name behind a mountain is not a name any more. From high above it is written over the land, as on a map
   hidden(e, k) {
@@ -272,27 +283,43 @@ export class Names {
           break;
         }
     }
-    return n > (this.map ? 2 : 1);
+    return n > (this.map ? this.lax : 1);
   }
   /** quiet: nobody should be named now, because you are looking at someone or at a work */
   step(dt, cam, W, H, quiet, all) {
     Object.assign(this, { cam, W, H });
     this.p ||= new THREE.Vector3();
-    this.map = !quiet && cam.position.y > 48;
+    this.map = !quiet && cam.position.y > 28;
     this.mesh.material.depthTest = !this.map;
+    const ord = this.map ? 9 : 7; // on the map a name is never lost in smoke
+    if (this.mesh.userData.ord !== ord) (this.mesh.userData.ord = ord), this.sorted?.();
     this.wait = (this.wait || 0) - dt;
     if (this.wait <= 0 || all) {
       this.wait = 0.12;
       const taken = this.block ? [...this.block] : []; // what floats above the land comes first
       if (this.map) this.people = this.crowds();
+      // a great map names few of its places: who needs you, then the largest. The rest are read as you come closer
+      const seen = this.map ? this.within() : 0;
+      this.many = seen > 70;
+      let room = this.many ? 34 : 1e9;
+      const asks = this.many ? new Set(this.team.agents.filter((a) => a.state === 'ask').map((a) => a.project)) : null;
       this.order ||= [...this.L].sort((a, b) => b.rank - a.rank);
       const hot = this.hot != null && this.order.find((e) => e.g.key === this.hot);
-      for (const e of hot ? [hot, ...this.order.filter((q) => q !== hot)] : this.order) {
+      let L = this.order;
+      if (this.many) {
+        this.must = new Set([...L.slice(0, 6), ...L.filter((e) => !e.c && asks.has(e.g.id))]);
+        L = [...this.must, ...L.filter((e) => !this.must.has(e))];
+      }
+      if (hot) L = [hot, ...L.filter((q) => q !== hot)];
+      const unseen = this.terra.u.uNameOn.value < 0.05; // while the land still rises
+      for (const e of L) {
         e.want = 0;
-        if (quiet) continue;
+        if (quiet || room < 1) continue;
         // it only moves while nobody can see it
-        const spots = e.a < 0.05 && e.spots?.length > 1 ? e.spots : [null];
-        if (![1, 0.76].some((less) => spots.some((at) => this.fits(e, at, taken, W, H, less)))) continue;
+        const spots = (e.a < 0.05 || unseen) && e.spots?.length > 1 ? e.spots : [null];
+        // first where nothing stands before a single letter, then where a peak may touch one
+        if (![0, 2].some((lax) => ((this.lax = lax), [1, 0.76].some((less) => spots.some((at) => this.fits(e, at, taken, W, H, less)))))) continue;
+        room--;
       }
     }
     if (this.moved) this.fill((this.moved = false));
@@ -303,7 +330,13 @@ export class Names {
       const a = e.a + (e.want - e.a) * f,
         s = e.a < 0.02 ? (e.aim ?? e.k) : e.size + ((e.aim ?? e.k) - e.size) * f;
       const lit = e.g.key === this.hot ? 1 : 0,
+        off = e.a < 0.02 ? e.out || 0 : (e.off || 0) + ((e.out || 0) - (e.off || 0)) * f,
         l = (e.l || 0) + (lit - (e.l || 0)) * (all ? 1 : 1 - Math.exp(-dt * 10));
+      if (Math.abs(off - (e.off || 0)) > 1e-3) {
+        e.off = off;
+        this.at.iA.setXYZW(i, e.x, e.z + off, e.w, e.d);
+        this.at.iA.needsUpdate = true;
+      }
       if (Math.abs(a - e.a) + Math.abs(s - e.size) + Math.abs(l - (e.l || 0)) < 1e-4) return;
       e.l = l;
       e.a = a;
@@ -312,6 +345,15 @@ export class Names {
       any = true;
     });
     if (any) D.needsUpdate = true;
+  }
+  // how many islands are in view
+  within() {
+    let n = 0;
+    for (const I of this.terra.map.isles) {
+      this.p.set(I.x, 0, I.z).project(this.cam);
+      if (this.p.z < 1 && Math.abs(this.p.x) < 1 && Math.abs(this.p.y) < 1) n++;
+    }
+    return n;
   }
   // from high above a name keeps off the places where people live, as they stand on the glass
   over(R, e) {
@@ -340,7 +382,8 @@ export class Names {
   }
   // is there room for it here, and is it in view?
   fits(e, at, taken, W, H, less = 1) {
-    const was = [e.x, e.z];
+    const was = [e.x, e.z],
+      air = this.many ? 40 : 6;
     if (at) [e.x, e.z] = at;
     const no = () => {
       [e.x, e.z] = was;
@@ -353,13 +396,15 @@ export class Names {
       least = e.c ? 9 : 11,
       most = e.c ? 24 : 40;
     if (e.c && px < 7.5) return no();
-    const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1) * less;
+    const k = e.k * clamp(clamp(px, least, most) / px, 0.3, !e.sea ? 1 : this.many ? 4 : 1.9) * less;
     if ((px * k) / e.k < (e.c ? 7 : 5)) return no();
     R = this.box(e, k);
-    if (!R || this.hidden(e, k) || (this.map && this.over(R, e)) || taken.some((q) => R[0] < q[2] + 6 && R[2] > q[0] - 6 && R[1] < q[3] + 3 && R[3] > q[1] - 3)) return no();
+    if (R && this.map && !this.lax && (R[0] < 4 || R[2] > W - 4)) return no(); // whole, if there is a place for it
+    if (!R || this.hidden(e, k) || (this.map && !(this.many && this.must.has(e)) && this.over(R, e)) || taken.some((q) => R[0] < q[2] + air && R[2] > q[0] - air && R[1] < q[3] + air / 2 && R[3] > q[1] - air / 2)) return no();
     taken.push(R);
     e.want = 1;
     e.aim = k;
+    e.out = this.afloat(e, k);
     if (at && (at[0] !== was[0] || at[1] !== was[1])) this.moved = true;
     return true;
   }

@@ -12,7 +12,7 @@ const picture = async (f) => { const b = await (await fetch(at(f))).arrayBuffer(
 
 // Its own measure: the waterline is 0, the horns end at 13.
 export const TALL = 13.2;
-const NECK = [0, 5.7, .5], FACE = { w: 1.62, y: 6.55, z: 1.72 }, SLEEP = -11.4;
+const NECK = [0, 5.7, .5], FACE = { w: 1.62, y: 6.55, z: 1.72 }, SLEEP = -12.15;
 const SHAPE = [[-4, 5.5], [0, 5.2], [1.6, 5.0], [3.2, 4.62], [4.3, 3.95], [5.1, 2.95], [5.8, 1.9], [6.5, 1.42], [7.6, 1.32], [8.5, .95], [9.05, .1]];
 const radius = (y) => { if (y <= SHAPE[0][0]) return SHAPE[0][1]; for (let i = 1; i < SHAPE.length; i++) if (y <= SHAPE[i][0]) { const [a, r] = SHAPE[i - 1], [b, q] = SHAPE[i], t = (y - a) / (b - a); return lerp(r, q, t * t * (3 - 2 * t) * .45 + t * .55); } return .05; };
 const DEEP = .80; // how much flatter it is from front to back
@@ -24,9 +24,9 @@ vec3 pose(vec3 p,float head){ float br=sin(uTime*.42)*.5+.5; float sh=smoothstep
 vec3 turn(vec3 n,float head){ float a=uHead.x*head,b=uHead.y*head,c=uHead.z*head; n.xy=mat2(cos(c),sin(c),-sin(c),cos(c))*n.xy; n.yz=mat2(cos(b),sin(b),-sin(b),cos(b))*n.yz; n.xz=mat2(cos(a),-sin(a),sin(a),cos(a))*n.xz; return n; }
 vec3 put(vec3 p){ return uBody.xyz+p*uBody.w; }`;
 // who stands in whose light: the head over the shoulder, the shoulders over the far side
-const SHADE = /* glsl */`uniform vec4 uBody,uHead,uLive; uniform vec3 uNeck;
+const SHADE = /* glsl */`uniform vec4 uBody,uHead,uLive; uniform vec3 uNeck; uniform float uVeil;
 float ball(vec3 p,vec3 c,vec3 r,float soft){ vec3 o=(p-c)/r,d=normalize(uSunDir)/r; float l=length(d); d/=l; float b=dot(o,d); float m=length(o-d*b); return b>.0?1.:mix(smoothstep(1.-soft,1.+soft,m),1.,smoothstep(-.35,.0,b)); }
-vec3 air(vec3 c,vec3 p){ return fog(c*vec3(.42,.46,.52),uCam+(p-uCam)*.60); } // it stands in its own shadow: a dark shape in bright fog
+vec3 air(vec3 c,vec3 p){ return fog(c*mix(vec3(.9),vec3(.42,.46,.52),uVeil),uCam+(p-uCam)*mix(1.75,.60,uVeil)); } // awake it stands in its own shadow, a dark shape in bright fog. asleep it is as far away as it is
 float lit(vec3 p){ return ball(p,vec3(0.,7.,.45),vec3(1.75,2.6,1.6),.28); }`;
 
 const LOCKV = /* glsl */`precision highp float; precision highp int; precision highp sampler2D; in vec2 position; in vec4 a0,a1,a2,a3,aN,aC; uniform mat4 viewMatrix,projectionMatrix; uniform vec3 uCam; uniform vec4 uWind; uniform float uTime; uniform float uPix; ${NOISE}${POSE}
@@ -73,7 +73,7 @@ void main(){ if(vE>.055) discard; vec3 V=uCam-vW; float dist=length(V); V/=dist;
 const LIMBV = /* glsl */`precision highp float; precision highp sampler2D; in vec4 position,aK,aQ; in vec3 normal; uniform mat4 viewMatrix,projectionMatrix; uniform float uTime; uniform vec4 uWind; ${POSE} out vec3 vW,vN,vL; out vec4 vK; out vec3 vC;
 void main(){ vec3 p=position.xyz; float head=position.w,sw=aQ.w; p.xz+=vec2(uWind.x,uWind.z)*(sin(uTime*.6+p.x*2.+p.y)*.5+sin(uTime*1.1+p.x*5.)*.2+.35)*sw*.16; p=pose(p,head); vL=p; vW=put(p); vN=turn(normal,head); vK=aK; vC=aQ.rgb; gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const LIMBF = /* glsl */`precision highp float; precision highp sampler2D; in vec3 vW,vN,vL; in vec4 vK; in vec3 vC; out vec4 o; uniform sampler2D tNoise,tRock; ${LIGHT}${NOISE}${SHADE}
-void main(){ vec3 V=uCam-vW; float dist=length(V); V/=dist; float kd=floor(vK.x+.5),a=vK.y,l=vK.z,sd=vK.w; vec3 N=normalize(vN); if(kd==3.&&!gl_FrontFacing) N=-N; vec3 rk=texture(tRock,vec2(a*1.6,l*.5+sd)).xyz,n1=texture(tNoise,vec2(a*.22+sd,l*.13)).rgb; vec3 c=vC; float ao=1.,gl=.05,up=normalize(vN).y; vec3 X=normalize(vec3(N.z,0.,-N.x)+1e-4);
+void main(){ if(vW.y<-.1&&uVeil<.5) discard; vec3 V=uCam-vW; float dist=length(V); V/=dist; float kd=floor(vK.x+.5),a=vK.y,l=vK.z,sd=vK.w; vec3 N=normalize(vN); if(kd==3.&&!gl_FrontFacing) N=-N; vec3 rk=texture(tRock,vec2(a*1.6,l*.5+sd)).xyz,n1=texture(tNoise,vec2(a*.22+sd,l*.13)).rgb; vec3 c=vC; float ao=1.,gl=.05,up=normalize(vN).y; vec3 X=normalize(vec3(N.z,0.,-N.x)+1e-4);
   if(kd==0.){ float r=l*5.2+(n1.r-.5)*1.4,f=fract(r); float ridge=smoothstep(.0,.55,f)*smoothstep(1.,.80,f); ao=mix(.42,1.,ridge); N=normalize(N+vec3(0,1,0)*(.5-f)*.5+X*(rk.x*2.-1.)*.5); c=mix(c,vec3(.46,.38,.27),smoothstep(.45,.9,ridge)*.35); c*=.55+.8*rk.z; float ms=smoothstep(.35,.75,up+(n1.g-.5)*1.6); c=mix(c,vec3(.10,.145,.030)*(.6+.9*n1.b),ms*.85); gl=.09; }
   else if(kd==1.){ float q=abs(fract(a*2.+.25)-.5)*2.; float st=fract(l*.83+q*.55*(fract(a+.125)<.5?1.:-1.)+(fract(a+.125)<.5?0.:.5)); float cut=smoothstep(.0,.22,st)*smoothstep(1.,.78,st); ao=mix(.16,1.,cut); float hr=texture(tNoise,vec2(a*2.7+st*.5,l*.5-st*.3)).r; c*=(.35+1.2*hr); N=normalize(N+vec3(0,1,0)*(.5-st)*1.5); if(vK.w>2.) c*=1.; gl=.04; }
   else if(kd==2.){ ao=.7+.3*sin(l*60.+a*6.283); }
@@ -97,9 +97,14 @@ const VEILV = /* glsl */`precision highp float; in vec2 position; uniform mat4 v
 const VEILF = /* glsl */`precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; flat in float vF; out vec4 o; uniform float uFog,uVeil; uniform vec4 uWin; ${LIGHT}${NOISE}${SKY}${HEAVEN}
 void main(){ vec3 d=normalize(vW-uCam); vec2 p=vec2(v.x*16.,v.y*16.-.5);
   if(vF>.5){ float k=1.-v.y; k*=mix(k,1.,.35)*smoothstep(1.,.30,abs(v.x))*(.80+.4*(fbm(vec3(vW.xz*.03+vec2(uTime*.05,0.),uTime*.03))-.5)*(1.-k))*uVeil; k=min(k*1.2,.97); o=vec4(heaven(normalize(vec3(d.x,.004,d.z)))*k,k); return; } // and it lies on the water before it
+  if(vW.y<.42) discard;
   vec2 q=p*vec2(.19,.30)+vec2(uTime*.026,uTime*.006); q+=vec2(vn(vec3(p*.35,uTime*.05)),vn(vec3(p*.35+9.,uTime*.05)))*.55; float n=fbm(vec3(q,uTime*.021)); float fine=fbm(vec3(p*vec2(.7,1.2)+vec2(uTime*.07,0.),uTime*.05+4.));
   float low=smoothstep(4.6,-.3,p.y); float k=smoothstep(.30,.60,n+(fine-.5)*.22+low*.16); float w=exp(-dot((p-uWin.xy)/uWin.z,(p-uWin.xy)/uWin.z))*uWin.w; k*=1.-w; float a=mix(uFog-.30*w,1.,k); a=mix(a,1.,low*.72); float base=smoothstep(1.6,0.,p.y); a=mix(a,.97,base); a*=smoothstep(1.,.30,abs(v.x))*smoothstep(1.,.84,v.y)*uVeil;
   vec3 c=heaven(normalize(vec3(d.x,max(d.y,.004),d.z)))*(1.+(n-.45)*.10); o=vec4(c*a,a); }`;
+
+// asleep, the sea breaks round the two tips
+const FOAMV = /* glsl */`precision highp float; in vec2 position; in vec2 iF; uniform mat4 viewMatrix,projectionMatrix; uniform vec4 uBody; out vec2 v; out vec3 vW; void main(){ v=position; vW=vec3(uBody.x+(iF.x+position.x*1.15)*uBody.w,.12,uBody.z+(iF.y+position.y*1.5)*uBody.w); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
+const FOAMF = /* glsl */`precision highp float; precision highp sampler2D; in vec2 v; in vec3 vW; out vec4 o; uniform sampler2D tNoise; uniform float uVeil; ${LIGHT} void main(){ float r=length(v); vec2 q=v*.31+vW.xz*.013; float n=texture(tNoise,q+vec2(uTime*.006,uTime*.004)).r*.6+texture(tNoise,q*2.7-uTime*.009).g*.4; float ring=exp(-pow((r-.34-.03*sin(uTime*.9))*7.,2.)),wash=smoothstep(1.,.2,r)*.45,line=.5+.5*sin(r*26.-uTime*1.3); float k=smoothstep(.42,.70,n+ring*.34+wash*.26*line-.06)*smoothstep(1.,.55,r)*(1.-uVeil)*.62; if(k<.004) discard; o=vec4(haze((uSunCol*.10+irr(vec3(0,1,0))*.75),vW)*k,k); }`;
 
 const strip = (n) => { const p = [], ix = []; for (let j = 0; j <= n; j++) for (const x of [-1, 0, 1]) p.push(x, j / n); for (let j = 0; j < n; j++) for (const i of [0, 1]) { const a = j * 3 + i; ix.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } return [new Float32Array(p), ix]; };
 const lin = (h) => [1, 3, 5].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2);
@@ -165,10 +170,11 @@ export class God {
     { const { P, N, K, Q, I } = limbs(r), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 4)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N), 3)); g.setAttribute('aK', new THREE.BufferAttribute(new Float32Array(K), 4)); g.setAttribute('aQ', new THREE.BufferAttribute(new Float32Array(Q), 4)); g.setIndex(I); parts.push(this.mesh(g, LIMBV, LIMBF, {}, { side: THREE.DoubleSide })); }
     const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]), 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
     { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, .32, 1, 0, .02, .45, 0, -.12, 0, 0, .32, -1, 0, .02, -.45, 0, -.12, 0, 0, .4, .12, 0, -.35, -.12, 0, -.35]), 3)); g.setIndex([0, 1, 2, 0, 2, 5, 3, 4, 5, 6, 7, 8]); const n0 = 34; g.setAttribute('iB', new THREE.InstancedBufferAttribute(new Float32Array(n0 * 4).map(() => r()), 4)); g.instanceCount = n0; parts.push(this.mesh(g, BIRDV, BIRDF, {}, { side: THREE.DoubleSide })); }
+    { const g = quad(); let t = .5; while (horn(1)(t)[1] < -SLEEP) t += .002; const [x, , z] = horn(1)(t); g.setAttribute('iF', new THREE.InstancedBufferAttribute(new Float32Array([x, z, -x, z]), 2)); g.instanceCount = 2; this.foam = this.mesh(g, FOAMV, FOAMF, {}, { ...VOID, blendDst: THREE.OneMinusSrcAlphaFactor }, 6.2); }
     { const g = quad(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 1]), 2)); g.setAttribute('iI', new THREE.InstancedBufferAttribute(new Float32Array(12).map((_, i) => i), 1)); g.instanceCount = 12; const vg = quad(); vg.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 1, 0, 1, 1, -1, 1]), 2)); vg.instanceCount = 2; parts.push(this.mesh(vg, VEILV, VEILF, {}, { ...VOID, blendDst: THREE.OneMinusSrcAlphaFactor }, 6.4)); this.rays = this.mesh(g, RAYV, RAYF, {}, { ...VOID, blendDst: THREE.OneFactor }, 9); this.rays.visible = false; }
-    this.parts.forEach((o) => (o.visible = false)); this.rays.visible = this.run.visible = false; await this.warm?.().catch(() => {}); this.show(); this.loaded = true;
+    this.parts.forEach((o) => (o.visible = false)); this.rays.visible = this.run.visible = this.foam.visible = false; await this.warm?.().catch(() => {}); this.show(); this.loaded = true;
   }
-  show() { const on = this.u.uVeil.value > .003; this.parts.forEach((o, i) => (o.visible = i === 2 || on)); this.run.visible = this.pour > .01; }
+  show() { const on = this.u.uVeil.value > .003; this.parts.forEach((o, i) => (o.visible = i === 2 || on)); this.run.visible = this.pour > .01; this.foam.visible = this.u.uVeil.value < .99; }
 
   /** somebody calls: it comes up out of the sea. false: it goes back to sleep */
   rise(on = true) { this.want = on ? 1 : 0; if (!on) this.light(null); }
@@ -195,8 +201,8 @@ export class God {
     this.t = (this.t || 0) + dt; this.deep = go(this.deep, this.visiting ? .62 : .94, 1.2); if (this.pools.length) this.u.uMany.value = go(this.u.uMany.value, 1 / Math.sqrt(Math.max(1, this.pools.length / 2)), 3); this.sun = go(this.sun, this.close ? 1 : 0, this.close ? 1.5 : .9); if (!this.close && this.sun < .004) this.sun = 0; this.told = go(this.told, this.close && this.pools.length ? 1 : 0, .8);
     this.pools.forEach((p, i) => (p.k = go(p.k, this.t > .55 + i * .16 ? 1 : 0, 2.2))); const V = U.uPool.value; for (let i = 0; i < 12; i++) { const p = this.pools[i]; if (p) V[i].set(p.x, p.z, p.r, p.k); else V[i].w = go(V[i].w, 0, 1.6); if (V[i].w < .003) V[i].w = 0; } if (this.rays) this.rays.visible = this.sun > 0;
     { // the sky knows first: a shade comes over the water from where it sleeps, and only then does the sea give way
-      this.hush = go(this.hush ?? 0, this.want ? 1 : 0, this.want ? 1.5 : .7); if (!this.want && this.hush < .003) this.hush = 0; const G = U.uGod.value; G.w = this.z + this.s * 4; G.x = Math.max(ease(.0, 1, this.hush) * .55, ease(.02, .7, this.up)); G.y = Math.max(ease(0, 1, this.hush) * lerp(.72, .30, ease(.55, 1, this.up)), ease(0, 1, this.sun) * this.deep); G.z = this.want ? lerp(this.z + 20, this.near + 40, ease(.1, 2.6, this.gather)) + 400 * ease(2.2, 3.4, this.gather) : this.near + 440; }
-    const S = this.u; S.uVeil.value = Math.max(ease(0, 1, this.hush), ease(0, .12, this.up)); S.uBody.value.y = lerp(SLEEP, 0, this.up) * this.s; this.lost = go(this.lost ?? 0, this.want && this.up > .93 ? 1 : 0, .35); S.uFog.value = lerp(.64, this.fog ?? .85, this.lost); const horns = 10.2 + S.uBody.value.y / this.s, T = this.time, m = ease(.72, .98, this.up);
+      this.hush = go(this.hush ?? 0, this.want ? 1 : 0, this.want ? 1.5 : .7); if (!this.want && this.hush < .003) this.hush = 0; const G = U.uGod.value; G.w = this.z + this.s * 4; G.x = Math.max(ease(.0, 1, this.hush) * .55, ease(.02, .7, this.up)); G.y = Math.max(ease(0, 1, this.hush) * lerp(.62, .06, ease(.55, 1, this.up)), ease(0, 1, this.sun) * this.deep); G.z = this.want ? lerp(this.z + 20, this.near + 40, ease(.1, 2.6, this.gather)) + 400 * ease(2.2, 3.4, this.gather) : this.near + 440; }
+    const S = this.u; S.uVeil.value = Math.max(ease(0, 1, this.hush), ease(0, .12, this.up)); S.uBody.value.y = lerp(SLEEP, 0, this.up) * this.s; this.lost = go(this.lost ?? 0, this.want && this.up > .93 ? 1 : 0, .35); S.uFog.value = lerp(.64, this.fog ?? .95, this.lost); const horns = 10.2 + S.uBody.value.y / this.s, T = this.time, m = ease(.72, .98, this.up);
     // the fog lets go of the horns first, then of the eyes, and after that of one part at a time
     S.uWin.value.set(lerp(0, 1.5 * Math.sin(T * .13), m), lerp(horns, 7.5 + 2.3 * Math.sin(T * .19 + 2), m), lerp(3.4, 2.5, m), .92); S.uHead.value.set(this.head[0], this.head[1], this.head[2], 0); S.uLive.value.set(ease(0, 1, this.eyes), this.pour, this.wet, ease(0, 1, this.told)); this.show();
   }

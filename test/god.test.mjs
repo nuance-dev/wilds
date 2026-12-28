@@ -35,3 +35,9 @@ test('anything with more in it goes to the Chief, word for word', () => {
 test('names in an answer become places', () => {
   assert.deepEqual(mentions('Ria is done in Night bus. Riad is not.', world).map((m) => m.agent ?? m.project), ['a', 'p1'])
 })
+test('it counts islands, not spirits, so the number is the names you see', () => {
+  const w = { projects: [{ id: 'a', name: 'Bees' }, { id: 'a2', name: 'Hives', parent: 'a' }, { id: 'b', name: 'Tides' }], agents: [{ id: '1', name: 'Oma', project: 'a', state: 'ask' }, { id: '2', name: 'Iri', project: 'a2', state: 'ask' }] }
+  assert.equal(look('what needs me', w, now).say, 'Bees needs you')
+  w.agents.push({ id: '3', name: 'Sol', project: 'b', state: 'ask' })
+  assert.equal(look('what needs me', w, now).say, '2 projects need you')
+})
