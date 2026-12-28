@@ -131,9 +131,14 @@ export class Names {
     for (let i = 0; i <= 8; i++) {
       const X = x + (i / 8 - 0.5) * w;
       for (const k of [0, 0.5, 1]) if (H.height(X, z + k * d) > -0.35) bad++;
-      // from above you look down at it over whatever stands in front
-      for (let s = 1; s < 15; s++)
-        if (H.height(X, z + d * 0.6 + s * 1.3) > s * 1.3 * 0.4) {
+      // it is read from where you first see the world: is anything between?
+      const Z = z + d * 0.5,
+        ex = this.eye ? this.eye.x - X : 0,
+        ez = this.eye ? this.eye.z - Z : 1,
+        L = Math.hypot(ex, ez),
+        up = this.eye ? this.eye.y / L : 0.4;
+      for (let s = 1.2; s < 30; s *= 1.3)
+        if (H.height(X + (ex / L) * s, Z + (ez / L) * s) > s * up - (s > 5 ? 1.7 : 0)) {
           bad += 0.8;
           break;
         }
@@ -151,8 +156,12 @@ export class Names {
     return bad * 2.2;
   }
   place(e) {
+    // as large as it will be when the whole world is in view
     const { I, c } = e,
-      { w, d } = e;
+      far = this.eye && !c ? Math.hypot(this.eye.x - I.x, this.eye.y, this.eye.z - I.z - I.rz) : 0,
+      grow = far ? clamp(11 / ((e.h * LINE * this.unit * this.eye.y) / far / far), 1, 1.9) : 1,
+      w = e.w * grow,
+      d = e.d * grow;
     this.busy = this.busy.filter((b) => b[4] !== e);
     // which shore it belongs to
     const own = c ? (c.land && !c.land.main ? { x: c.land.x, z: c.land.z, rx: c.land.R, rz: c.land.R } : null) : I,
@@ -181,7 +190,17 @@ export class Names {
       Object.assign(e, { x: best?.[1] ?? I.x, z: best?.[2] ?? I.z + I.rz + 1, y: 0, k: 1, sea: true });
       this.busy.push([e.x, e.z + d / 2, w / 2, d / 2, e]);
     }
-    if (!c) I.name = { x: e.x, z: e.z + d / 2, w, h: d };
+    if (!c) I.name = { x: e.x, z: e.z + e.d / 2, w: e.w, h: e.d };
+  }
+  /** where the world is first seen from. Every name finds its place again, so that as many as can be are in view */
+  from(eye, unit) {
+    this.unit = unit; // pixels for something one wide, one away
+    if (this.eye && this.eye.distanceTo(eye) < 5) return;
+    this.eye = eye.clone();
+    this.busy = this.busy.filter((b) => !b[4]);
+    for (const e of this.L) if (e.sea) this.place(e);
+    this.fill();
+    this.wait = 0;
   }
   fill() {
     const { iA, iB, iC, iD } = this.at;
@@ -236,12 +255,12 @@ export class Names {
         L = Math.hypot(c.x - x, c.z - z),
         up = (c.y - e.y) / L;
       for (let s = 1.2; s < Math.min(L, 40); s *= 1.32)
-        if (this.terra.height(x + ((c.x - x) / L) * s, z + ((c.z - z) / L) * s) > e.y + s * up + 0.1) {
+        if (this.terra.height(x + ((c.x - x) / L) * s, z + ((c.z - z) / L) * s) > e.y + s * up + (s > 5 ? -1.7 : 0.1)) {
           n++;
           break;
         }
     }
-    return n > 2;
+    return n > 1;
   }
   /** quiet: nobody should be named now, because you are looking at someone or at a work */
   step(dt, cam, W, H, quiet, all) {

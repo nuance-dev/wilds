@@ -140,26 +140,31 @@ function words(g, w, h, shot) {
     L.forEach((s, i) => g.fillText(s, w * 0.06, h / 2 + (i - (L.length - 1) / 2) * f * 1.25));
   }
 }
-// someone with nothing to show yet: what they are on, and the last lines they said, in chalk
-function chalk(g, w, h, agent) {
-  g.fillStyle = SLATE;
+// someone with nothing to show yet: what they are on, and the last lines they said, cut into pale stone
+function carved(g, w, h, agent) {
+  const G = g.createLinearGradient(0, 0, 0, h);
+  G.addColorStop(0, '#e3d8c1');
+  G.addColorStop(1, '#cfc1a5');
+  g.fillStyle = G;
   g.fillRect(0, 0, w, h);
   g.textBaseline = 'middle';
-  const f = h * 0.115;
-  g.font = `600 ${f}px ${SANS}`;
+  const f = h * 0.15;
+  g.font = `640 ${f}px ${SANS}`;
   const top = wrap(g, agent.task || agent.name, w * 0.88, 2);
-  g.fillStyle = INK;
-  top.forEach((s, i) => g.fillText(s, w * 0.06, h * 0.14 + i * f * 1.15));
-  g.font = `500 ${f * 0.66}px ${SANS}`;
-  g.fillStyle = DIM;
-  const log = agent.log.slice(-5);
-  log.forEach((l, i) => g.fillText(cut(g, l.say, w * 0.88), w * 0.06, h * 0.9 - (log.length - 1 - i) * f * 0.98));
+  g.fillStyle = '#2a231b';
+  top.forEach((s, i) => g.fillText(s, w * 0.06, h * 0.17 + i * f * 1.1));
+  g.font = `500 ${h * 0.082}px ${SANS}`;
+  const log = agent.log.slice(top.length > 1 ? -3 : -4);
+  log.forEach((l, i) => {
+    g.fillStyle = i === log.length - 1 ? '#4d412f' : '#80725a';
+    g.fillText(cut(g, l.say, w * 0.88), w * 0.06, h * 0.9 - (log.length - 1 - i) * h * 0.118);
+  });
 }
 // false when the picture is still on its way: ask again later
 export function paintShot(g, w, h, shot, agent, t) {
   g.save();
   try {
-    if (!shot) chalk(g, w, h, agent);
+    if (!shot) carved(g, w, h, agent);
     else if (workOf(shot)?.still) workOf(shot).still(g, w, h, t);
     else if (shot.demo && demo) demo(g, w, h, shot, t);
     else if (shot.src && shot.kind !== 'text') {
