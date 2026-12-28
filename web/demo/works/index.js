@@ -1,7 +1,7 @@
 // Finished pieces that a project can open, play and use. Each one is loaded the first time somebody needs it.
 //   works[name].title, .kind
 //   works[name].still(ctx, w, h, t)  paints a living picture; returns false until its code and fonts have arrived.
-//                                    What takes the chip long to prepare has a photograph for the first moments
+//                                    What takes the chip long to prepare is a photograph until somebody comes near
 //   works[name].open(el, { seed })   mounts the real thing in `el` and returns { close() }
 //   works[name].ready()              resolves when still() can paint
 import { now } from './kit.js';
@@ -37,8 +37,8 @@ export const works = Object.fromEntries(
         ready: () => (now(), load()), // somebody wants to see it
         still(ctx, w, h, t = 0) {
           if (!mod) {
-            load();
-            if (!PHOTOS.includes(name)) return false;
+            if (!PHOTOS.includes(name)) return (load(), false);
+            if (w >= 900) load(); // somebody is at its island
             if (!photo) (photo = new Image()).src = new URL(`first/${name}.webp`, import.meta.url).href;
             if (!photo.naturalWidth) return false;
             const k = Math.max(w / photo.naturalWidth, h / photo.naturalHeight),

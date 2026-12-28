@@ -1,6 +1,6 @@
 // House in the pines: a model on a table, with the real sun of its latitude moving round it.
 import * as THREE from 'three';
-import { stage, fonts, keep, risen, clamp, mix, ease, rng, calm } from './kit.js';
+import { stage, fonts, keep, risen, breath, clamp, mix, ease, rng, calm } from './kit.js';
 import { Studio, turntable, stillRenderer } from './light.js';
 
 const LAT = (60 * Math.PI) / 180;
@@ -410,7 +410,7 @@ export const ready = async () => {
   s.resize(64, 40);
   setup(s, 12, 12, { turn: 0.55, tilt: 0.5, zoom: 0.72 }, 0, false);
   await s.ask();
-  await s.rehearse();
+  await s.rehearse(breath);
   s.draw(1);
 };
 export function still(ctx, w, h, t) {

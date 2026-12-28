@@ -1,5 +1,5 @@
 // What every finished piece shares: a shadow root to live in, a clock, fonts, small WebGL shaders and a sound desk.
-import { quiet } from '../../world/quiet.js';
+import { quiet, lull } from '../../world/quiet.js';
 const FONTS = {
   Alegreya: ['alegreya', '400'],
   'Alegreya ': ['alegreya-bold', '700'],
@@ -267,8 +267,10 @@ export const now = () => hurry(true);
 export const risen = async () => {
   if (window.__still) return;
   while (rising()) if (await Promise.race([wanted, after(200)])) return;
-  await Promise.race([wanted, quiet(1500), after(20000)]);
+  await Promise.race([wanted, quiet(1500)]);
 };
+// between two pieces of it
+export const breath = () => window.__still || Promise.race([wanted, lull()]);
 // Keeps the last picture of a slow still and paints it again until it is `every` seconds old or too small.
 export function keep(ctx, w, h, t, key, every, most, make) {
   const k = Math.min(1, most / Math.max(w, h)),

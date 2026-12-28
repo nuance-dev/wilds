@@ -1,6 +1,6 @@
 // A new hand: printed parts, five cords and one dial. Pull, and every finger closes until it touches.
 import * as THREE from 'three';
-import { stage, fonts, keep, clamp, mix, ease, calm, risen } from './kit.js';
+import { stage, fonts, keep, clamp, mix, ease, calm, risen, breath } from './kit.js';
 import { Studio, turntable, stillRenderer } from './light.js';
 
 const GROUND = '#ff8089',
@@ -64,7 +64,7 @@ export const ready = async () => {
   frame(s, { turn: 0.24, tilt: 0.16, zoom: 0.92 }, 64, 40);
   s.resize(64, 40);
   await s.ask();
-  await s.rehearse();
+  await s.rehearse(breath);
   s.draw(1);
 };
 

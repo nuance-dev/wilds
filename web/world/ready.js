@@ -150,5 +150,5 @@ export async function shaders(r) {
   for (const t0 = performance.now(); performance.now() - t0 < 8000 && !L.every((p) => p.isReady()); ) await next();
 }
 
-export { quiet } from './quiet.js';
+export { quiet, lull } from './quiet.js';
 export { next };

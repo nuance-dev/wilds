@@ -102,7 +102,7 @@ export class Studio {
     await all;
   }
   // uses everything once, one thing at a time and with a pause between them, so that the first picture asks nothing new of the chip
-  async rehearse() {
+  async rehearse(rest) {
     const { renderer: r, scene, camera: c } = this,
       g = r.getContext(),
       L = [];
@@ -118,6 +118,7 @@ export class Studio {
       do await new Promise((k) => setTimeout(k, 16));
       while (g.clientWaitSync(f, 0, 0) === g.TIMEOUT_EXPIRED);
       g.deleteSync(f);
+      await rest();
     }
   }
   // adds k samples and shows the sum
