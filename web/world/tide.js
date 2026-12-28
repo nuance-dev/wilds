@@ -7,6 +7,7 @@
 //   tide.off()                    everything is where it belongs, and costs nothing any more
 import * as THREE from 'three';
 import { U } from './gl.js';
+import { at as ground } from './land.js';
 import { clamp, smooth } from './util.js';
 
 // a great weight: slow to start, long to settle, never past its place
@@ -23,6 +24,9 @@ export class Tide {
       N = (this.N = Math.round(clamp(Math.max(W, D) / 1.6, 192, 640))), // the sea is told on a grid this fine which island is where
       at = new Map(map.isles.map((I, i) => [I, i])),
       rounds = map.isles.flatMap((I, i) => I.lands.map((L) => [L.x, L.z, L.R, i]));
+    // a name lying in the water and the stacks off a headland go with their island too, however near they are to another one
+    for (const [I, i] of at) if (I.name) for (let k = -4; k <= 4; k++) rounds.push([I.name.x + (k / 8) * I.name.w, I.name.z, I.name.h / 2 + 1.2, i]);
+    for (const list of Object.values(terra.L)) for (const e of list) if (e.of) rounds.push([e.t[0], e.t[2], e.s[0] + 1.2, at.get(e.of)]);
     this.box = B;
     this.places = at;
     // whose water is whose: every point belongs to the island nearest to it
@@ -47,6 +51,20 @@ export class Tide {
                 this.own[j * N + i] = k;
               }
             }
+          }
+      }
+    // and land is its own island's to the last rock of its shore, even where it reaches towards the next one
+    const sx = W / N,
+      sz = D / N;
+    for (const [I, k] of at)
+      for (const L of I.lands) {
+        const e = L.R * 1.4,
+          dry = (x, z) => ground(L, x - L.x, z - L.z) > -0.1;
+        for (let j = Math.max(0, Math.floor((L.z - e - B.z0) / sz)); j < Math.min(N, (L.z + e - B.z0) / sz); j++)
+          for (let i = Math.max(0, Math.floor((L.x - e - B.x0) / sx)); i < Math.min(N, (L.x + e - B.x0) / sx); i++) {
+            const x = B.x0 + (i + 0.5) * sx,
+              z = B.z0 + (j + 0.5) * sz;
+            if (dry(x, z) || dry(x - sx * 0.6, z) || dry(x + sx * 0.6, z) || dry(x, z - sz * 0.6) || dry(x, z + sz * 0.6)) this.own[j * N + i] = k;
           }
       }
     this.isles = map.isles.map((I) => {
