@@ -26,6 +26,8 @@ export function toTeam(w) {
     if (g >= 0) groups[g].members.push(id);
     return { ...a, id, key: a.id, group: g, project: g < 0 ? -1 : groups[g].project, boss: A.get(a.boss) ?? -1, log: [] };
   });
+  // an agent alone on its island is the star of it, and stands larger
+  for (const a of agents) a.solo = a.group >= 0 && groups[a.group].members.length === 1 && groups[a.group].parent < 0 && !groups[a.group].kids.length;
   // whoever leads stands first, in the middle of the others
   for (const g of groups) g.members.sort((a, b) => (agents[b].role === 'lead') - (agents[a].role === 'lead'));
   const projects = groups
