@@ -41,6 +41,7 @@ export class Codex {
     this.join()
     return read
   }
+  older() { return this.disk.older() }
   stop() { this.on = false; this.disk.stop(); clearInterval(this.timer); this.link?.close() }
   refresh() { if (this.connected()) this.join(); for (const id of this.world.raw.keys()) if (id.startsWith('codex:')) this.world.put(id, { can: this.connected() ? can : [] }) }
 
@@ -155,6 +156,8 @@ export class Codex {
     const id = `codex:${thread.id}`
     const active = thread.status?.type === 'active'
     const known = this.world.get(id)
+    // Read from its file before, and told by Codex itself from now on.
+    if (known?.fromDisk && this.disk.left) Object.assign(known, { log: [], shots: [], did: {}, turns: 0, ask: null })
     this.world.put(id, {
       app: 'codex', cwd: thread.cwd, fromDisk: false, boss: thread.parentThreadId ? `codex:${thread.parentThreadId}` : null, kind: thread.agentRole ?? '', nick: thread.agentNickname,
       started: thread.createdAt * 1000, can, ...(thread.model && { model: thread.model }),

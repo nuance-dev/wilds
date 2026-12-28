@@ -4,6 +4,7 @@ import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } fr
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { firstLine, personWords, short } from '../text.js'
+import { folderIn, readStart } from '../home.js'
 import { justWords } from '../mail.js'
 
 const DAY = 86_400_000
@@ -50,6 +51,26 @@ export class Rollouts {
     const helpers = new Map()
     for (const { boss } of this.files.values()) if (boss) helpers.set(boss, (helpers.get(boss) ?? 0) + 1)
     for (const [boss, count] of helpers) if (this.codex.world.has(boss) && this.codex.world.get(boss).helpers !== count) this.codex.world.put(boss, { helpers: count })
+  }
+
+  // Every conversation of the last month that was not read yet, helpers aside.
+  older() {
+    const now = Date.now(), files = []
+    const folder = (path) => {
+      let start = readStart(path, 8_000)
+      if (!start.includes('"source"')) start = readStart(path, 200_000).split('\n')[0]
+      return /"(parent_thread_id|subagent)":\s*["{]/i.test(start) ? null : folderIn(path)
+    }
+    const open = (path, most) => { const file = { at: 0, rest: '' }; this.files.set(path, file); this.read(path, file, most); return file.id }
+    for (const year of list(this.dir)) for (const month of list(join(this.dir, year))) for (const day of list(join(this.dir, year, month))) {
+      const dir = join(this.dir, year, month, day)
+      for (const name of list(dir)) {
+        const path = join(dir, name)
+        if (!name.endsWith('.jsonl') || this.files.has(path)) continue
+        try { const { mtimeMs: t } = statSync(path); if (now - t < 35 * DAY) files.push({ t, folder: () => folder(path), open: (most) => open(path, most) }) } catch {}
+      }
+    }
+    return files
   }
 
   // The names Codex gives conversations itself.

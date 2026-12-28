@@ -50,6 +50,7 @@ export class Hub {
     this.timers = [setInterval(() => this.world.tick(), 5000), setInterval(() => this.describe(), 15_000)]
     this.describe()
     await Promise.all(this.apps.map((app) => app.found() && app.start()))
+    await this.world.older(this.apps.flatMap((app) => app.older?.() ?? []))
     this.world.reading = null
     this.world.tick()
     this.world.schedule()

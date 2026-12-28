@@ -5,7 +5,7 @@ Wilds is one program on your computer. It opens a page in your browser that only
 ## What it reads
 
 The conversations Claude Code, Codex and OpenCode already keep on this computer, from the last
-week. Pictures, videos, pages and documents in the project folders those agents worked in, made
+week, and the newest one of every project from the last month. Pictures, videos, pages and documents in the project folders those agents worked in, made
 while they were working, and files those agents opened or named. It never searches your whole
 home, Desktop, Documents or Downloads folder.
 

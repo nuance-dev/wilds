@@ -1,5 +1,5 @@
 // Where Wilds keeps its own files, and small helpers to read and write them.
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -36,6 +36,20 @@ export function writeFile(path, text, mode = 0o600) {
   writeFileSync(next, text, { mode })
   if (process.platform !== 'win32') chmodSync(next, mode)
   renameSync(next, path)
+}
+// The beginning of a file, without reading the rest.
+export function readStart(path, most) {
+  const file = openSync(path, 'r')
+  try { const bytes = Buffer.alloc(most); return bytes.toString('utf8', 0, readSync(file, bytes, 0, most, 0)) } finally { closeSync(file) }
+}
+
+// The folder a conversation was started in, from its first lines.
+export function folderIn(path) {
+  for (const most of [8_000, 200_000]) {
+    const found = readStart(path, most).match(/"cwd":\s*("(?:[^"\\]|\\.)*")/)
+    if (found) return JSON.parse(found[1])
+  }
+  return null
 }
 export const writeJson = (path, value, mode) => writeFile(path, JSON.stringify(value, null, 2) + '\n', mode)
 

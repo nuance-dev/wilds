@@ -30,7 +30,7 @@ function claude(cwd, { ask, ago = 1, last = 'All done.', long = 0, tools = [] })
   }
   for (let i = 0; i < long; i++) lines.push(entry('assistant', { role: 'assistant', content: [{ type: 'text', text: 'y'.repeat(1000) }] }, 30))
   lines.push(entry('assistant', { role: 'assistant', stop_reason: 'end_turn', content: [{ type: 'text', text: last }] }, 0))
-  file(join(home, '.claude', 'projects', 'p', `${id}.jsonl`), `${lines.join('\n')}\n`, ago)
+  file(join(home, '.claude', 'projects', cwd.replace(/[^\w]/g, '-'), `${id}.jsonl`), `${lines.join('\n')}\n`, ago)
   return `claude:${id}`
 }
 
@@ -58,15 +58,19 @@ for (let i = 0; i < 20; i++) file(join(film, 'sound', `wave ${String.fromCharCod
 file(join(game, 'project.godot'), 'x'); for (let i = 0; i < 6; i++) file(join(game, `s${i}.gd`), 'x')
 file(join(game, 'textures', 'moon.png'), 9000, 30.2); file(join(game, 'rock_normal.png'), 9000, 30.2); file(join(game, 'title screen.png'), 9000, 30.2)
 file(join(site, 'README.md'), 900, 1.2); file(join(site, 'home.png'), 9100, 1.4); file(join(copy, 'home.png'), 9100, 1.1)
-rmSync(gone, { recursive: true })
+const DAY = 24 * HOUR
+const lastMonth = ['paper-kites', 'tin-whistles', 'throwaway-2', 'last-summer'].map(repo)
+claude(lastMonth[0], { ago: 480, ask: 'Fold the first kite' })
+claude(lastMonth[0], { ago: 240, ask: 'Paint the kite' }); claude(site, { ago: 300, ask: 'Long ago' }); claude(lastMonth[2], { ago: 250, ask: 'Gone too' }); claude(lastMonth[3], { ago: 24 * 60, ask: 'Too long ago' })
+rmSync(gone, { recursive: true }); rmSync(lastMonth[2], { recursive: true })
 
 const day = new Date(now - HOUR)
-const codex = (n, about, lines, day = new Date(now - HOUR)) => {
+const codex = (n, about, lines, day = new Date(now - HOUR), ago = 1) => {
   const id = `01a2ba9b-1985-7b43-a509-${String(n).padStart(12, '0')}`
   const all = [['session_meta', { id, cwd: site, timestamp: day.toISOString(), base_instructions: { text: 'z'.repeat(20_000) }, ...about }],
     ['response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>\n<cwd>/x</cwd>\n</environment_context>' }] }], ...lines]
   file(join(home, '.codex', 'sessions', String(day.getFullYear()), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0'), `rollout-x-${id}.jsonl`),
-    `${all.map(([type, payload]) => JSON.stringify({ timestamp: day.toISOString(), type, payload })).join('\n')}\n`)
+    `${all.map(([type, payload]) => JSON.stringify({ timestamp: day.toISOString(), type, payload })).join('\n')}\n`, ago)
   return `codex:${id}`
 }
 const asked = (text) => ['response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text }] }]
@@ -91,6 +95,11 @@ const helper = codex(3, { source: { subagent: {} }, parent_thread_id: newer.slic
 const boss = codex(4, { source: 'vscode' }, [asked('Run the whole launch')], new Date(now - 11 * 24 * HOUR))
 const quiet = codex(5, { source: { subagent: {} }, parent_thread_id: boss.slice(6), agent_path: '/root/check_the_links' }, [['response_item', { type: 'agent_message', content: [{ type: 'input_text', text: 'Message Type: NEW_TASK' }, { type: 'encrypted_content', encrypted_content: 'zz' }] }]])
 const late = codex(6, { source: 'vscode' }, [...Array.from({ length: 500 }, () => ['world_state', { full: 'w'.repeat(900) }]), done({ type: 'UserMessage', content: [{ type: 'text', text: 'Name the boat' }] })])
+const weeks = (n, cwd, ask, days, more = {}) => codex(n, { source: 'vscode', cwd, ...more }, [asked(ask)], new Date(now - days * DAY), days * 24)
+weeks(7, lastMonth[1], 'Cut the first whistle', 20)
+const whistle = weeks(8, lastMonth[1], 'Tune the whistle', 12)
+weeks(9, lastMonth[1], 'Hold the whistle', 11, { source: { subagent: {} }, parent_thread_id: 'x' })
+const otherKite = weeks(10, lastMonth[0], 'Another kite', 9)
 
 const passing = (root) => /[\\/]passing[\\/]/.test(root)
 const world = new World({ file: join(home, 'people.json'), passing })
@@ -100,6 +109,9 @@ const claudes = new Claude({ world, work, connected: () => false })
 const codexes = new Codex({ world, work, connected: () => false })
 await claudes.scan()
 await codexes.disk.look()
+const before = world.raw.size
+for (let i = 0; i < 2; i++) await world.older([...claudes.older(), ...codexes.older()])
+const cameBack = [...world.raw.keys()].slice(before)
 const recent = structuredClone(world.all())
 world.everyone(true)
 world.all()
@@ -121,7 +133,7 @@ test('a folder that is gone takes its island with it', () => {
 })
 test('a folder full of projects does not swallow them', () => {
   assert.ok(agent(holder))
-  assert.ok(projects.length === 8 && projects.every((one) => one.parent === null))
+  assert.ok(projects.length === 10 && projects.every((one) => one.parent === null))
 })
 test('an old question rests, a new one waits', () => {
   assert.deepEqual([agent(oldAsk).state, agent(oldAsk).ask], ['rest', null])
@@ -157,6 +169,12 @@ test('someone\'s whole story is there when asked for', () => {
 })
 test('helpers stand with whoever called them, however long ago that began', () => {
   assert.deepEqual([agent(boss).task, agent(quiet).boss, agent(quiet).task, agent(late).task], ['Run the whole launch', boss, 'Check the links', 'Name the boat'])
+})
+test('a project nobody touched for weeks comes back with its newest agent, and only that', () => {
+  assert.deepEqual(cameBack.sort(), [otherKite, whistle].sort())
+  const names = recent.projects.map((one) => one.name)
+  assert.ok(names.includes('Paper kites') && names.includes('Tin whistles') && !names.some((name) => /summer|throwaway/i.test(name)))
+  assert.equal(recent.agents.find((one) => one.id === otherKite).state, 'rest')
 })
 test('those who finished long ago wait out of sight, and come back when asked', () => {
   const seen = (id) => recent.agents.some((one) => one.id === id)

@@ -36,6 +36,7 @@ All ids are strings, stable across restarts. Never use an array index as an id.
 ```
 Helpers leave sight a day after they finish, others after three days. The newest three of a
 project always stay, and so does anyone the person named, praised, scolded or approved.
+A project nobody touched for a week, up to about a month, comes with its newest conversation.
 `w.everyone(true)` brings all of the last week back. Open the page again after calling it.
 
 ### Agent (a character)

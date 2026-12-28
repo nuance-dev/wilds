@@ -6,8 +6,8 @@
 // never touches their sign-in.
 import { randomUUID } from 'node:crypto'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
-import { basename, join, sep } from 'node:path'
-import { at, readJson, user } from '../home.js'
+import { basename, dirname, join, sep } from 'node:path'
+import { at, folderIn, readJson, user } from '../home.js'
 import { Recorder, Tape } from '../history.js'
 import { fromPerson, justWords, Mail, withFiles } from '../mail.js'
 import { tooWide } from '../gallery.js'
@@ -72,14 +72,30 @@ export class Claude {
     await this.world.read(recent.sort((a, b) => a[1] - b[1]).slice(-600), ([path]) => this.open(path))
   }
 
-  open(path) {
+  // Claude Code keeps one folder of conversations per project folder, so the newest of each is enough.
+  older() {
+    const now = Date.now(), files = [], known = new Set([...this.files.keys()].map(dirname))
+    for (const folder of list(join(config(), 'projects'))) {
+      const dir = join(config(), 'projects', folder.name)
+      if (!folder.isDirectory() || known.has(dir)) continue
+      let newest = null
+      for (const entry of list(dir)) {
+        if (!entry.isFile() || !entry.name.endsWith('.jsonl')) continue
+        try { const { mtimeMs: t, size } = statSync(join(dir, entry.name)); if (size && now - t < 35 * DAY && t > (newest?.t ?? 0)) newest = { path: join(dir, entry.name), t } } catch {}
+      }
+      if (newest) files.push({ ...newest, folder: () => folderIn(newest.path), open: (most) => { this.files.delete(newest.path); return this.open(newest.path, most).id } })
+    }
+    return files
+  }
+
+  open(path, most) {
     if (this.files.has(path)) return this.files.get(path)
     const helper = path.includes(`${sep}subagents${sep}`)
     const session = helper ? basename(join(path, '..', '..')) : basename(path, '.jsonl')
     const file = { path, session, at: 0, rest: '', pending: new Map(), helper: helper ? basename(path, '.jsonl').replace(/^agent-/, '') : null }
     file.id = helper ? `claude:${session}/${file.helper}` : `claude:${session}`
     this.files.set(path, file)
-    this.read(file)
+    this.read(file, most)
     return file
   }
 

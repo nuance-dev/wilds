@@ -164,6 +164,29 @@ export class World {
     }
   }
 
+  // Projects nobody touched for a week come back with their newest conversation. Only the
+  // folder's name is read from the others, and that stops once every project is there.
+  async older(files) {
+    const known = new Set([...this.raw.values()].map((raw) => raw.root)), chosen = []
+    const newest = files.sort((a, b) => b.t - a.t).slice(0, 4000), until = performance.now() + 1500
+    let since = performance.now()
+    for (const file of newest) {
+      if (chosen.length === 60 || performance.now() > until) break
+      if (performance.now() - since > 20) { await breathe(); since = performance.now() }
+      let root
+      try { root = projectRoot(file.folder()) } catch {}
+      if (!root || known.has(root)) continue
+      known.add(root)
+      if (root !== user && dirname(root) !== root && !this.missing(root) && !this.passing(root)) chosen.push(file)
+    }
+    // Its last words are usually at the very end. If not, a longer look finds them.
+    await this.read(chosen, (file) => {
+      let raw
+      for (const most of [60_000, 400_000]) if ((raw = this.raw.get(file.open(most)))?.log.length) break
+      if (raw && !raw.moved) { raw.moved = file.t; this.touch(raw.id) }
+    })
+  }
+
   // ---- facts from the apps
 
   // phase: 'work' while a turn runs, 'done' after it, 'lost' if it ended without a word.
