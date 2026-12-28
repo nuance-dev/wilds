@@ -1,5 +1,5 @@
 // Noon: the page of a lamp that follows the sun. One room, one day; scrolling is time.
-import { stage, fonts, shader, stillShader, clamp, mix, ease, type } from './kit.js';
+import { stage, fonts, shader, stillShader, stillReady, clamp, mix, ease, type } from './kit.js';
 
 // hour, word on the wall, daylight (colour, strength, slant), lamp (kelvin colour, strength), camera x y z, aim x y
 const DAY = [
@@ -145,7 +145,7 @@ const send = (m, extra) => ({
   ...extra,
 });
 
-export const ready = () => fonts('Jost');
+export const ready = () => Promise.all([fonts('Jost'), stillReady('site', FRAG)]);
 export function still(ctx, w, h, t) {
   const x = 2.95 + 0.75 * Math.sin(t * 0.11 - 0.6),
     m = moment(x);

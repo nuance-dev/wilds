@@ -1,5 +1,5 @@
 // Flood map: three days of water over a valley. Draw a wall with a finger and the forecast is worked out again.
-import { stage, fonts, shader, stillShader, rng, clamp, mix, ease, type, calm } from './kit.js';
+import { stage, fonts, shader, stillShader, stillReady, rng, clamp, mix, ease, type, calm } from './kit.js';
 
 const N = 288,
   HOURS = 72,
@@ -240,7 +240,7 @@ void main(){vec2 p=view.xy+(uv-.5)*vec2(R.x/R.y,-1.)*view.z;bool off=p.x<0.||p.y
   float wl=texture(W,p).r;c=mix(c,vec3(.07,.09,.10),smoothstep(.35,.6,wl));
   if(off)c=vec3(.86,.90,.89);o=vec4(c,1.);}`.replaceAll('t_', 't*.35');
 
-export const ready = () => fonts('Overpass');
+export const ready = () => Promise.all([fonts('Overpass'), stillReady('map', FRAG)]);
 const DAYS = ['Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const when = (h) => {
   const a = Math.floor(h) + START;

@@ -1,6 +1,6 @@
 // House in the pines: a model on a table, with the real sun of its latitude moving round it.
 import * as THREE from 'three';
-import { stage, fonts, keep, clamp, mix, ease, rng, calm } from './kit.js';
+import { stage, fonts, keep, risen, clamp, mix, ease, rng, calm } from './kit.js';
 import { Studio, turntable, stillRenderer } from './light.js';
 
 const LAT = (60 * Math.PI) / 180;
@@ -400,11 +400,24 @@ const make = (canvas, opts) => {
   return s;
 };
 
-export const ready = () => fonts('Urbanist');
 let small = null;
+const first = () => (small ||= make(null, { renderer: stillRenderer(), map: 1024 }));
+// its shaders are the longest of all: they are made in the background, once the world is up
+export const ready = async () => {
+  await Promise.all([fonts('Urbanist'), risen()]);
+  if (small) return;
+  const s = first();
+  s.resize(64, 40);
+  setup(s, 12, 12, { turn: 0.55, tilt: 0.5, zoom: 0.72 }, 0, false);
+  s.renderer.setRenderTarget(s.one);
+  const all = s.renderer.compileAsync(s.scene, s.camera);
+  s.renderer.setRenderTarget(null);
+  await all;
+  s.draw(1);
+};
 export function still(ctx, w, h, t) {
   keep(ctx, w, h, t, 'house', 0.5, 640, (cw, ch, put) => {
-    small ||= make(null, { renderer: stillRenderer(), map: 1024 });
+    first();
     small.resize(cw, ch);
     const hour = 9 + 8.5 * (0.5 - 0.5 * Math.cos(t * 0.05 + 1));
     setup(small, hour, 12, { turn: 0.55 + Math.sin(t * 0.03) * 0.3, tilt: 0.5, zoom: 0.72 }, 0, h > w * 1.2);

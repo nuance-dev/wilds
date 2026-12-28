@@ -2,7 +2,7 @@
 // Their pictures live on three shelves. Everyone has a small one in an atlas; whoever is close enough gets a
 // medium or a large one, and the one you hold has a page of its own at the size of the glass.
 import * as THREE from 'three';
-import { LIGHT, NOISE } from './gl.js';
+import { soon, LIGHT, NOISE } from './gl.js';
 import { raw } from './terra.js';
 import { ib, SHQ } from './crowd.js';
 import { paintShot, paintLine, moves } from './shots.js';
@@ -141,6 +141,8 @@ class Shelf {
   }
 }
 
+soon(2, VS, FS);
+soon(3, VS, DS, { side: THREE.DoubleSide });
 export class Stones {
   constructor({ scene, renderer, meta, buf, noise, phone, cap, still }) {
     this.L = [];

@@ -2,7 +2,7 @@
 // Each lies in the world where there is room for it, grows a little when you are far away so that it can be read,
 // and gives way when another would touch it: the larger place keeps its name.
 import * as THREE from 'three';
-import { LIGHT, NOISE } from './gl.js';
+import { soon, LIGHT, NOISE } from './gl.js';
 import { FIELD } from './terra.js';
 import { add, SHQ } from './crowd.js';
 
@@ -19,6 +19,7 @@ void main(){ float ground=vK.x; vec2 w=vW.xz; vec3 n=texture(tNoise,w*.55).rgb,n
   float t=texture(tName,q).r,a=smoothstep(.32,.60,t+(n.r-.5)*.30+(n2.g-.5)*.34)*vA; if(a<.004) discard;
   vec3 N=vec3(0,1,0); float sh=mix(1.,shQ(vW,N,.05),mix(.25,1.,ground)); vec3 c=mix(vec3(.86,.88,.84),vec3(.30,.035,.018),vK.y)*(uSunCol*sh*uSunDir.y+irr(N)); c=mix(c,vec3(3.4,1.25,.34)*(.75+.5*n2.b),vL); a*=.94; o=vec4(haze(c,vW)*a,a); }`;
 
+soon(2, VS, FS, { side: THREE.DoubleSide, transparent: true });
 export class Names {
   constructor(scene, terra, team, { stones = [] } = {}) {
     this.team = team;

@@ -54,20 +54,20 @@ export function lands({ map, terra }) {
 export async function warm(S, told) {
   const { renderer: r, scene, cam } = S;
   ask(r, scene, cam, S.hdr);
-  // the film it is all seen on
-  const film = new THREE.Scene(),
-    glass = new THREE.PlaneGeometry(2, 2);
-  for (const m of Object.values(S.post)) if (m?.isMaterial) film.add(new THREE.Mesh(glass, m));
-  r.compile(film, cam);
   const L = [...r.info.programs];
   if (S.near) ask(r, S.near.scene, cam, S.hdr); // for later, so nobody waits for it
-  if (!r.extensions.has('KHR_parallel_shader_compile') || !L.length) return told(1);
-  for (const t0 = performance.now(); performance.now() - t0 < 8000; ) {
-    const done = L.filter((p) => p.isReady()).length;
-    told(done / L.length);
-    if (done === L.length) return;
-    await new Promise((f) => setTimeout(f, 16));
+  const n = L.length;
+  let ready = 0,
+    most = 1;
+  for (const t0 = performance.now(); performance.now() - t0 < 9000; ) {
+    while (ready < n && L[ready].isReady()) ready++;
+    S.usher.pump();
+    most = Math.max(most, S.usher.left);
+    told((ready / n) * 0.6 + (1 - S.usher.left / most) * 0.4);
+    if (ready === n && !S.usher.left) break;
+    await new Promise((f) => setTimeout(f, 4));
   }
+  S.usher.on = false;
 }
 
 /** Resolves when the graphics chip has done all it was asked so far. */

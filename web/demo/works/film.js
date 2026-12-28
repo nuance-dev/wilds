@@ -1,5 +1,5 @@
 // The Long Tide: thirty seconds of film, rendered live, in a small grading room.
-import { stage, fonts, shader, stillShader, sound, ease, clamp, mix, type } from './kit.js';
+import { stage, fonts, shader, stillShader, stillReady, sound, ease, clamp, mix, type } from './kit.js';
 
 const LENGTH = 30;
 // at: first second. c, a: camera and aim, from and to. The rest is light and weather.
@@ -289,7 +289,7 @@ const title = (ctx, w, h, a) => {
   ctx.textAlign = 'left';
 };
 
-export const ready = () => fonts('Antonio');
+export const ready = () => Promise.all([fonts('Antonio'), stillReady('film', FRAG)]);
 
 // The still lingers on each shot in turn.
 export function still(ctx, w, h, t) {

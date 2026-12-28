@@ -146,7 +146,6 @@ export function shader(canvas, frag) {
     const s = g.createShader(type);
     g.shaderSource(s, src);
     g.compileShader(s);
-    if (!g.getShaderParameter(s, g.COMPILE_STATUS) && !g.isContextLost()) console.error(g.getShaderInfoLog(s));
     return s;
   };
   const build = (src) => {
@@ -155,7 +154,15 @@ export function shader(canvas, frag) {
     g.attachShader(p, make(g.FRAGMENT_SHADER, HEAD + src));
     g.bindAttribLocation(p, 0, 'p');
     g.linkProgram(p);
-    return { p, at: {} };
+    return { p, at: {}, ok: false };
+  };
+  // asking whether it is done never makes the page wait, using it too early does
+  const later = g.getExtension('KHR_parallel_shader_compile');
+  const done = (q) => {
+    if (q.ok) return true;
+    if (later && !g.getProgramParameter(q.p, later.COMPLETION_STATUS_KHR)) return false;
+    if (!g.getProgramParameter(q.p, g.LINK_STATUS) && !g.isContextLost()) console.error(g.getProgramInfoLog(q.p), ...g.getAttachedShaders(q.p).map((s) => g.getShaderInfoLog(s)));
+    return (q.ok = true);
   };
   g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer());
   g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);
@@ -186,6 +193,7 @@ export function shader(canvas, frag) {
   return {
     g,
     canvas,
+    done,
     use(key, src) {
       if (!more.has(key)) more.set(key, build(src));
       return more.get(key);
@@ -228,14 +236,28 @@ export function stillShader(ctx, w, h, t, key, frag, uniforms, { most = 720, eve
   keep(ctx, w, h, t, key, every, most, (cw, ch, put) => {
     small ||= shader(new OffscreenCanvas(8, 8));
     if (!small) return;
+    const q = small.use(key, frag);
+    if (!small.done(q)) return false;
     small.canvas.width = cw;
     small.canvas.height = ch;
-    const q = small.use(key, frag);
     if (pictures) for (const k in pictures) small.picture(k, pictures[k]);
     small.draw(uniforms(cw, ch), q);
     put(small.canvas);
   });
 }
+// Resolves when such a still can be painted without the page waiting for its shader: linked, and used once on a few points.
+export async function stillReady(key, frag) {
+  small ||= shader(new OffscreenCanvas(8, 8));
+  if (!small) return;
+  const q = small.use(key, frag);
+  while (!small.done(q)) await new Promise((r) => setTimeout(r, 40));
+  small.canvas.width = small.canvas.height = 8;
+  small.draw({}, q);
+}
+// Resolves when the world has come up: what is heavy and can wait, waits for it.
+export const risen = async () => {
+  while (document.documentElement.classList.contains('opening')) await new Promise((r) => setTimeout(r, 300));
+};
 // Keeps the last picture of a slow still and paints it again until it is `every` seconds old or too small.
 export function keep(ctx, w, h, t, key, every, most, make) {
   const k = Math.min(1, most / Math.max(w, h)),
@@ -246,11 +268,12 @@ export function keep(ctx, w, h, t, key, every, most, make) {
   if (!m) kept.set(key, (m = { c: document.createElement('canvas'), t: -1e9 }));
   if (Math.abs(t - m.t) >= every || m.c.width < cw || Math.abs(m.c.width / m.c.height - cw / ch) > 0.02) {
     m.t = t;
-    make(cw, ch, (src) => {
+    const made = make(cw, ch, (src) => {
       m.c.width = cw;
       m.c.height = ch;
       m.c.getContext('2d').drawImage(src, 0, 0, cw, ch);
     });
+    if (made === false) m.t = -1e9; // not yet: asked again next time
   }
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(m.c, 0, 0, w, h);
