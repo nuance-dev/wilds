@@ -1,0 +1,296 @@
+// The World: every project and agent, whatever app they come from.
+// Apps report plain facts here. This file turns them into the shape in docs/world.md.
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { at, readJson, user, writeJson } from './home.js'
+import { nameFor, rankFor, roleFor, tintFor } from './people.js'
+import { hash, seedOf, short } from './text.js'
+
+const MINUTE = 60_000
+const quietAfter = 6 * MINUTE
+const quietAfterLongRun = 25 * MINUTE
+const restAfter = 12 * 60 * MINUTE
+export const chiefId = 'chief'
+
+// The folder a piece of work belongs to: its repository, or the folder itself.
+const roots = new Map()
+export function projectRoot(cwd) {
+  if (!cwd) return null
+  if (roots.has(cwd)) return roots.get(cwd)
+  let found = resolve(cwd)
+  for (let dir = found; ; dir = dirname(dir)) {
+    const git = join(dir, '.git')
+    if (existsSync(git) && dir !== user) {
+      found = dir
+      try {
+        // A worktree points back at the repository it was made from.
+        if (statSync(git).isFile()) {
+          const target = readFileSync(git, 'utf8').match(/^gitdir:\s*(.+)$/m)?.[1].trim()
+          const main = target && resolve(dir, target).match(/^(.*)[\\/]\.git[\\/]worktrees[\\/]/)?.[1]
+          if (main) found = main
+        }
+      } catch {}
+      break
+    }
+    if (dirname(dir) === dir) break
+  }
+  roots.set(cwd, found)
+  return found
+}
+
+function projectName(root) {
+  if (root === user || dirname(root) === root) return 'Odds and ends'
+  const words = basename(root).replace(/[-_.]+/g, ' ').trim() || 'Project'
+  return short(words[0].toUpperCase() + words.slice(1), 28)
+}
+
+const inside = (child, parent) => {
+  const way = relative(parent, child)
+  return way !== '' && !way.startsWith('..') && !isAbsolute(way)
+}
+
+export class World {
+  constructor({ file = at('people.json'), now = Date.now } = {}) {
+    this.file = file
+    this.now = now
+    this.kept = { names: {}, agents: {}, projects: {}, ...readJson(file, {}) }
+    this.raw = new Map()       // what apps told us
+    this.agents = new Map()    // what the page sees
+    this.projects = new Map()
+    this.roots = new Map()     // project id to folder
+    this.apps = []
+    this.listeners = new Set()
+    this.dirty = new Set()
+    this.dirtyProjects = new Set()
+    this.gone = new Set()
+    this.put(chiefId, { app: null, phase: 'done', task: 'Ready when you are', can: ['say'], started: this.now(), moved: this.now() })
+  }
+
+  // ---- facts from the apps
+
+  // phase: 'work' while a turn runs, 'done' after it, 'lost' if it ended without a word.
+  put(id, facts) {
+    const raw = this.raw.get(id) ?? { id, log: [], shots: [], turns: 0, started: facts.started ?? this.now(), moved: 0 }
+    Object.assign(raw, facts)
+    if (!raw.root && raw.cwd) raw.root = projectRoot(raw.cwd)
+    this.raw.set(id, raw)
+    this.touch(id)
+    return raw
+  }
+
+  // The Chief is a character of its own that shows whichever conversation runs it.
+  alias(id) {
+    this.kept.chief = id
+    this.touch(id)
+    this.touch(chiefId)
+  }
+
+  has(id) { return this.raw.has(id) }
+  get(id) { return this.raw.get(id) }
+
+  log(id, say, kind = 'say', { t = this.now(), group } = {}) {
+    const raw = this.raw.get(id)
+    if (!raw || !say) return
+    const last = raw.log.at(-1)
+    if (group && last?.group === group.id) {
+      last.count += 1
+      last.t = t
+      last.say = group.many(last.count)
+    } else if (last?.say === say) last.t = t
+    else raw.log.push({ t, say: short(say, 72), kind, group: group?.id, count: 1 })
+    if (raw.log.length > 40) raw.log.splice(0, raw.log.length - 40)
+    raw.moved = Math.max(raw.moved, t)
+    this.touch(id)
+  }
+
+  shot(id, shot) {
+    const raw = this.raw.get(id)
+    if (!raw) return
+    const same = raw.shots.findIndex((s) => s.id === shot.id)
+    if (same >= 0) raw.shots.splice(same, 1)
+    raw.shots.push({ t: this.now(), alt: raw.task ?? '', ...shot })
+    if (raw.shots.length > 12) raw.shots.splice(0, raw.shots.length - 12)
+    this.touch(id)
+  }
+
+  drop(id) {
+    if (!this.raw.delete(id)) return
+    const was = this.agents.get(id)
+    this.agents.delete(id)
+    this.gone.add(id)
+    if (was?.project) this.dirtyProjects.add(was.project)
+    this.schedule()
+  }
+
+  touch(id) {
+    this.dirty.add(id)
+    if (id === this.kept.chief) this.dirty.add(chiefId)
+    this.schedule()
+  }
+
+  // ---- what the person decides, kept on disk
+
+  note(id) { return (this.kept.agents[id] ??= {}) }
+
+  // Praise and scolding: a count on its record. The words themselves go to the agent.
+  judge(id, way) {
+    const note = this.note(id)
+    note[way] = (note[way] ?? 0) + 1
+    this.save()
+    this.touch(id)
+  }
+
+  // Better names, roles and groups, from the person's own AI or their hand.
+  sort({ projects = {}, agents = {} }) {
+    for (const [id, better] of Object.entries(projects)) this.kept.projects[id] = { ...this.kept.projects[id], ...better }
+    for (const [id, better] of Object.entries(agents)) Object.assign(this.note(id), better)
+    this.save()
+    for (const id of this.raw.keys()) this.dirty.add(id)
+    this.schedule()
+  }
+
+  save() {
+    if (this.saving) return
+    this.saving = setTimeout(() => { this.saving = null; this.saveNow() }, 400)
+    this.saving.unref?.()
+  }
+  saveNow() { writeJson(this.file, this.kept) }
+
+  // ---- the shape the page sees
+
+  projectId(root) { return `p${hash(root).slice(0, 12)}` }
+
+  project(root) {
+    const id = this.projectId(root)
+    if (this.projects.has(id)) return this.projects.get(id)
+    const project = {
+      id, name: projectName(root), parent: null, lead: null, size: 0, kind: 'code',
+      tint: tintFor(id), seed: seedOf(id), preview: null, updated: 0,
+    }
+    this.roots.set(id, root)
+    this.projects.set(id, project)
+    for (const [other, path] of this.roots) {
+      if (inside(path, root)) this.dirtyProjects.add(other)
+    }
+    this.dirtyProjects.add(id)
+    return project
+  }
+
+  state(raw, now) {
+    if (raw.ask) return 'ask'
+    if (raw.phase === 'lost') return now - raw.moved > restAfter ? 'rest' : 'quiet'
+    if (raw.phase === 'work') return now - raw.moved > (raw.running ? quietAfterLongRun : quietAfter) ? 'quiet' : 'work'
+    if (now - raw.moved > restAfter) return 'rest'
+    if (raw.checked) return 'proven'
+    return raw.changed ? 'claims' : 'rest'
+  }
+
+  agent(raw, now) {
+    const note = this.kept.agents[raw.id] ?? {}
+    const isChief = raw.id === chiefId
+    if (isChief) raw = { ...raw, ...this.raw.get(this.kept.chief), id: chiefId, boss: null, root: null, can: ['say', 'answer', 'allow', 'stop'] }
+    const helpers = raw.helpers ?? 0
+    const role = isChief ? 'chief' : note.role ?? roleFor({ kind: raw.kind, task: raw.task, helpers })
+    const project = isChief ? null : note.group ?? (raw.root ? this.project(raw.root).id : null)
+    const praise = note.praise ?? 0
+    const scold = note.scold ?? 0
+    return {
+      id: raw.id, app: raw.app, name: note.name ?? (isChief ? 'Chief' : nameFor(raw.id, this.kept.names)), seed: seedOf(raw.id),
+      role, rank: rankFor({ role, praise, scold, turns: raw.turns }), project,
+      boss: isChief ? null : raw.boss && raw.boss !== this.kept.chief && this.raw.has(raw.boss) ? raw.boss : chiefId,
+      state: this.state(raw, now), task: note.task ?? short(raw.task || 'Settling in', 56), ask: raw.ask ?? null,
+      log: raw.log.map(({ t, say, kind }) => ({ t, say, kind })), shots: raw.shots,
+      praise, scold,
+      can: raw.can ?? [], since: raw.started, updated: raw.moved, ...(raw.model && { model: raw.model }),
+    }
+  }
+
+  schedule() {
+    if (this.timer) return
+    this.timer = setTimeout(() => { this.timer = null; this.flush() }, 250)
+    this.timer.unref?.()
+  }
+
+  // Works out what changed and tells everyone once.
+  flush() {
+    const now = this.now()
+    const changed = new Set()
+    for (const id of this.dirty) {
+      const raw = this.raw.get(id)
+      if (!raw) continue
+      if (id === this.kept.chief || this.kept.agents[id]?.fired) { if (this.agents.delete(id)) this.gone.add(id); continue }
+      const before = this.agents.get(id)
+      const after = this.agent(raw, now)
+      this.agents.set(id, after)
+      this.gone.delete(id)
+      changed.add(id)
+      for (const project of [before?.project, after.project]) if (project) this.dirtyProjects.add(project)
+    }
+    this.dirty.clear()
+    const projects = this.settleProjects()
+    const gone = [...this.gone]
+    this.gone.clear()
+    if (!changed.size && !projects.size && !gone.length) return
+    const news = {
+      agents: [...changed].map((id) => this.agents.get(id)).filter(Boolean),
+      projects: [...projects].map((id) => this.projects.get(id)).filter(Boolean),
+      gone,
+    }
+    for (const listen of this.listeners) listen(news)
+  }
+
+  settleProjects() {
+    if (!this.dirtyProjects.size) return new Set()
+    const people = new Map()
+    for (const agent of this.agents.values()) {
+      if (agent.project) (people.get(agent.project) ?? people.set(agent.project, []).get(agent.project)).push(agent)
+    }
+    for (const [id, better] of Object.entries(this.kept.projects)) {
+      if (better.parent && people.has(id) && !this.projects.has(id)) {
+        this.projects.set(id, { id, name: better.name, parent: better.parent, lead: null, size: 0, kind: 'code', tint: tintFor(better.parent), seed: seedOf(id), preview: null, updated: 0 })
+      }
+    }
+    const changed = new Set()
+    const before = new Map([...this.projects].map(([id, project]) => [id, JSON.stringify(project)]))
+    for (const [id, project] of this.projects) {
+      const root = this.roots.get(id)
+      const better = this.kept.projects[id] ?? {}
+      const above = root && [...this.roots].filter(([other, path]) => other !== id && inside(root, path) && people.has(other)).sort((a, b) => b[1].length - a[1].length)[0]
+      Object.assign(project, { parent: above?.[0] ?? null }, better)
+      const mine = people.get(id) ?? []
+      project.lead = mine.find((a) => a.role === 'lead')?.id ?? null
+      project.updated = Math.max(0, ...mine.map((a) => a.updated))
+      const shots = mine.flatMap((a) => a.shots)
+      const best = (kind) => shots.filter((s) => s.kind === kind && s.src).sort((a, b) => b.t - a.t)[0]
+      project.preview = best('page') ?? best('video') ?? best('image') ?? null
+      project.size = mine.length
+    }
+    for (const project of [...this.projects.values()]) {
+      const seen = new Set([project.id])
+      for (let up = this.projects.get(project.parent); up && !seen.has(up.id); up = this.projects.get(up.parent)) {
+        seen.add(up.id)
+        up.size += (people.get(project.id) ?? []).length
+      }
+    }
+    for (const [id, project] of this.projects) {
+      if (!project.size && !(people.get(id)?.length)) { this.projects.delete(id); this.roots.delete(id); this.gone.add(id) }
+      else if (before.get(id) !== JSON.stringify(project) || this.dirtyProjects.has(id)) changed.add(id)
+    }
+    this.dirtyProjects.clear()
+    return changed
+  }
+
+  // Time alone changes some states: working turns quiet, finished turns to rest.
+  tick() {
+    const now = this.now()
+    for (const [id, raw] of this.raw) {
+      const seen = this.agents.get(id)
+      if (seen && id !== chiefId && seen.state !== this.state(raw, now)) this.touch(id)
+    }
+  }
+
+  all() {
+    if (this.dirty.size) this.flush()
+    return { v: 1, mode: 'live', apps: this.apps, projects: [...this.projects.values()], agents: [...this.agents.values()] }
+  }
+}

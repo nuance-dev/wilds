@@ -1,0 +1,95 @@
+// The world's line to real agents. connect() gives back a live World when Wilds is running
+// on this computer with someone in it, and otherwise the demo, untouched.
+// The shape is described in docs/world.md.
+
+const post = async (path, body, headers = { 'content-type': 'application/json' }) => {
+  const reply = await fetch(path, { method: 'POST', headers, body: headers['content-type'] === 'application/json' ? JSON.stringify(body) : body })
+  if (!reply.ok) throw new Error(String(reply.status))
+  return reply.json()
+}
+const lost = { ok: false, when: 'now', say: 'Wilds is closed. Open it again.' }
+
+const send = async (path, body) => { try { return await post(path, body) } catch { return lost } }
+
+// Files go first, then the words that mention them.
+async function upload(files = []) {
+  const ids = []
+  for (const file of files) {
+    const { id } = await post('/api/file', file, { 'content-type': file.type || 'application/octet-stream', 'x-name': encodeURIComponent(file.name ?? '') })
+    ids.push(id)
+  }
+  return ids
+}
+
+export async function connect({ demo } = {}) {
+  let first
+  if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && !new URLSearchParams(location.search).has('demo')) {
+    try {
+      const reply = await fetch('/api/world', { signal: AbortSignal.timeout(900) })
+      if (reply.ok) first = await reply.json()
+    } catch {}
+  }
+  if (first?.mode !== 'live') return demo
+  if (demo && first.agents.length < 2) return demo
+
+  const world = first
+  const agents = new Map(), projects = new Map(), listeners = new Set()
+  const fill = () => {
+    agents.clear(); projects.clear()
+    for (const agent of world.agents) agents.set(agent.id, agent)
+    for (const project of world.projects) projects.set(project.id, project)
+  }
+  fill()
+  const tell = (a, p) => { const news = { agents: new Set(a), projects: new Set(p) }; for (const listen of listeners) listen(news) }
+
+  // Objects keep their identity, so the page can hold on to them.
+  const merge = (list, map, incoming) => {
+    for (const next of incoming) {
+      const known = map.get(next.id)
+      if (known) { for (const key of Object.keys(known)) if (!(key in next)) delete known[key]; Object.assign(known, next) }
+      else { map.set(next.id, next); list.push(next) }
+    }
+  }
+  const drop = (list, map, ids) => {
+    for (const id of ids) if (map.delete(id)) list.splice(list.findIndex((one) => one.id === id), 1)
+  }
+
+  const line = new EventSource('/api/news')
+  line.onmessage = ({ data }) => {
+    const news = JSON.parse(data)
+    if (news.world) {
+      // The full picture, on opening and after every lost connection.
+      const next = news.world
+      const now = new Set([...next.agents, ...next.projects].map((one) => one.id))
+      const goneAgents = [...agents.keys()].filter((id) => !now.has(id)), goneProjects = [...projects.keys()].filter((id) => !now.has(id))
+      drop(world.agents, agents, goneAgents); drop(world.projects, projects, goneProjects)
+      merge(world.projects, projects, next.projects); merge(world.agents, agents, next.agents)
+      world.apps = next.apps
+      return tell([...goneAgents, ...next.agents.map((a) => a.id)], [...goneProjects, ...next.projects.map((p) => p.id)])
+    }
+    drop(world.agents, agents, news.gone); drop(world.projects, projects, news.gone)
+    merge(world.projects, projects, news.projects); merge(world.agents, agents, news.agents)
+    tell([...news.gone, ...news.agents.map((a) => a.id)], [...news.gone, ...news.projects.map((p) => p.id)])
+  }
+
+  return {
+    world,
+    agent: (id) => agents.get(id),
+    project: (id) => projects.get(id),
+    on: (event, listen) => { listeners.add(listen); return () => listeners.delete(listen) },
+    // What an action really does in the app this agent lives in, in one sentence.
+    means: (id, verb) => world.apps.find((app) => app.id === agents.get(id)?.app)?.means?.[verb],
+    async act(id, verb, { files, ...more } = {}) {
+      try { return await post('/api/act', { ...more, agent: id, do: verb, files: await upload(files) }) } catch { return lost }
+    },
+    async hire({ files, ...more }) {
+      try { return await post('/api/hire', { ...more, files: await upload(files) }) } catch { return lost }
+    },
+    async tell(text, files) {
+      try { return await post('/api/tell', { text, files: await upload(files) }) } catch { return lost }
+    },
+    setup: (change) => (change ? send('/api/setup', change) : fetch('/api/setup').then((r) => r.json()).catch(() => lost)),
+    tidy: () => send('/api/sort', {}),
+    quit: () => send('/api/quit', {}),
+  }
+}

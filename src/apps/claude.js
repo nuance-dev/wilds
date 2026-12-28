@@ -1,0 +1,384 @@
+// Claude Code, in the terminal and in the Claude desktop app's Code tab.
+//
+// Watching: reads the conversation files Claude Code writes, and asks `claude agents --json`
+// which sessions are alive. Talking: a small plugin (plugin/claude) whose hooks call hook()
+// below. Wilds only ever starts the person's own installed `claude`, as they would, and
+// never touches their sign-in.
+import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
+import { basename, join, sep } from 'node:path'
+import { at, readJson, user } from '../home.js'
+import { fromPerson, Mail, withFiles } from '../mail.js'
+import { findProgram, run } from '../run.js'
+import { fileName, hash, short } from '../text.js'
+
+const DAY = 86_400_000
+const config = () => process.env.CLAUDE_CONFIG_DIR || join(user, '.claude')
+const all = ['say', 'stop', 'fire', 'replace', 'praise', 'scold', 'allow']
+const list = (dir) => { try { return readdirSync(dir, { withFileTypes: true }) } catch { return [] } }
+
+export class Claude {
+  id = 'claude'
+  name = 'Claude Code'
+
+  constructor({ world, work, connected }) {
+    Object.assign(this, { world, work, connected })
+    this.files = new Map()    // conversation file to how far we have read
+    this.alive = new Map()    // session id to what `claude agents` says
+    this.mail = new Mail()
+    this.stops = new Set()
+    this.asks = new Map()
+    this.hears = new Set()
+  }
+
+  found() { return !!findProgram('claude') || list(join(config(), 'projects')).length > 0 }
+
+  start() {
+    this.scan()
+    this.census()
+    this.timers = [setInterval(() => this.follow(), 1500), setInterval(() => this.scan(), 8000), setInterval(() => this.census(), 6000)]
+  }
+  stop() { this.timers?.forEach(clearInterval) }
+
+  // ---- watching
+
+  scan() {
+    const now = Date.now()
+    const files = []
+    for (const folder of list(join(config(), 'projects'))) {
+      if (!folder.isDirectory()) continue
+      const dir = join(config(), 'projects', folder.name)
+      for (const entry of list(dir)) {
+        if (entry.isFile() && entry.name.endsWith('.jsonl')) files.push([join(dir, entry.name), 7 * DAY])
+        if (entry.isDirectory()) {
+          for (const helper of list(join(dir, entry.name, 'subagents'))) {
+            if (helper.name.endsWith('.jsonl')) files.push([join(dir, entry.name, 'subagents', helper.name), DAY])
+          }
+        }
+      }
+    }
+    const recent = []
+    for (const [path, age] of files) {
+      if (this.files.has(path)) continue
+      try { const { mtimeMs, size } = statSync(path); if (now - mtimeMs < age && size) recent.push([path, mtimeMs]) } catch {}
+    }
+    recent.sort((a, b) => a[1] - b[1]).slice(-600).forEach(([path]) => this.open(path))
+  }
+
+  open(path) {
+    if (this.files.has(path)) return this.files.get(path)
+    const helper = path.includes(`${sep}subagents${sep}`)
+    const session = helper ? basename(join(path, '..', '..')) : basename(path, '.jsonl')
+    const file = { path, session, at: 0, rest: '', pending: new Map(), helper: helper ? basename(path, '.jsonl').replace(/^agent-/, '') : null }
+    file.id = helper ? `claude:${session}/${file.helper}` : `claude:${session}`
+    this.files.set(path, file)
+    this.read(file)
+    return file
+  }
+
+  follow() {
+    for (const file of this.files.values()) this.read(file)
+    for (const [path, file] of this.files) {
+      if (file.gone) { this.files.delete(path); this.world.drop(file.id) }
+    }
+  }
+
+  // Reads what was added since last time. Long conversations start near their end.
+  read(file) {
+    let size
+    // A new conversation can be known before its file is there. Only a file we have read can go.
+    try { size = statSync(file.path).size } catch { file.gone = file.at > 0; return }
+    if (size < file.at) Object.assign(file, { at: 0, rest: '' })
+    if (size === file.at) return
+    const most = 1_500_000
+    const skipped = size - file.at > most
+    const from = skipped ? size - most : file.at
+    const bytes = Buffer.alloc(size - from)
+    const handle = openSync(file.path, 'r')
+    try { readSync(handle, bytes, 0, bytes.length, from) } finally { closeSync(handle) }
+    file.at = size
+    // Keep an unfinished last line as bytes, so a letter is never cut in half.
+    const whole = Buffer.concat([skipped ? Buffer.alloc(0) : Buffer.from(file.rest, 'latin1'), bytes])
+    const end = whole.lastIndexOf(10) + 1
+    file.rest = whole.subarray(end).toString('latin1')
+    const lines = whole.subarray(0, end).toString('utf8').split('\n')
+    if (skipped) lines.shift()
+    for (const line of lines) {
+      if (!line || line.startsWith('{"type":"api-request')) continue
+      let entry
+      try { entry = JSON.parse(line) } catch { continue }
+      this.entry(file, entry)
+    }
+  }
+
+  person(file, entry = {}) {
+    const known = this.world.get(file.id)
+    if (known) {
+      if (entry.cwd && !known.cwd) this.world.put(file.id, { cwd: entry.cwd })
+      return known
+    }
+    if (!entry.cwd) return null
+    const about = file.helper ? readJson(file.path.replace(/\.jsonl$/, '.meta.json'), {}) : {}
+    const boss = file.helper ? `claude:${file.session}` : null
+    if (boss && this.world.has(boss)) this.world.put(boss, { helpers: (this.world.get(boss).helpers ?? 0) + 1 })
+    return this.world.put(file.id, {
+      app: 'claude', cwd: entry.cwd, boss, phase: 'done', started: Date.parse(entry.timestamp) || Date.now(),
+      kind: about.agentType && !/general/.test(about.agentType) ? about.agentType : '', can: this.can(file.helper, file.session),
+      ...(about.description && { task: short(about.description, 56) }),
+    })
+  }
+
+  // A session that was open before the plugin arrived can't hear us until it restarts.
+  can(helper, session) {
+    if (!this.connected()) return []
+    if (this.alive.get(session)?.pid && !this.hears.has(session)) return ['replace']
+    return helper ? ['say', 'stop', 'fire', 'praise', 'scold', 'allow'] : all
+  }
+
+  entry(file, entry) {
+    if (entry.type === 'ai-title' && entry.aiTitle) { file.title = entry.aiTitle; if (this.world.has(file.id)) this.world.put(file.id, { task: short(file.title, 56), taskFromPrompt: false }) }
+    if (entry.type !== 'user' && entry.type !== 'assistant' && entry.type !== 'system') return
+    const raw = this.person(file, entry)
+    if (!raw) return
+    if (file.title && !raw.task) raw.task = short(file.title, 56)
+    const id = file.id
+    const t = Date.parse(entry.timestamp) || Date.now()
+    if (entry.type === 'system') {
+      if (entry.subtype === 'turn_duration') this.world.put(id, { phase: 'done', running: null })
+      return
+    }
+    const content = typeof entry.message?.content === 'string' ? [{ type: 'text', text: entry.message.content }] : entry.message?.content ?? []
+    if (entry.type === 'user') {
+      if (entry.isMeta || entry.isCompactSummary) return
+      const words = content.filter((block) => block.type === 'text').map((block) => block.text).join('\n').trim()
+      if (/^\[Request interrupted/.test(words)) { this.world.put(id, { phase: 'done', running: null, ask: null }); this.world.log(id, 'Stopped', 'fail', { t }); return }
+      if (words && !words.startsWith('<')) this.work.asked(id, words, t)
+      for (const block of content) {
+        if (block.type === 'image' && block.source?.data) this.work.image(id, block.source.data, block.source.media_type, t)
+        if (block.type === 'tool_result') this.result(file, block, t)
+      }
+      return
+    }
+    if (entry.message.model && !entry.message.model.startsWith('<')) raw.model = entry.message.model
+    let words = ''
+    for (const block of content) {
+      if (block.type === 'text' && block.text?.trim()) { words = block.text; if (entry.message.stop_reason !== 'end_turn') this.work.said(id, block.text, t) }
+      if (block.type === 'tool_use') {
+        file.pending.set(block.id, block)
+        this.world.put(id, { phase: 'work', running: block.name, moved: Math.max(raw.moved, t) })
+      }
+    }
+    if (entry.message.stop_reason === 'end_turn' && words) this.work.finished(id, words, t)
+  }
+
+  result(file, block, t) {
+    const call = file.pending.get(block.tool_use_id)
+    file.pending.delete(block.tool_use_id)
+    if (!file.pending.size) this.world.put(file.id, { running: null })
+    const parts = typeof block.content === 'string' ? [{ type: 'text', text: block.content }] : block.content ?? []
+    for (const part of parts) if (part.type === 'image' && part.source?.data) this.work.image(file.id, part.source.data, part.source.media_type, t)
+    if (!call) return
+    const output = parts.map((part) => part.text ?? '').join('\n')
+    const { name, input = {} } = call
+    const id = file.id
+    if (name === 'Bash' || name === 'PowerShell') this.work.ran(id, input.command, { ok: !block.is_error, output, t })
+    else if (name === 'Read') this.work.read(id, input.file_path, t)
+    else if (block.is_error) return
+    else if (name === 'Edit') this.work.changed(id, input.file_path, { diff: diffOf(input.old_string, input.new_string), t })
+    else if (name === 'MultiEdit') this.work.changed(id, input.file_path, { diff: (input.edits ?? []).map((edit) => diffOf(edit.old_string, edit.new_string)).join('\n'), t })
+    else if (name === 'Write') this.work.changed(id, input.file_path, { text: input.content, t })
+    else if (name === 'Grep' || name === 'Glob') this.work.looked(id, 'Searched the files', t)
+    else if (name === 'WebSearch' || name === 'WebFetch') this.work.looked(id, 'Looked it up', t)
+    else if (name === 'Agent' || name === 'Task') this.world.log(id, `Called a helper: ${short(input.description, 40)}`, 'say', { t })
+    else if (/screenshot|computer|navigate/i.test(name)) this.work.looked(id, 'Looked at the screen', t)
+  }
+
+  // Which sessions are alive, from the command Claude Code offers for this.
+  census() { return (this.counting ??= this.count().finally(() => { this.counting = null })) }
+
+  async count() {
+    const program = findProgram('claude')
+    if (!program) return
+    const { ok, out } = await run(program, ['agents', '--json', '--all'], { cwd: user })
+    let sessions
+    try { sessions = JSON.parse(out) } catch { return }
+    if (!ok || !Array.isArray(sessions)) return
+    this.alive = new Map(sessions.filter((s) => s.sessionId).map((s) => [s.sessionId, s]))
+    for (const file of this.files.values()) {
+      const raw = this.world.get(file.id)
+      if (!raw) continue
+      const session = this.alive.get(file.session)
+      const running = !!session?.pid
+      const can = this.can(file.helper, file.session)
+      if (raw.can?.join() !== can.join()) this.world.put(file.id, { can })
+      if (file.helper) { if (!running && raw.phase === 'work') this.world.put(file.id, { phase: 'lost' }); continue }
+      if (!running && raw.phase === 'work' && Date.now() - raw.moved > 60_000) this.world.put(file.id, { phase: 'lost', running: null, ask: null })
+      if (running && session.status === 'waiting' && !raw.ask) this.world.put(file.id, { ask: { id: 'window', kind: 'text', q: 'Waiting for you in its own window', options: [] } })
+      if (raw.ask?.id === 'window' && session?.status !== 'waiting') this.world.put(file.id, { ask: null })
+    }
+  }
+
+  // Sessions that heard us before Wilds restarted still have the plugin.
+  refresh() { for (const file of this.files.values()) if (this.world.has(file.id)) this.world.put(file.id, { can: this.can(file.helper, file.session) }) }
+
+  // ---- hooks: Claude Code calls these at set moments and reads the answer
+
+  keyOf(event) { return `claude:${event.session_id}${event.agent_id ? `/${event.agent_id}` : ''}` }
+
+  async hook(event, closed) {
+    const id = this.keyOf(event)
+    const path = event.agent_id && event.transcript_path
+      ? join(event.transcript_path.replace(/\.jsonl$/, ''), 'subagents', `agent-${event.agent_id}.jsonl`)
+      : event.transcript_path
+    const file = path && this.open(path)
+    if (!this.hears.has(event.session_id)) { this.hears.add(event.session_id); setTimeout(() => this.refresh(), 50) }
+    if (file) { this.read(file); this.person(file, { cwd: event.cwd }) }
+    const say = (text) => ({ hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: text } })
+    switch (event.hook_event_name) {
+      case 'UserPromptSubmit': {
+        this.mail.release(id)
+        this.stops.delete(id)
+        const note = this.world.note(id)
+        if (note.fired) { delete note.fired; this.world.save() }
+        this.world.put(id, { phase: 'work', ask: null, moved: Date.now() })
+        const words = this.mail.take(id)
+        return words.length ? say(fromPerson(words.join('\n\n'))) : null
+      }
+      case 'PostToolBatch': {
+        if (this.stops.delete(id)) return { continue: false, stopReason: 'Stopped from Wilds' }
+        const words = this.mail.take(id)
+        return words.length ? say(fromPerson(words.join('\n\n'))) : null
+      }
+      case 'PermissionRequest': return this.permission(id, event, closed)
+      case 'Stop':
+      case 'SubagentStop': {
+        if (this.stops.delete(id)) return null
+        if (this.mail.loud(id)) return { decision: 'block', reason: fromPerson(this.mail.take(id).join('\n\n')) }
+        this.work.finished(id, event.last_assistant_message ?? '')
+        return null
+      }
+      case 'SessionEnd':
+        this.mail.release(id)
+        this.hears.delete(event.session_id)
+        this.alive.delete(event.session_id)
+        this.world.put(id, { phase: 'done', ask: null })
+        return null
+    }
+    return null
+  }
+
+  // An idle session keeps one of these open, so words from Wilds can wake it.
+  wait(event) { return this.mail.wait(this.keyOf(event)).then((words) => words && fromPerson(words)) }
+
+  // Holds the question open. The terminal shows its own dialog too, and the first answer wins.
+  async permission(id, event, closed) {
+    const input = event.tool_input ?? {}
+    const answer = (decision) => ({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } })
+    // A file the person dropped on this agent is theirs to read.
+    if (event.tool_name === 'Read' && String(input.file_path).startsWith(at('files') + sep) && !String(input.file_path).includes('..')) return answer({ behavior: 'allow' })
+    if (event.tool_name === 'AskUserQuestion') {
+      const answers = {}
+      for (const question of input.questions ?? []) {
+        const reply = await this.ask(id, { kind: 'choice', q: question.question, options: (question.options ?? []).map((o) => o.label) }, closed)
+        if (!reply) return null
+        if (reply.verb === 'deny') return answer({ behavior: 'deny', message: reply.text || 'The person would rather not answer. Use your best judgement.' })
+        answers[question.question] = reply.text
+      }
+      return answer({ behavior: 'allow', updatedInput: { ...input, answers } })
+    }
+    const plan = event.tool_name === 'ExitPlanMode'
+    const [q, detail] = plan ? ['Go with this plan?', input.plan]
+      : input.command ? ['Can I run this?', input.command]
+      : input.file_path ? [`Can I ${event.tool_name === 'Read' ? 'read' : 'change'} ${fileName(input.file_path)}?`, `${input.file_path}\n\n${input.new_string ?? input.content ?? ''}`.trim()]
+      : input.url ? ['Can I open this page?', input.url]
+      : [`Can I use ${short(event.tool_name.replace(/^mcp__/, '').replaceAll('__', ', ').replaceAll('_', ' '), 40)}?`, JSON.stringify(input, null, 2)]
+    const reply = await this.ask(id, { kind: 'allow', q, options: ['Yes', 'No'], detail: String(detail ?? '').slice(0, 6000) }, closed)
+    if (!reply) return null
+    if (reply.verb === 'allow' || reply.text === 'Yes') return answer({ behavior: 'allow' })
+    return answer({ behavior: 'deny', message: reply.text && reply.text !== 'No' ? `The person said: ${reply.text}` : 'The person said no.' })
+  }
+
+  ask(id, ask, closed) {
+    return new Promise((done) => {
+      const key = `q${hash(id + ask.q + Date.now() + Math.random()).slice(0, 10)}`
+      const end = (reply) => {
+        this.asks.delete(key)
+        if (this.world.get(id)?.ask?.id === key) this.world.put(id, { ask: null, moved: Date.now() })
+        done(reply)
+      }
+      this.asks.set(key, end)
+      closed(() => end(null))
+      this.world.put(id, { ask: { id: key, ...ask }, moved: Date.now() })
+    })
+  }
+
+  // ---- what the person does
+
+  async act(id, verb, { text = '', files = [], ask, option } = {}) {
+    const raw = this.world.get(id)
+    const [session, helper] = id.slice('claude:'.length).split('/')
+    const live = this.alive.get(session)
+    const pending = raw.ask && this.asks.get(raw.ask.id)
+    if (verb === 'answer' && !text && raw.ask) text = typeof option === 'number' ? raw.ask.options[option] : option ?? ''
+    if (['allow', 'deny', 'answer'].includes(verb)) {
+      if (ask && raw.ask?.id !== ask) return { ok: false, when: 'now', say: 'Already answered' }
+      if (pending) { pending({ verb, text }); return { ok: true, when: 'now', say: 'Heard' } }
+      if (raw.ask?.id === 'window') return { ok: false, when: 'now', say: 'Answer this one in its own window' }
+      if (!text) return { ok: false, when: 'now', say: 'Nothing to answer' }
+      verb = 'say'
+    }
+    // Praise waits for its next step instead of waking it up.
+    if (verb === 'praise') { this.mail.send(id, text, { quiet: true }); return { ok: true, when: 'next', say: 'It hears this at its next step' } }
+    if (verb === 'say' || verb === 'scold') return this.say(id, session, helper, live, raw, text, files, verb === 'say' && text)
+    if (verb === 'stop' || verb === 'fire') {
+      this.mail.release(id)
+      this.mail.take(id)
+      if (pending) pending({ verb: 'deny', text: 'Stop here.' })
+      if (!helper && live?.id && live.pid) {
+        await run(findProgram('claude'), ['stop', live.id])
+        this.world.put(id, { phase: 'done', running: null, ask: null })
+        return { ok: true, when: 'now', say: 'Stopped' }
+      }
+      if (raw.phase !== 'work') return { ok: true, when: 'now', say: 'It was resting' }
+      this.stops.add(id)
+      return { ok: true, when: 'next', say: 'It stops after this step' }
+    }
+    return { ok: false, when: 'now', say: 'It can\'t do that' }
+  }
+
+  async say(id, session, helper, live, raw, text, files, heard) {
+    if (!this.connected()) return { ok: false, when: 'now', say: 'Connect Claude Code first' }
+    const words = withFiles(text, files)
+    // Opening a conversation that is still open would make a copy of it, so look again first.
+    if (!helper && !live?.pid) { await this.census(); live = this.alive.get(session) }
+    const justBorn = Date.now() - (live?.startedAt ?? 0) < 30_000
+    if (live?.pid && !this.hears.has(session) && !justBorn) return { ok: false, when: 'now', say: 'Restart it in Claude Code so it can hear you' }
+    if (helper || live?.pid) {
+      if (heard) this.world.log(id, short(heard, 72), 'you')
+      if (helper && raw.phase !== 'work') return { ok: false, when: 'now', say: 'This helper has finished' }
+      const when = this.mail.send(id, words)
+      if (raw.ask?.kind === 'text') this.world.put(id, { ask: null })
+      return { ok: true, when, say: when === 'now' ? 'Heard' : 'It hears this at its next step' }
+    }
+    // Nobody is there any more: open the same conversation again, in the background.
+    const { ok, err } = await run(findProgram('claude'), ['--bg', '--resume', session, '--', fromPerson(words)], { cwd: raw.cwd })
+    if (ok) this.world.put(id, { phase: 'work', ask: null, moved: Date.now() })
+    this.census()
+    return ok ? { ok, when: 'now', say: 'Back at work' } : { ok, when: 'now', say: short(err, 80) || 'It did not wake up' }
+  }
+
+  async hire({ cwd, text, files = [], name, model, args = [] }) {
+    const program = findProgram('claude')
+    if (!program) return { ok: false, say: 'Claude Code is not installed' }
+    const { ok, out, err } = await run(program, ['--bg', '--name', name, ...(model ? ['--model', model] : []), ...args, '--', withFiles(text, files)], { cwd })
+    const short_ = out.match(/backgrounded\W+([0-9a-f]{6,})/)?.[1]
+    if (!ok || !short_) return { ok: false, say: short(err || out, 80) || 'Claude Code did not start' }
+    await this.census()
+    const session = [...this.alive.values()].find((s) => s.id === short_)
+    return { ok: true, id: session && `claude:${session.sessionId}` }
+  }
+}
+
+function diffOf(before = '', after = '') {
+  const mark = (text, sign) => (text ? String(text).split('\n').map((line) => `${sign} ${line}`).join('\n') : '')
+  return [mark(before, '-'), mark(after, '+')].filter(Boolean).join('\n')
+}

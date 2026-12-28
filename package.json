@@ -1,0 +1,15 @@
+{
+  "name": "wilds",
+  "version": "0.1.0",
+  "description": "See and manage every AI agent you run, in one living world.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "wilds": "bin/wilds.js" },
+  "files": ["bin", "src", "web", "skills", "plugin"],
+  "engines": { "node": ">=22" },
+  "repository": { "type": "git", "url": "git+https://github.com/nuance-dev/wilds.git" },
+  "scripts": {
+    "start": "node bin/wilds.js",
+    "test": "node --test"
+  }
+}

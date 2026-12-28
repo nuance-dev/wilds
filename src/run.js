@@ -1,0 +1,73 @@
+// Finding and starting other programs, on any system.
+import { spawn, spawnSync } from 'node:child_process'
+import { accessSync, constants, existsSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
+import { user } from './home.js'
+
+const windows = process.platform === 'win32'
+const usual = windows
+  ? [join(process.env.APPDATA ?? user, 'npm'), join(user, '.local', 'bin'), join(user, '.bun', 'bin'), join(process.env.LOCALAPPDATA ?? user, 'Programs')]
+  : [join(user, '.local', 'bin'), join(user, '.claude', 'local'), join(user, '.opencode', 'bin'), join(user, '.bun', 'bin'), join(user, '.npm-global', 'bin'), join(user, '.volta', 'bin'), '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']
+
+// Started from an icon, an app gets a short PATH. The person's own shell knows the full one.
+let shellPath
+function fullPath() {
+  if (shellPath !== undefined) return shellPath
+  shellPath = ''
+  if (!windows && process.env.SHELL) {
+    const asked = spawnSync(process.env.SHELL, ['-lic', 'printf "<<%s>>" "$PATH"'], { encoding: 'utf8', timeout: 4000, stdio: ['ignore', 'pipe', 'ignore'] })
+    shellPath = asked.stdout?.match(/<<([^>]*)>>/)?.[1] ?? ''
+  }
+  return shellPath
+}
+
+function lookIn(dirs, name) {
+  const names = windows ? [`${name}.exe`, `${name}.cmd`] : [name]
+  for (const dir of dirs) for (const file of names) {
+    const path = join(dir, file)
+    try { accessSync(path, windows ? constants.F_OK : constants.X_OK); return path } catch {}
+  }
+  return null
+}
+
+const found = new Map()
+export function findProgram(name) {
+  if (found.get(name) && existsSync(found.get(name))) return found.get(name)
+  const path = lookIn((process.env.PATH ?? '').split(delimiter).filter(Boolean), name)
+    ?? lookIn(usual, name) ?? lookIn(fullPath().split(delimiter).filter(Boolean), name)
+  if (path) found.set(name, path)
+  return path
+}
+
+export function env(extra) {
+  const path = [process.env.PATH, ...usual, shellPath].filter(Boolean).join(delimiter)
+  const own = { ...process.env, PATH: path, ...extra }
+  // If Wilds was itself started by an agent, the agents it starts are not that agent's helpers.
+  for (const key of ['CLAUDECODE', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_CODE_ENTRYPOINT']) delete own[key]
+  return own
+}
+
+// A .cmd file on Windows needs the shell, which would read special characters in the
+// words we pass. Those words come from people and agents, so they are quoted for it.
+const quote = (word) => `"${String(word).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`.replace(/([()%!^"<>&|])/g, '^$1').replace(/[\r\n]+/g, ' ')
+export function start(program, args, options = {}) {
+  if (windows && /\.(cmd|bat)$/i.test(program)) {
+    return spawn(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${[program, ...args].map(quote).join(' ')}"`], { windowsHide: true, windowsVerbatimArguments: true, ...options, env: env(options.env) })
+  }
+  return spawn(program, args, { windowsHide: true, ...options, env: env(options.env) })
+}
+
+export function run(program, args, { input, timeout = 20_000, ...options } = {}) {
+  return new Promise((done) => {
+    let out = '', err = '', timer
+    const child = start(program, args, { stdio: ['pipe', 'pipe', 'pipe'], ...options })
+    const end = (code) => { clearTimeout(timer); done({ ok: code === 0, code, out, err }) }
+    timer = setTimeout(() => child.kill(), timeout)
+    child.stdout.on('data', (part) => { if (out.length < 8_000_000) out += part })
+    child.stderr.on('data', (part) => { if (err.length < 200_000) err += part })
+    child.on('error', (error) => { err += error.message; end(-1) })
+    child.on('close', end)
+    child.stdin.on('error', () => {})
+    child.stdin.end(input ?? '')
+  })
+}

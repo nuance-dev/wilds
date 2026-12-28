@@ -1,0 +1,111 @@
+// What an agent did, in the same words for every app.
+import { statSync } from 'node:fs'
+import { isAbsolute, resolve } from 'node:path'
+import { justWords } from './mail.js'
+import { fileName, firstLine, hash, isCheck, isImage, isPage, isVideo, localPages, ownWords, sayCommand, seenFiles, short } from './text.js'
+
+const counted = (id, many) => ({ id, many })
+
+export class Work {
+  constructor(world, media) {
+    this.world = world
+    this.media = media
+  }
+
+  asked(id, text, t) {
+    const raw = this.world.get(id)
+    if (!raw) return
+    const say = firstLine(justWords(text), 72)
+    if (!raw.task || raw.taskFromPrompt) Object.assign(raw, { task: say, taskFromPrompt: true })
+    Object.assign(raw, { phase: 'work', ask: null, changed: false, checked: false, turns: raw.turns + 1, moved: t ?? this.world.now() })
+    this.world.log(id, say, 'you', { t })
+  }
+
+  said(id, text, t) { this.world.log(id, firstLine(text, 72), 'say', { t }) }
+
+  read(id, path, t) {
+    if (isImage(path)) this.file(id, path, t)
+    this.world.log(id, `Read ${fileName(path)}`, 'read', { t, group: counted('read', (n) => `Read ${n} files`) })
+  }
+
+  looked(id, what, t) { this.world.log(id, what, 'look', { t, group: counted(`look ${what}`, () => what) }) }
+
+  changed(id, path, { diff, text, t } = {}) {
+    const raw = this.world.get(id)
+    if (!raw) return
+    Object.assign(raw, { changed: true, checked: false })
+    this.world.log(id, `Changed ${fileName(path)}`, 'make', { t, group: counted('make', (n) => `Changed ${n} files`) })
+    if (isPage(path)) this.file(id, path, t)
+    const body = diff ?? text
+    if (body) this.world.shot(id, { id: `d${hash(id + path).slice(0, 12)}`, t: t ?? this.world.now(), kind: diff ? 'diff' : 'code', text: String(body).slice(0, 2400), alt: fileName(path) })
+  }
+
+  // What an agent chose to tell the person. It can arrive twice, from the command itself
+  // and from the app's own record of it, because some apps keep commands off the network.
+  told(id, { say, image, done }, t) {
+    const raw = this.world.get(id)
+    if (!raw) return
+    const line = short(say, 72)
+    if (line && !raw.log.slice(-8).some((one) => one.say === line)) this.world.log(id, line, done ? 'done' : 'say', { t })
+    if (image) this.file(id, image, t, line)
+  }
+
+  ran(id, command, { ok = true, output = '', t } = {}) {
+    const raw = this.world.get(id)
+    if (!raw) return
+    const own = ownWords(command)
+    if (own) return this.told(id, own, t)
+    const say = sayCommand(command, ok)
+    if (isCheck(command)) Object.assign(raw, { checked: ok, failed: !ok })
+    this.world.log(id, ok ? say : say.startsWith('Checked') ? say : `${say}: failed`, ok ? 'run' : 'fail', { t, group: ok && !isCheck(command) ? counted(`run ${say}`, (n) => `${say}, ${n} times`) : undefined })
+    if (output && String(output).trim().length > 40) {
+      this.world.shot(id, { id: `t${hash(id).slice(0, 12)}`, t: t ?? this.world.now(), kind: 'text', text: String(output).slice(-1600), alt: say })
+    }
+    for (const path of seenFiles(`${command}\n${output}`)) this.file(id, path, t)
+    for (const url of localPages(output)) this.page(id, url, t)
+  }
+
+  // A file worth looking at: a picture, a video or a page, if it is really there.
+  file(id, path, t, alt) {
+    const raw = this.world.get(id)
+    if (!raw?.cwd || !path) return
+    const full = isAbsolute(path) ? path : resolve(raw.cwd, path)
+    let size
+    try { const file = statSync(full); if (!file.isFile()) return; size = file.size } catch { return }
+    if (!size || size > 400_000_000) return
+    const kind = isImage(full) ? 'image' : isVideo(full) ? 'video' : isPage(full) ? 'page' : null
+    if (!kind) return
+    const key = this.media.keep(full)
+    this.world.shot(id, { id: key, t: t ?? this.world.now(), kind, src: `/media/${key}?${size}`, alt: alt || short(fileName(full), 40) })
+  }
+
+  image(id, data, type, t) {
+    const key = this.media.keepData(data, type)
+    if (key) this.world.shot(id, { id: key, t: t ?? this.world.now(), kind: 'image', src: `/media/${key}`, alt: 'What it saw' })
+  }
+
+  page(id, url, t) {
+    this.media.alive(url).then((alive) => {
+      if (alive) this.world.shot(id, { id: `u${hash(url).slice(0, 12)}`, t: t ?? this.world.now(), kind: 'page', src: url, alt: 'Live' })
+    })
+  }
+
+  finished(id, text, t) {
+    const raw = this.world.get(id)
+    if (!raw) return
+    raw.phase = 'done'
+    raw.running = null
+    raw.moved = Math.max(raw.moved, t ?? this.world.now())
+    const asking = lastQuestion(text)
+    if (asking) raw.ask = { id: `q${hash(id + text).slice(0, 10)}`, kind: 'text', q: asking, options: [] }
+    if (text) this.world.log(id, firstLine(text, 72), 'done', { t })
+    this.world.touch(id)
+  }
+}
+
+// Many agents ask by simply ending on a question.
+export function lastQuestion(text) {
+  const end = String(text ?? '').trim().split('\n').filter((line) => line.trim()).at(-1) ?? ''
+  const question = end.match(/([^.!?]*\?)["')*\s]*$/)?.[1]
+  return question && question.trim().length > 8 ? short(question, 140) : null
+}

@@ -1,0 +1,46 @@
+// Where Wilds keeps its own files, and small helpers to read and write them.
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+export const user = homedir()
+export const home = process.env.WILDS_HOME || join(user, '.wilds')
+export const at = (...parts) => join(home, ...parts)
+
+// In the packaged app the code is one program with its folders beside it.
+export const packaged = !/^(node|bun)(\.exe)?$/i.test(basename(process.execPath))
+export const root = packaged
+  ? dirname(process.execPath)
+  : dirname(dirname(fileURLToPath(import.meta.url)))
+export const version = (() => {
+  try { return JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version } catch { return '0.0.0' }
+})()
+
+// How another program starts Wilds: a path plus arguments.
+export const self = packaged ? [process.execPath] : [process.execPath, join(root, 'bin', 'wilds.js')]
+
+export function folder(path, mode = 0o700) {
+  mkdirSync(path, { recursive: true, mode })
+  return path
+}
+
+export function readJson(path, fallback = null) {
+  try { return JSON.parse(readFileSync(path, 'utf8')) } catch { return fallback }
+}
+
+// Writes to a new file first, so a crash never leaves half a file.
+export function writeFile(path, text, mode = 0o600) {
+  folder(dirname(path))
+  const next = `${path}.${process.pid}.new`
+  writeFileSync(next, text, { mode })
+  if (process.platform !== 'win32') chmodSync(next, mode)
+  renameSync(next, path)
+}
+export const writeJson = (path, value, mode) => writeFile(path, JSON.stringify(value, null, 2) + '\n', mode)
+
+export const remove = (path) => rmSync(path, { recursive: true, force: true })
+export { existsSync as exists }
+
+// What a running Wilds leaves for its helpers: its address and their key.
+export const running = () => readJson(at('run.json'))

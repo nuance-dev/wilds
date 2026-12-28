@@ -1,0 +1,99 @@
+# The world shape
+
+One shape for demo and real data. The 3D world only reads a World and sends Acts.
+Real agents and demo agents never need different code.
+
+## World
+
+```js
+{
+  v: 1,
+  mode: 'live' | 'demo',
+  apps:     [App],
+  projects: [Project],   // flat list; `parent` makes projects inside projects
+  agents:   [Agent],     // flat list; `boss` makes the chain of command
+}
+```
+
+All ids are strings, stable across restarts. Never use an array index as an id.
+
+### Project (an island)
+```js
+{
+  id, name,
+  parent: projectId | null,
+  lead: agentId | null,      // may be null: a real project often has no lead
+  size,                      // agents here and in every project inside
+  kind: 'code'|'game'|'film'|'science'|'words'|'design'|'data'|'shop'|'music'|'other',
+  tint: '#rrggbb',           // stable, derived from id when nobody chose one
+  seed: 0..1,                // stable, use it for climate and shape
+  preview: Shot | null,      // the big screen
+  updated: ms,
+}
+```
+
+### Agent (a character)
+```js
+{
+  id, app: 'claude'|'codex'|'opencode'|'other'|'demo',
+  name,                      // stable given name, e.g. 'Oska'
+  seed: 0..1,                // stable, use it for looks
+  role: 'chief'|'lead'|'scout'|'maker'|'painter'|'writer'|'judge'|'keeper',
+  rank: 0..4,                // New, Steady, Senior, Lead, Chief
+  project: projectId | null, // null only for the chief
+  boss: agentId | null,      // sub-agents point at whoever called them
+  state: 'work'|'ask'|'quiet'|'claims'|'proven'|'rest',
+  task: 'a few words',
+  ask: null | { id, kind: 'choice'|'allow'|'text', q, options: [string], detail?: string },
+  log:   [{ t, say, kind }], // newest last, at most 40 here. kind: read|make|run|look|say|you|fail|done
+  shots: [Shot],             // newest last, at most 12 here
+  praise, scold,             // counts
+  can: ['say','allow','stop','fire','replace','praise','scold'], // show only these; empty when Wilds can only watch
+  since: ms, updated: ms,
+  model?: string,
+}
+```
+States: `ask` needs you. `quiet` stopped moving without saying so. `claims` says it is
+done and nothing proves it. `proven` is done with a check that passed. `rest` is idle.
+
+### Shot (an image, a video, a page, or text drawn as a screen)
+```js
+{ id, t, kind: 'image'|'video'|'page'|'code'|'text'|'diff'|'table', src?: url, text?: string, w?, h?, alt }
+```
+`src` works in <img>, <video>, or a sandboxed <iframe> for `page`. A `page` may also be an
+address such as `http://localhost:3000/`: something the agent is running right now.
+When there is no `src`, draw `text`. Text is written by agents: use textContent, never innerHTML.
+
+## Using it
+
+```js
+import { connect } from './live.js'      // served beside the world
+const w = await connect({ demo })         // demo: a World to use when nobody is connected
+w.world                                   // current World; w.agent(id), w.project(id)
+w.on('change', ({ agents, projects }) => {}) // Sets of changed ids; missing ids left the world
+await w.act(agentId, 'praise')            // see verbs
+await w.hire({ project, role, text, app? })
+await w.tell(text, files)                 // to the coordinator: it picks who does what
+```
+
+`option` is the index of the choice. `w.means(agentId, verb)` gives one true sentence about
+what an action does in the app that agent lives in, for whoever wants to know before pressing.
+The words live in `src/means.js`.
+
+`w.setup()` reads which apps are connected, `w.tidy()` sorts names and roles with the person's
+own AI, `w.quit()` closes Wilds. `/connect.html` is the page for all of that. The demo has none
+of these three.
+
+Verbs: `praise {text?}`, `scold {text?}`, `say {text, files}`, `answer {ask, option | text}`,
+`allow {ask}`, `deny {ask, text?}`, `stop`, `fire`, `replace {text?}`.
+`files` are File or Blob objects (paste, drop, camera, recorded voice).
+
+Every act resolves to `{ ok, when, say }`:
+`when: 'now' | 'next'` ('next' means the agent hears it at its next step), and
+`say` is a short line you can show, such as 'Heard' or 'Can only watch this one'.
+
+In demo mode the same calls change the demo World, so the UI has one path.
+
+## Scale
+Expect 1 to 2,000 agents, changes in batches at most 4 times a second, projects of 1 to
+500, and most agents without shots. Names and looks must not change between sessions.
