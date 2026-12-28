@@ -1,6 +1,6 @@
 // Real strands: hair, straw, cord, ribbon, bark, leaf. Every one is a curve with a root, a weight and a colour of its own.
 import * as THREE from 'three';
-import { U, pickU, LIGHT, NOISE, DEFORM } from './gl.js';
+import { U, pickU, LIGHT, NOISE, DEFORM, sinks } from './gl.js';
 export const T = { hair: 0, straw: 1, cord: 2, moss: 3, ribbon: 4, bark: 5, leaf: 6, reed: 7 };
 
 const VERT = (flat, depth) => /* glsl */`
@@ -70,7 +70,7 @@ ${flat ? /* glsl */`  float d=max(nl,0.); c=alb*(S*(d+.0)+am)+alb*sqrt(alb+.002)
 }`;
 const DFRAG = `precision highp float; out vec4 o; void main(){ o=vec4(1.); }`;
 function strip(cols, segs) { const p = [], ix = []; for (let j = 0; j <= segs; j++) for (let i = 0; i < cols; i++) p.push(i / (cols - 1) * 2 - 1, j / segs); for (let j = 0; j < segs; j++) for (let i = 0; i < cols - 1; i++) { const a = j * cols + i; ix.push(a, a + 1, a + cols, a + 1, a + cols + 1, a + cols); } return { p: new THREE.BufferAttribute(new Float32Array(p), 2), i: new THREE.BufferAttribute(new Uint16Array(ix), 1) }; }
-const mk = (flat, depth) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT(flat, depth), fragmentShader: depth ? DFRAG : FRAG(flat), side: THREE.DoubleSide, uniforms: pickU({ uFat: { value: 1 }, ...(depth ? { uPix: { value: 0.006 } } : {}) }) });
+const mk = (flat, depth) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: depth ? VERT(flat, depth) : sinks(VERT(flat, depth)), fragmentShader: depth ? DFRAG : FRAG(flat), side: THREE.DoubleSide, uniforms: pickU({ uFat: { value: 1 }, ...(depth ? { uPix: { value: 0.006 } } : {}) }) });
 let M = null; export const strandMats = () => (M ||= { hair: mk(false, false), flat: mk(true, false), hairD: mk(false, true), flatD: mk(true, true) });
 let G = null; const strips = () => (G ||= { hair: strip(2, 6), flat: strip(3, 8) });
 
@@ -93,7 +93,7 @@ export class Strands { // a growing list, then two meshes
 const HV = (d) => `precision highp float; precision highp int; precision highp sampler2D; in vec4 position; in vec3 normal,color; in float aI; uniform mat4 viewMatrix,projectionMatrix; ${DEFORM} out vec3 vW,vN,vC; void main(){ int ci=int(aI+.5); vec4 s5=ST(5); vec3 p=position.xyz; float k=smoothstep(.15,.95,s5.y)*(1.-smoothstep(.0,1.5,s5.x)); vec3 w,n; if(position.w>.5){ mat3x4 H=mat3x4(ST(6),ST(7),ST(8)); w=vec4(p*(1.-smoothstep(.2,1.1,s5.x))*smoothstep(.55,.95,s5.y),1.)*H; n=normal*mat3(H[0].xyz,H[1].xyz,H[2].xyz); } else { p.xz*=k*(1.+ST(3).w*.10-ST(4).w*.04); p.y*=mix(.3,1.,k); w=bodyDef(p,ci); n=bodyDir(normal,ci); } vW=w; vN=n; vC=color*color; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(ST(9).w>.5) gl_Position=vec4(2.,2.,2.,1.); }`;
 const HF = `precision highp float; precision highp sampler2D; in vec3 vW,vN,vC; out vec4 o; ${LIGHT} void main(){ vec3 N=normalize(vN); float sh=shBodies(vW+N*.02,.03,14.); vec3 c=vC*(uSunCol*sh*max(dot(N,uSunDir),0.)*.55+irr(N)*.38); o=vec4(haze(c,vW),length(vW-uCam)); }`;
 let HM = null;
-export function hull(b, index) { HM ||= [0, 1].map((d) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: HV(d), fragmentShader: d ? DFRAG : HF, side: d ? THREE.DoubleSide : THREE.FrontSide, uniforms: pickU() }));
+export function hull(b, index) { HM ||= [0, 1].map((d) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: d ? HV(d) : sinks(HV(d)), fragmentShader: d ? DFRAG : HF, side: d ? THREE.DoubleSide : THREE.FrontSide, uniforms: pickU() }));
   const P = [], N = [], C = [], I = [], add = (nu, nv, f, bone, col) => { const o = P.length / 4; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const [p, n] = f(i / nu * Math.PI * 2, j / nv); P.push(...p, bone); N.push(...n); C.push(...col); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = o + j * (nu + 1) + i; I.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1); } };
   const y0 = b.P[0][0]; add(22, 16, (a, t) => { const y = y0 + (b.H - y0) * t, r = b.R(y) * .955 * (t > .985 ? .02 : 1); return [[Math.sin(a) * r * b.ex, y, Math.cos(a) * r * b.ez], [Math.sin(a), .3, Math.cos(a)]]; }, 0, b.hullCol);
   const m = b.maskAt; if (m) { const rx = m.sc.x * b.hw[0], ry = m.sc.y * b.hw[1], rz = m.p.z * (b.role === 'judge' ? .60 : .95) + m.sc.z * .02; add(16, 10, (a, t) => { const e = t * Math.PI, x = Math.sin(e) * Math.sin(a), y = -Math.cos(e), z = Math.sin(e) * Math.cos(a); return [[x * rx + m.p.x, y * ry + m.p.y, z * rz], [x, y, z]]; }, 1, [.09, .075, .065]); }
