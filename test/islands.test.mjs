@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+const kept = {}
+globalThis.localStorage = { getItem: (key) => kept[key] ?? null, setItem: (key, value) => { kept[key] = value } }
+const { layout } = await import('../web/world/layout.js')
+const { toTeam } = await import('../web/world/adapt.js')
+const { createDemo } = await import('../web/demo/index.js')
+
+/** a live world that holds only the first few projects, and whatever lives inside them */
+function world(count) {
+  const demo = createDemo({ run: false }), { projects, agents } = demo.world
+  demo.world.mode = 'live'
+  const top = (p) => (p.parent ? top(projects.find((q) => q.id === p.parent)) : p.id)
+  const first = new Set(projects.filter((p) => !p.parent).slice(0, count).map((p) => p.id))
+  const ids = new Set(projects.filter((p) => first.has(top(p))).map((p) => p.id))
+  projects.splice(0, Infinity, ...projects.filter((p) => ids.has(p.id)))
+  agents.splice(0, Infinity, ...agents.filter((a) => !a.project || ids.has(a.project)))
+  return layout(toTeam(demo), 1.7)
+}
+
+test('an island keeps its place and its shape when the world grows', () => {
+  const before = world(3).isles.flatMap((isle) => isle.lands)
+  const after = new Map(world(9).isles.flatMap((isle) => isle.lands).map((land) => [land.key, land]))
+  assert.ok(before.length > 3 && after.size > before.length)
+  for (const land of before) {
+    const now = after.get(land.key)
+    assert.deepEqual([now.X, now.Z, now.form], [land.X, land.Z, land.form])
+    assert.ok(Buffer.from(land.H.buffer).equals(Buffer.from(now.H.buffer)), `${land.key} changed its shape`)
+  }
+})
