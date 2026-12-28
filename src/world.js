@@ -542,7 +542,7 @@ export class World {
       const way = ways.find((tell) => new Set(twins.map(tell)).size === twins.length)
       twins.sort((a, b) => (root(a) < root(b) ? -1 : 1)).forEach((one, i) => {
         if (way?.(one) === '') return
-        if (way) { const whole = short(`${way(one)} ${name}`, 28); one.name = whole[0].toUpperCase() + whole.slice(1) } else if (i) one.name = `${short(name, 25)} ${i + 1}`
+        if (way) { const whole = short(`${way(one)} ${/^[a-z]/.test(basename(root(one))) ? name[0].toLowerCase() + name.slice(1) : name}`, 28); one.name = whole[0].toUpperCase() + whole.slice(1) } else if (i) one.name = `${short(name, 25)} ${i + 1}`
       })
     }
   }
