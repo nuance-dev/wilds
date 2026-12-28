@@ -145,7 +145,8 @@ const send = (m, extra) => ({
   ...extra,
 });
 
-export const ready = () => Promise.all([fonts('Jost'), stillReady('site', FRAG)]);
+export const ready = () => fonts('Jost');
+export const warm = () => stillReady('site', FRAG);
 export function still(ctx, w, h, t) {
   const x = 2.95 + 0.75 * Math.sin(t * 0.11 - 0.6),
     m = moment(x);

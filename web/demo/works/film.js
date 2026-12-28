@@ -289,7 +289,8 @@ const title = (ctx, w, h, a) => {
   ctx.textAlign = 'left';
 };
 
-export const ready = () => Promise.all([fonts('Antonio'), stillReady('film', FRAG)]);
+export const ready = () => fonts('Antonio');
+export const warm = () => stillReady('film', FRAG);
 
 // The still lingers on each shot in turn.
 export function still(ctx, w, h, t) {

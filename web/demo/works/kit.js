@@ -249,7 +249,6 @@ export function stillShader(ctx, w, h, t, key, frag, uniforms, { most = 720, eve
 }
 // Resolves when such a still can be painted without the page waiting for its shader: linked, and used once on a few points.
 export async function stillReady(key, frag) {
-  await risen();
   small ||= shader(new OffscreenCanvas(8, 8));
   if (!small) return;
   const q = small.use(key, frag);
@@ -258,19 +257,13 @@ export async function stillReady(key, frag) {
   small.draw({}, q);
 }
 // Resolves when the world has come up and nobody is touching it: what is heavy and can wait, waits for this.
-// Once somebody opens a piece, nothing waits any longer.
-let hurry = null;
-const wanted = new Promise((r) => (hurry = r)),
-  after = (ms) => new Promise((r) => setTimeout(r, ms)),
-  rising = () => ['opening', 'rising'].some((c) => document.documentElement.classList.contains(c));
-export const now = () => hurry(true);
 export const risen = async () => {
   if (window.__still) return;
-  while (rising()) if (await Promise.race([wanted, after(200)])) return;
-  await Promise.race([wanted, quiet(1500)]);
+  while (['opening', 'rising'].some((c) => document.documentElement.classList.contains(c))) await new Promise((r) => setTimeout(r, 200));
+  await quiet(1500);
 };
 // between two pieces of it
-export const breath = () => window.__still || Promise.race([wanted, lull()]);
+export const breath = () => window.__still || lull();
 // Keeps the last picture of a slow still and paints it again until it is `every` seconds old or too small.
 export function keep(ctx, w, h, t, key, every, most, make) {
   const k = Math.min(1, most / Math.max(w, h)),

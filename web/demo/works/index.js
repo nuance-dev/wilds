@@ -1,10 +1,10 @@
 // Finished pieces that a project can open, play and use. Each one is loaded the first time somebody needs it.
 //   works[name].title, .kind
 //   works[name].still(ctx, w, h, t)  paints a living picture; returns false until its code and fonts have arrived.
-//                                    What takes the chip long to prepare is a photograph until somebody comes near
+//                                    What takes the chip long to prepare is a photograph until it has been opened once
 //   works[name].open(el, { seed })   mounts the real thing in `el` and returns { close() }
 //   works[name].ready()              resolves when still() can paint
-import { now } from './kit.js';
+import { risen } from './kit.js';
 
 const list = {
   hand: ['A new hand', 'object'],
@@ -27,26 +27,37 @@ export const works = Object.fromEntries(
   Object.entries(list).map(([name, [title, kind]]) => {
     let mod = null,
       wait = null,
+      warm = null,
+      alive = !PHOTOS.includes(name),
       photo = null;
     const load = () => (wait ||= import(`./${name}.js`).then(async (m) => (await m.ready?.(), (mod = m))));
+    // once it has been opened its picture may come alive too, when nobody is busy
+    const wake = () =>
+      (warm ||= Promise.all([load(), risen()])
+        .then(([m]) => m.warm?.())
+        .then(() => (alive = true)));
+    const shown = () => {
+      if (!photo) (photo = new Image()).src = new URL(`first/${name}.webp`, import.meta.url).href;
+      return photo;
+    };
     return [
       name,
       {
         title,
         kind,
-        ready: () => (now(), load()), // somebody wants to see it
+        ready: () => (alive ? load() : Promise.all([load(), shown().decode()])),
         still(ctx, w, h, t = 0) {
-          if (!mod) {
-            if (!PHOTOS.includes(name)) return (load(), false);
-            if (w >= 900) load(); // somebody is at its island
-            if (!photo) (photo = new Image()).src = new URL(`first/${name}.webp`, import.meta.url).href;
-            if (!photo.naturalWidth) return false;
-            const k = Math.max(w / photo.naturalWidth, h / photo.naturalHeight),
-              [a, b] = [photo.naturalWidth * k, photo.naturalHeight * k];
+          if (!alive) {
+            if (window.__still) wake();
+            const p = shown();
+            if (!p.naturalWidth) return false;
+            const k = Math.max(w / p.naturalWidth, h / p.naturalHeight),
+              [a, b] = [p.naturalWidth * k, p.naturalHeight * k];
             ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(photo, (w - a) / 2, (h - b) / 2, a, b);
+            ctx.drawImage(p, (w - a) / 2, (h - b) / 2, a, b);
             return true;
           }
+          if (!mod) return (load(), false);
           ctx.save();
           ctx.beginPath();
           ctx.rect(0, 0, w, h);
@@ -58,12 +69,12 @@ export const works = Object.fromEntries(
         open(el, opts = {}) {
           let piece = null,
             shut = false;
-          now();
           load().then((m) => shut || (piece = m.open(el, opts)));
           return {
             close() {
               shut = true;
               piece?.close();
+              if (!alive) wake();
             },
           };
         },

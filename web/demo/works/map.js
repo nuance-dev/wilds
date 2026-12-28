@@ -240,7 +240,8 @@ void main(){vec2 p=view.xy+(uv-.5)*vec2(R.x/R.y,-1.)*view.z;bool off=p.x<0.||p.y
   float wl=texture(W,p).r;c=mix(c,vec3(.07,.09,.10),smoothstep(.35,.6,wl));
   if(off)c=vec3(.86,.90,.89);o=vec4(c,1.);}`.replaceAll('t_', 't*.35');
 
-export const ready = () => Promise.all([fonts('Overpass'), stillReady('map', FRAG)]);
+export const ready = () => fonts('Overpass');
+export const warm = () => stillReady('map', FRAG);
 const DAYS = ['Tuesday', 'Wednesday', 'Thursday', 'Friday'];
 const when = (h) => {
   const a = Math.floor(h) + START;

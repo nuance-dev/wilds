@@ -1,6 +1,6 @@
 // A new hand: printed parts, five cords and one dial. Pull, and every finger closes until it touches.
 import * as THREE from 'three';
-import { stage, fonts, keep, clamp, mix, ease, calm, risen, breath } from './kit.js';
+import { stage, fonts, keep, clamp, mix, ease, calm, breath } from './kit.js';
 import { Studio, turntable, stillRenderer } from './light.js';
 
 const GROUND = '#ff8089',
@@ -55,9 +55,8 @@ async function load() {
   }
   kit = { parts, fingers: [...meta.fingers, meta.thumb], cords: meta.cords };
 }
-export const ready = async () => {
-  await Promise.all([fonts('Bricolage'), kit || load()]);
-  await risen();
+export const ready = () => Promise.all([fonts('Bricolage'), kit || load()]);
+export const warm = async () => {
   if (small) return;
   const s = first();
   dressed(s, 0);

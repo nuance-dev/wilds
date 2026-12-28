@@ -1,6 +1,6 @@
 // House in the pines: a model on a table, with the real sun of its latitude moving round it.
 import * as THREE from 'three';
-import { stage, fonts, keep, risen, breath, clamp, mix, ease, rng, calm } from './kit.js';
+import { stage, fonts, keep, breath, clamp, mix, ease, rng, calm } from './kit.js';
 import { Studio, turntable, stillRenderer } from './light.js';
 
 const LAT = (60 * Math.PI) / 180;
@@ -403,8 +403,8 @@ const make = (canvas, opts) => {
 let small = null;
 const first = () => (small ||= make(null, { renderer: stillRenderer(), map: 1024 }));
 // its shaders are the longest of all: they are made in the background, once the world is up
-export const ready = async () => {
-  await Promise.all([fonts('Urbanist'), risen()]);
+export const ready = () => fonts('Urbanist');
+export const warm = async () => {
   if (small) return;
   const s = first();
   s.resize(64, 40);
