@@ -52,7 +52,7 @@ export class Tools { constructor(scene, cap) { const g = new THREE.InstancedBuff
 
 // ---- what they work at
 const PROPV = /* glsl */`precision highp float; precision highp int; precision highp sampler2D; in vec4 position,normal,color; in vec4 iT,iS,iC; uniform float uS; uniform mat4 viewMatrix,projectionMatrix; ${DEFORM} uniform float uTime; out vec3 vW,vN,vL,vC; out vec4 vK; flat out vec4 vD; flat out float vR;
-void main(){ vec3 l=position.xyz/32767.*uS; int ci=int(iS.z+.5); float B=iS.z<0.?0.:ST(11).w,rg=floor(color.b*16.+.5),al=color.a; if(iS.w>.5) B=0.; vL=l; vec3 n=normal.xyz; if(uS>2.2&&uS<2.6){ l.y+=al*B*1.05; if(al>.5) l.xz+=vec2(sin(uTime*1.3+iS.y*9.),cos(uTime*1.1+iS.y*5.))*.035*al; }
+void main(){ vec3 l=position.xyz/32767.*uS; int ci=int(iS.z+.5); float B=iS.z<0.?0.:ST(11).w,rg=floor(color.b*16.+.5),al=color.a; if(iS.w>.5||!(B>=0.&&B<4.)) B=0.; vL=l; vec3 n=normal.xyz; if(uS>2.2&&uS<2.6){ l.y+=al*B*1.05; if(al>.5) l.xz+=vec2(sin(uTime*1.3+iS.y*9.),cos(uTime*1.1+iS.y*5.))*.035*al; }
   if(rg==4.){ vec3 w=uWind.xyz*uWind.w; float g=.6+.4*sin(uTime*1.7+iS.y*20.+l.x*3.); l.xz+=0.; l.y*=1.; } l*=iS.x; float c=cos(iT.w),s=sin(iT.w); mat2 R=mat2(c,-s,s,c); l.xz=R*l.xz; n.xz=R*n.xz; vec3 p=l+iT.xyz; if(uS>2.9&&uS<3.4){ p.y+=B*.32; p.xz+=(p.y-iT.y)*vec2(sin(uTime*.7+iS.y*9.),cos(uTime*.6+iS.y*7.))*.012; }
   if(rg==4.){ float g=.55+.45*sin(uTime*1.5+iS.y*20.+vL.x*2.-al*2.6); vec3 w=uWind.xyz*uWind.w*(.35+.65*g); float k=pow(al,1.25); p+=w*k*1.25; p.y+=k*length(w.xz)*.55; p.xz+=vec2(cos(al*7.-uTime*4.+vL.z*4.),sin(al*6.-uTime*3.6+vL.x*4.))*.07*k; }
   vW=p; vN=n; vC=iC.rgb; vK=vec4(color.r,color.g,rg,al); vD=vec4(iS.y,iC.w,B,iS.w); vR=rg; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;

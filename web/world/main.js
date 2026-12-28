@@ -182,6 +182,13 @@ export async function start({ canvas, hud, team, still, from, ready }) {
   const sees = (a) => { sph.center.copy(a.pos); sph.center.y += a.H * .6; sph.radius = a.H * 1.1 + .4; return fr.intersectsSphere(sph); };
   const sort = (all) => { fr.setFromProjectionMatrix(fm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const px = U.uPix.value, L = []; for (const a of actors) { a.seen = !a.gone && sees(a); a.dist = eye.distanceTo(a.pos); a.px = a.H / (a.dist * px); a.want = 0; if (parts && !a.gone && (a === open || a.act === 'fire' || a.act === 'hire' || (a.seen && a.px > (a.role === 'chief' ? 330 : 88) && a.dist < 17 * a.big ** .7))) L.push(a); }
     L.sort((a, b) => (b === open) - (a === open) || (b.near ? 1.25 : 1) * b.px - (a.near ? 1.25 : 1) * a.px); L.slice(0, N0).forEach((a) => (a.want = 1)); let left = all ? 99 : 1; for (const a of actors) if (a.near && !a.want) a.detach(); for (const a of L) if (a.want && !a.near && left > 0) { left--; a.attach(bodyFor(a)); } };
+  // the lens closes in only at the end of a flight: on the way there the world stays sharp, and it costs nothing
+  const lensF = [10, 0, 0, 1]; let lensT = 0;
+  const sharpen = () => {
+    const dt = time - lensT, near = open ? clamp((3 - Math.max(view.d, goal.d * .8 + eye.distanceTo(mid.set(goal.x + Math.sin(goal.yaw) * goal.d, eye.y, goal.z + Math.cos(goal.yaw) * goal.d))) / goal.d) / 1.8) : clamp((40 - view.d) / 30), at = ink.on ? ink.at : open?.beside && !open.beside.side ? mid.set(open.beside.x, open.beside.y + .6, open.beside.z) : mid.set(view.x, view.y, view.z), k = dt > 0 && dt < .5 && !still ? 1 - Math.exp(-dt * 6) : 1, to = [eye.distanceTo(at), open ? 2.3 * near * near * (3 - 2 * near) : near * .5, open ? 14 : 7, open ? (W < HH ? 1.4 : .8) * open.big : view.d * .30];
+    lensT = time; for (let i = 0; i < 4; i++) lensF[i] += (to[i] - lensF[i]) * (i ? k : 1);
+    post.focus.value.set(lensF[0], lensF[1] < .02 ? 0 : lensF[1], lensF[2] * HH * dp / 1520, lensF[3]);
+  };
   // turf: the clearings you stand near
   const lawns = new Map(); const mow = (all) => { let n = all ? 9 : 1; for (const c of map.cells) { if (c.court) continue; const d = Math.hypot(eye.x - c.x, eye.y - c.y, eye.z - c.z) - c.r, on = d < 11, l = lawns.get(c); if (on && !l && n > 0) { n--; const skip = []; for (const a of actors) if (a.cellAt === c) { skip.push([a.home.x, a.home.z, a.R(.05) * .8]); if (a.pp) skip.push([a.pp.x, a.pp.z, a.role === 'writer' ? .8 : .55]); } const m = turf(c, terra, GI, skip); for (const o of m) scene.add(o); lawns.set(c, m); dirty = true; } else if (l && d > 26) { for (const o of l) { scene.remove(o); o.geometry.dispose(); } lawns.delete(c); } else if (l) for (const o of l) { o.visible = on; o.geometry.instanceCount = Math.ceil(o.userData.n * clamp(9 / Math.max(d, 1), .3, 1)); } } };
   const wants = () => actors.filter((a) => !a.gone && a.agent.key && (a === open || (a.seen && a.px > 40 && /pool|menhir/.test(a.spot.prop)))).sort((a, b) => (b === open) - (a === open) || b.px - a.px).map((a) => a.agent);
@@ -206,8 +213,10 @@ export async function start({ canvas, hud, team, still, from, ready }) {
       h.next = null;
       n++;
     }
-    return clamp((5 / Math.max(n, 1)) ** .6, .22, 1); // one fire on a quiet sea stands tall, many stay low: the red smoke comes first
+    return clamp((8 / Math.max(n, 1)) ** .6, .24, 1); // one fire on a quiet sea stands tall, many stay low: the red smoke comes first
   };
+  // smoke that would blow across the one you visit thins out
+  const veil = (a) => { const x = a.home.x - eye.x, z = a.home.z - eye.z, X = open.home.x - eye.x, Z = open.home.z - eye.z, D = Math.hypot(X, Z) || 1, t = (x * X + z * Z) / D; return t < -1 || t > D + 3 ? 1 : clamp((Math.abs(x * Z - z * X) / D - 1.5) / 5); };
   const beside = (h) => {
     const a = h.a, S = a.spot;
     if (S.prop === 'fire') return S.pp;
@@ -254,7 +263,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
       if (!a.gone) {
         const near = (open === a ? .35 : 1) * (1 - clamp(a.tuck.v));
         if (near < .03) { if (a.seen) T.push(a); continue; }
-        if (a.act === 'ask' && (a.dist < 60 || open === a || !smoking.has(S.cell.isle) && smoking.add(S.cell.isle))) plumes.put(0, a.home.x - .35, a.home.y + a.H * .4, a.home.z - .55, S.cell.isle.size < 10 ? 2.8 : 6.5, S.pseed || .3, Math.min(1, a.t * .5) * near, a.dist < 60 ? 1 : low);
+        if (a.act === 'ask' && (a.dist < 60 || open === a || !smoking.has(S.cell.isle) && smoking.add(S.cell.isle))) plumes.put(0, a.home.x - .35, a.home.y + a.H * .4, a.home.z - .55, S.cell.isle.size < 10 ? 2.8 : 6.5, S.pseed || .3, Math.min(1, a.t * .5) * near * (open && a !== open ? veil(a) : 1), a.dist < 60 ? 1 : low);
         else if (a.act === 'claims' && a.dist < 60 && open !== a && (!open || a.dist > 16)) { const y = a.yaw.v; kites.put(a.pos.x - Math.cos(y) * a.R(.6) * .8, a.pos.y + a.H * .62, a.pos.z + Math.sin(y) * a.R(.6) * .8, a.H * .5 + 1.5, S.pseed || .3, open === a ? .8 : 1, Math.min(1, a.t * .45) * (1 - clamp(a.tuck.v))); }
         else if (a.act === 'quiet' && a.dist < 40) plumes.put(2, a.home.x, a.home.y, a.home.z + .3, 1.55, S.pseed || .3, Math.min(1, a.t * .2) * (open === a ? .4 : 1));
       }
@@ -302,7 +311,7 @@ export async function start({ canvas, hud, team, still, from, ready }) {
       const wc = open ? clamp(view.d * .62, 2.4, 14) : clamp(view.d * (W > HH ? 1.25 : 1.05), 6, Math.max(terra.W, terra.D) * .9), dc = open ? 40 : Math.max(150, wc * 2.3); shC.fit(mid.set(view.x, view.y, view.z).clone(), wc, dc); U.uShInfo.value.set(1 / 2048, wc, dc, U.uDeep || 260); const M = strandMats(); for (const a of actors) if (a.near) { a.lod = clamp(8.5 * a.big ** .7 / a.dist, .30, 1); if (phone) a.lod = Math.min(a.lod, a === open ? .85 : .36); state[(a.i * COLS + 9) * 4 + 1] = 1; for (const o of a.meshes) if (o.userData.n) o.geometry.instanceCount = Math.ceil(o.userData.n * Math.min(.34, a.lod * .7)); }
       tState.needsUpdate = true; M.hairD.uniforms.uFat.value = 2.3; M.flatD.uniforms.uFat.value = 1.6; M.hairD.uniforms.uPix.value = wc / 2048 * .75; M.flatD.uniforms.uPix.value = wc / 2048; only((u) => u.depth && !u.still && !u.noShadow); D('depth'); for (const o of K) if (o.userData.solid) o.geometry.setDrawRange(0, view.d > 40 ? o.userData.solid * 3 : Infinity); renderer.setRenderTarget(shC.rt); renderer.clear(); renderer.render(scene, shC.cam); all(); D('lit'); for (const o of K) if (o.userData.solid) o.geometry.setDrawRange(0, Infinity);
       for (const a of actors) if (a.near) { state[(a.i * COLS + 9) * 4 + 1] = 1 / Math.sqrt(a.lod); for (const o of a.meshes) { o.visible = a.seen && !a.gone; if (o.userData.n) o.geometry.instanceCount = Math.ceil(o.userData.n * a.lod); } } tState.needsUpdate = true;
-      wall?.busy ? post.focus.value.set(wall.D ?? 10, wall.show, 9 * HH * dp / 1520, (wall.D ?? 10) * .6) : post.focus.value.set(eye.distanceTo(ink.on ? ink.at : open?.beside && !open.beside.side ? mid.set(open.beside.x, open.beside.y + .6, open.beside.z) : mid.set(view.x, view.y, view.z)), open ? 2.3 : clamp((40 - view.d) / 30) * .5, (open ? 14 : 7) * HH * dp / 1520, open ? (W < HH ? 1.4 : .8) * open.big : view.d * .30); renderer.setRenderTarget(post.hdr); renderer.setClearColor(0x9fb4b8, 1); renderer.clear(); renderer.render(scene, cam); post.run(time); S.calls = renderer.info.render.calls; if (!still && !S._more) { S._more = 1; setTimeout(() => Promise.all([...more.map(bin), json('parts.json'), S.calm]).then((r) => { if (!S._dead) detail(r); }), 60); } },
+      wall?.busy ? post.focus.value.set(wall.D ?? 10, wall.show, 9 * HH * dp / 1520, (wall.D ?? 10) * .6) : sharpen(); renderer.setRenderTarget(post.hdr); renderer.setClearColor(0x9fb4b8, 1); renderer.clear(); renderer.render(scene, cam); post.run(time); S.calls = renderer.info.render.calls; if (!still && !S._more) { S._more = 1; setTimeout(() => Promise.all([...more.map(bin), json('parts.json'), S.calm]).then((r) => { if (!S._dead) detail(r); }), 60); } },
     dispose() { S._dead = 1; wall?.dispose(); off.forEach((f) => f()); for (const a of actors) if (a.near) a.detach(); shown.dispose(); stones.dispose(); post.dispose(); renderer.dispose(); st.remove(); } };
   const rockHi = () => Object.values(terra.rock).some((r) => r.hi);
   const st = document.createElement('style'); st.textContent = `html,body{margin:0;height:100%;overflow:hidden;background:#2b7f8e;touch-action:none}#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}`; hud.append(st);
