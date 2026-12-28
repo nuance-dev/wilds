@@ -286,14 +286,26 @@ export class Names {
       this.wait = 0.12;
       const taken = this.block ? [...this.block] : []; // what floats above the land comes first
       if (this.map) this.people = this.crowds();
+      // a great map names few of its places: who needs you, then the largest. The rest are read as you come closer
+      const seen = this.map ? this.within() : 0;
+      this.many = seen > 70;
+      let room = this.many ? 34 : 1e9;
+      const asks = this.many ? new Set(this.team.agents.filter((a) => a.state === 'ask').map((a) => a.project)) : null;
       this.order ||= [...this.L].sort((a, b) => b.rank - a.rank);
       const hot = this.hot != null && this.order.find((e) => e.g.key === this.hot);
-      for (const e of hot ? [hot, ...this.order.filter((q) => q !== hot)] : this.order) {
+      let L = this.order;
+      if (this.many) {
+        this.must = new Set([...L.slice(0, 6), ...L.filter((e) => !e.c && asks.has(e.g.id))]);
+        L = [...this.must, ...L.filter((e) => !this.must.has(e))];
+      }
+      if (hot) L = [hot, ...L.filter((q) => q !== hot)];
+      for (const e of L) {
         e.want = 0;
-        if (quiet) continue;
+        if (quiet || room < 1) continue;
         // it only moves while nobody can see it
         const spots = e.a < 0.05 && e.spots?.length > 1 ? e.spots : [null];
         if (![1, 0.76].some((less) => spots.some((at) => this.fits(e, at, taken, W, H, less)))) continue;
+        room--;
       }
     }
     if (this.moved) this.fill((this.moved = false));
@@ -313,6 +325,15 @@ export class Names {
       any = true;
     });
     if (any) D.needsUpdate = true;
+  }
+  // how many islands are in view
+  within() {
+    let n = 0;
+    for (const I of this.terra.map.isles) {
+      this.p.set(I.x, 0, I.z).project(this.cam);
+      if (this.p.z < 1 && Math.abs(this.p.x) < 1 && Math.abs(this.p.y) < 1) n++;
+    }
+    return n;
   }
   // from high above a name keeps off the places where people live, as they stand on the glass
   over(R, e) {
@@ -341,7 +362,8 @@ export class Names {
   }
   // is there room for it here, and is it in view?
   fits(e, at, taken, W, H, less = 1) {
-    const was = [e.x, e.z];
+    const was = [e.x, e.z],
+      air = this.many ? 40 : 6;
     if (at) [e.x, e.z] = at;
     const no = () => {
       [e.x, e.z] = was;
@@ -354,10 +376,10 @@ export class Names {
       least = e.c ? 9 : 11,
       most = e.c ? 24 : 40;
     if (e.c && px < 7.5) return no();
-    const k = e.k * clamp(clamp(px, least, most) / px, 0.3, e.sea ? 1.9 : 1) * less;
+    const k = e.k * clamp(clamp(px, least, most) / px, 0.3, !e.sea ? 1 : this.many ? 4 : 1.9) * less;
     if ((px * k) / e.k < (e.c ? 7 : 5)) return no();
     R = this.box(e, k);
-    if (!R || this.hidden(e, k) || (this.map && this.over(R, e)) || taken.some((q) => R[0] < q[2] + 6 && R[2] > q[0] - 6 && R[1] < q[3] + 3 && R[3] > q[1] - 3)) return no();
+    if (!R || this.hidden(e, k) || (this.map && !(this.many && this.must.has(e)) && this.over(R, e)) || taken.some((q) => R[0] < q[2] + air && R[2] > q[0] - air && R[1] < q[3] + air / 2 && R[3] > q[1] - air / 2)) return no();
     taken.push(R);
     e.want = 1;
     e.aim = k;
