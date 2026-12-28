@@ -79,7 +79,7 @@ export class Awake {
         }
     };
     const alive = new Set([...on.keys()].map((c) => c.isle));
-    for (const c of map.cells) if (!on.has(c) && !c.chief) disc(c.x, c.z, c.r + 2, alive.has(c.isle) ? 5 : 9, (v, k) => Math.min(v, 0.5 - k * (alive.has(c.isle) ? 0.26 : 0.5)));
+    for (const c of map.cells) if (!on.has(c) && !c.chief) disc(c.x, c.z, c.r + 2, alive.has(c.isle) ? 5 : 9, (v, k) => Math.min(v, 0.5 - k * (alive.has(c.isle) ? 0.36 : 0.5)));
     for (const [c, v] of on) disc(c.x, c.z, c.r + 1.5, 6, (q, k) => Math.max(q, q + (0.5 + 0.5 * v - q) * k));
   }
 }

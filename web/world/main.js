@@ -181,6 +181,7 @@ export async function start({ canvas, hud, team, still, from }) {
     // whoever says it is done lifts the stone into the light: one for each island from afar, all of them from near
     const raised = new Set();
     for (const a of actors) if (a.stone) { a.stone.flag = !a.gone && !a.near && a.act === 'claims' && (a.dist < 60 || !raised.has(a.spot.cell.isle)) ? a.H + .3 : 0; if (a.stone.flag) raised.add(a.spot.cell.isle); }
+    if (sheetNames) sheetNames.block = stones.raised(cam, W, HH);
     for (const a of actors) {
       const S = a.spot, cold = a.gone || COLD.test(a.act) ? 1 : 0, vis = a.seen || (a.gone && sees(a)), up = 1 - a.tuck.v;
       const L = a.px < (map.isles.length > 120 ? 9 : 6) ? 3 : a.px < 10 ? 2 : a.px > 60 && !a.gone ? 0 : 1;
@@ -209,7 +210,9 @@ export async function start({ canvas, hud, team, still, from }) {
       if (!p || v < .03) continue;
       if (a.spot.prop !== 'fire' && a.dist < 90) props.put('fire', a.dist < 13 ? 0 : 1, p[0], p[1], p[2], a.face, .62 * Math.min(1, v * 1.5), a.spot.pseed || .4, -1, 0, tints(a), 0);
       plumes.put(3, p[0], p[1] + .08, p[2], (a.spot.prop === 'fire' ? .62 : .46) * (.6 + .4 * v) + .14 * a.beat, a.spot.pseed || .4, 1, a === open ? 0 : tall * v);
+      if (a.dist > 40) plumes.put(4, p[0], p[1] + .08, p[2], .5, a.spot.pseed || .4, v * clamp((a.dist - 40) / 40), tall * v);
     }
+    for (const s of stones.L) if (s.flag && s.fly > .05) plumes.put(5, s.x, s.y + s.flag + s.wide * 1.0, s.z, s.wide * 1.15, s.seed, s.fly, 0);
     far.end(); props.end(); stages.fires((x, y, z, h, k) => plumes.put(3, x, y, z, h, k, 1, 0)); plumes.end(eye); kites.end(); tools.set(T); calls = smoking.size;
   };
   const TN = new Map(); const DY = [[.42, .05, .028], [.030, .085, .21], [.62, .36, .03], [.10, .16, .045], [.55, .12, .09], [.045, .17, .19]]; const tints = (a) => { let t = TN.get(a); if (!t) { const r = a.cellAt?.isle.cl.rock; t = a.spot.prop === 'mast' ? DY[(a.agent.group * 5 + 1) % DY.length] : [0, 1, 2].map((i) => lerp(r[0][i], r[1][i], .55) * 1.05 + .02); TN.set(a, t); } return t; };
