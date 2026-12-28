@@ -50,9 +50,9 @@ void main(){
     g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g,ins); }
   // the last line of the log is cut into the foot, and lit from behind
   vec2 q=vec2(l.x/${FACE.w}+.5,(l.y-${FOOT.y})/${FOOT.h}+.5); if(tier>1&&front>.2&&min(min(q.x,1.-q.x),min(q.y,1.-q.y))>0.){ vec3 at=vec3(q.x,uCut.x+(1.-q.y)*(1.-uCut.x),vP.z);
-    float t=tier==2?texture(tNear,at).r:texture(tHeld,at).r; float b=smoothstep(0.,.03,min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y)))*vP.w; c=mix(c,c*.22,b*.9); c+=vec3(1.0,.90,.70)*t*.95*vP.w; }
+    float t=tier==2?texture(tNear,at).r:texture(tHeld,at).r; float b=smoothstep(0.,.03,min(min(q.x,1.-q.x)*9.,min(q.y,1.-q.y)))*vP.w*(tier==3?1.-uOut.x:1.); c=mix(c,c*.22,b*.9); c+=vec3(1.0,.90,.70)*t*.95*vP.w*(tier==3?1.-uOut.x:1.); }
   float rim=smoothstep(.13,.0,min(min(l.x+.885,.885-l.x),1.52-l.y)+(n1.g-.5)*.10); float edge=1.-ins; float pulse=.75+.25*sin(uTime*2.1+vSeed*9.);
-  if(heat>.0){ float k=clamp(rim*1.25+vK.g*.6,0.,1.)*edge*heat; k*=.45+.9*r.z; c=mix(c,c*.35,heat*edge*.6); c+=mix(vec3(1.9,.10,.012),vec3(4.4,1.05,.12),k*k)*k*pulse*1.35; }
+  if(heat>.0){ float k=clamp(rim*1.25+vK.g*.6,0.,1.)*edge*heat*(1.-key)*(1.-joint); k*=.45+.9*r.z; c=mix(c,c*.35,heat*edge*.6*(1.-key)); c+=mix(vec3(1.9,.10,.012),vec3(4.4,1.05,.12),k*k)*k*pulse*1.35; }
   if(gold>.0){ float v=smoothstep(.045,.0,abs(n1.r-.5+(r2.z-.5)*.12)-.004)+smoothstep(.020,.0,abs(min(e.x,e.y)+.020))*front; float g=clamp(v,0.,1.)*edge*gold; vec3 G=vec3(1.,.66,.20); c=mix(c,G*(S*nl*.55+am*.8)+G*S*pow(max(dot(N,normalize(uSunDir+V)),0.),9.)*.8+G*.28,g); }
   ${KEYS.light}
   o=vec4(haze(c,vW),dist); }`;
