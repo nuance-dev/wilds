@@ -1,6 +1,6 @@
 // Who they are. The body is the material, the material is the role, and no two are cut from the same pattern.
 import * as THREE from 'three';
-import { rng } from '../demo/projects.js';
+import { rng } from './util.js';
 import { Strands, T } from './strands.js';
 import { srgb } from './gl.js';
 import { K } from './parts.js';

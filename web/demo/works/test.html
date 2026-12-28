@@ -1,0 +1,29 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Works</title><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- test.html#film opens a piece; test.html shows every still -->
+<style>html,body{margin:0;height:100%;background:#111}#one{height:100%}#all{display:flex;align-items:flex-start;flex-wrap:wrap;gap:12px;padding:12px}</style>
+<script type="importmap">{"imports":{"three":"../../vendor/three.module.min.js"}}</script>
+<body><script type="module">
+import { works } from './index.js';
+const name = location.hash.slice(1).split('?')[0];
+window.works = works;
+if (works[name]) {
+  const el = document.body.appendChild(document.createElement('div'));
+  el.id = 'one';
+  await works[name].ready();
+  window.piece = works[name].open(el, { seed: 0.4 });
+} else {
+  const box = document.body.appendChild(document.createElement('div'));
+  box.id = 'all';
+  const cells = Object.keys(works).flatMap((n) => [[480, 300], [128, 80]].map(([w, h]) => {
+    const c = box.appendChild(Object.assign(document.createElement('canvas'), { width: w * 2, height: h * 2 }));
+    c.style.width = w + 'px';
+    c.onclick = () => { location.hash = n; location.reload(); };
+    return [works[n], c, w, h];
+  }));
+  await Promise.all(Object.values(works).map((w) => w.ready()));
+  window.paint = (t) => cells.forEach(([k, c, w, h]) => { const g = c.getContext('2d'); g.setTransform(2, 0, 0, 2, 0, 0); k.still(g, w, h, t); });
+  if (!window.__still) setInterval(() => paint(performance.now() / 1000), 100);
+  else window.paint(3);
+}
+window.__ready = true;
+</script>

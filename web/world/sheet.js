@@ -1,0 +1,58 @@
+// Pictures for the world, many on one sheet, each replaced on its own without sending the others again.
+import * as THREE from 'three';
+
+export class Sheet {
+  constructor(renderer, { cols, rows, w, h, levels = 4 }) {
+    Object.assign(this, { r: renderer, cols, rows, w, h, levels, n: cols * rows, lum: new Float32Array(cols * rows) });
+    const gl = (this.gl = renderer.getContext());
+    this.id = gl.createTexture();
+    this.texture = new THREE.Texture();
+    Object.assign(renderer.properties.get(this.texture), { __webglTexture: this.id, __webglInit: true });
+    this.bind();
+    gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, cols * w, rows * h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const an = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (an) gl.texParameteri(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    this.c = Array.from({ length: levels }, (_, l) =>
+      Object.assign(document.createElement('canvas'), { width: w >> l, height: h >> l }).getContext('2d', { alpha: false, willReadFrequently: true }),
+    );
+    this.g = this.c[0];
+  }
+  bind() {
+    this.r.state.activeTexture(this.gl.TEXTURE0 + 15);
+    this.r.state.bindTexture(this.gl.TEXTURE_2D, this.id);
+  }
+  // paint(g, w, h) draws one picture; false means it is still on its way
+  put(i, paint) {
+    const { gl, c, w, h } = this;
+    if (paint(this.g, w, h) === false) return false;
+    this.bind();
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    for (let l = 0; l < this.levels; l++) {
+      const { width: W, height: H } = c[l].canvas;
+      if (l) {
+        c[l].imageSmoothingQuality = 'high';
+        c[l].drawImage(c[l - 1].canvas, 0, 0, W, H);
+      }
+      gl.texSubImage2D(gl.TEXTURE_2D, l, (i % this.cols) * W, (this.rows - 1 - Math.floor(i / this.cols)) * H, gl.RGBA, gl.UNSIGNED_BYTE, c[l].canvas);
+    }
+    const s = c[this.levels - 1].canvas,
+      d = c[this.levels - 1].getImageData(0, 0, s.width, s.height).data;
+    let bright = 0;
+    for (let k = 0; k < d.length; k += 16) bright += Math.max(d[k], d[k + 1], d[k + 2]) > 150 ? 1 : 0;
+    this.lum[i] = bright / (d.length / 16);
+    return true;
+  }
+  // where picture i lies: x, y, width, height from the lower left corner
+  at(i) {
+    return [(i % this.cols) / this.cols, 1 - (Math.floor(i / this.cols) + 1) / this.rows, 1 / this.cols, 1 / this.rows];
+  }
+  dispose() {
+    this.gl.deleteTexture(this.id);
+  }
+}

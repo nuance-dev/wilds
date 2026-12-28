@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { U, pickU, LIGHT, NOISE, SKY, setAmbient, V3 } from './gl.js';
 import { CLIMATES, GROUNDS } from './layout.js';
-import { rng } from '../demo/projects.js';
+import { rng } from './util.js';
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const HR = 24, HB = -3; // heights are kept as sixteen bits over HR units, from HB up
 const PN = (() => { const r = rng(4242), a = new Float32Array(65536); for (let i = 0; i < a.length; i++) a[i] = r() * 2 - 1; return a; })();

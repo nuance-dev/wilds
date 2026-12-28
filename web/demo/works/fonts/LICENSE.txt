@@ -1,0 +1,14 @@
+These fonts are subsets (Latin letters only) of open fonts under the SIL Open Font License 1.1,
+https://openfontlicense.org. They may be used, changed and shared under that licence.
+
+Alegreya Sans      Copyright 2013 The Alegreya Sans Project Authors (github.com/huertatipografica/Alegreya-Sans)
+Antonio            Copyright 2013 The Antonio Project Authors (github.com/googlefonts/antonioFont)
+Archivo            Copyright 2020 The Archivo Project Authors (github.com/Omnibus-Type/Archivo)
+Dela Gothic One    Copyright 2020 The Dela Gothic Project Authors (github.com/syakuzen/DelaGothic)
+Gabarito           Copyright 2023 The Gabarito Project Authors (github.com/naipefoundry/gabarito)
+Jost               Copyright 2020 The Jost Project Authors (github.com/indestructible-type)
+Newsreader         Copyright 2020 The Newsreader Project Authors (github.com/productiontype/Newsreader)
+Overpass           Copyright 2021 The Overpass Project Authors (github.com/RedHatOfficial/Overpass)
+Schibsted Grotesk  Copyright 2023 The Schibsted-Grotesk Project Authors (github.com/schibsted/schibsted-grotesk)
+Syne               Copyright 2017 The Syne Project Authors (gitlab.com/bonjour-monde/fonderie/syne-typeface)
+Urbanist           Copyright 2021 The Urbanist Project Authors (github.com/coreyhu/Urbanist)

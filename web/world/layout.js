@@ -1,5 +1,6 @@
 // From the list of projects to a map: every project an island, every project inside it a headland of its own, every handful of agents a clearing.
-import { rng } from '../demo/projects.js';
+import { rng } from './util.js';
+import { FEW, stoneOf, roomOf } from './size.js';
 const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, ss = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 // rock: two beds, a rust, a dark, a lichen. stone: which blocks it is built of. grow: what stands there
 export const CLIMATES = [
@@ -25,23 +26,26 @@ export function layout(team, asp) {
   const port = asp < 1, cells = [], isles = [], links = [], groups = team.groups.map(() => ({ cells: [], x: 0, z: 0, y: 0, r: 0 }));
   const order = [...team.projects].sort((a, b) => b.size - a.size);
   order.forEach((P, pi) => {
-    const r = rng(911 + P.id * 37 + P.size), cl = CLIMATES[pi % CLIMATES.length], isle = { project: P.id, root: P.root, size: P.size, cl, ci: pi % CLIMATES.length, cells: [], x: 0, z: 0, i: pi }; isles.push(isle); const mine = [];
+    const r = rng(911 + (P.salt ?? P.id * 37)), cl = CLIMATES[pi % CLIMATES.length], isle = { id: P.key ?? P.id, tint: P.tint, project: P.id, root: P.root, size: P.size, cl, ci: pi % CLIMATES.length, cells: [], x: 0, z: 0, i: pi }; isles.push(isle); const mine = [];
     const topOf = (g) => { let k = g; while (team.groups[k].parent >= 0 && team.groups[team.groups[k].parent].parent >= 0) k = team.groups[k].parent; return k; };
     const add = (gid, ang, px, pz, dist) => { const g = team.groups[gid], n = g.members.length, k = Math.max(1, Math.round(n / 11)), own = []; const cx = px + Math.sin(ang) * dist, cz = pz + Math.cos(ang) * dist;
       for (let i = 0; i < k; i++) { const m = g.members.filter((_, j) => (j === 0 ? 0 : (j - 1) % k) === i), rad = Math.max(1.75, Math.sqrt(m.length * ROOM / Math.PI) + (i === 0 && g.depth > 0 ? .35 : 0)) * lerp(.96, 1.08, r()), a = ang + i * 2.4 + r(), c = { i: -1, g: gid, top: topOf(gid), depth: g.depth, members: m, r: rad, x: cx + Math.sin(a) * i * 1.6, z: cz + Math.cos(a) * i * 1.6, hall: own[0], isle, k: i }; own.push(c); mine.push(c); }
       const kids = g.kids; kids.forEach((kid, i) => { const A = g.parent < 0 ? lerp(-2.1, 2.1, kids.length > 1 ? i / (kids.length - 1) : .5) : ang + (i - (kids.length - 1) / 2) * 1.3; add(kid, A, cx, cz, 3 + Math.sqrt(team.groups[kid].size) * .9); }); own[0].boss = g.parent >= 0 ? mine.find((c) => c.g === g.parent && c.k === 0) : null; return own; };
     add(P.root, 0, 0, 0, 0); const root = mine[0];
-    if (pi === 0) { isle.summit = { i: -1, g: -1, top: -1, depth: 0, members: [team.chief.id], r: 3.3, x: 0, z: -9, isle, k: 0, boss: root, chief: 1 }; mine.push(isle.summit); }
+    if (pi === 0 && team.chief) { isle.summit = { i: -1, g: -1, top: -1, depth: 0, members: [team.chief.id], r: 3.3, x: 0, z: -9, isle, k: 0, boss: root, chief: 1 }; mine.push(isle.summit); }
+    // the place where the work is shown: right behind the first clearing, so that its people stand before it
+    isle.stone = stoneOf(P.size); isle.court = { few: P.size <= FEW, i: -1, g: -2, top: -2, depth: 0, members: [], r: roomOf(P.size), x: 0, z: -root.r - roomOf(P.size), isle, k: 0, boss: root, court: 1 }; mine.push(isle.court);
     // let them find their places: near their own, apart from the others
-    const sx = port ? .80 : 1.22, sz = port ? 1.12 : .78, gap = (a, b) => a.top === b.top ? (a.g === b.g ? -.15 : 1.1) : 2.3;
-    for (let it = 0; it < 420; it++) { const f = 1 - it / 420; for (const c of mine) { const T = c.hall || c.boss; if (T) { const dx = T.x - c.x, dz = T.z - c.z, d = Math.hypot(dx, dz) || 1, w = (d - c.r - T.r - gap(c, T)) * .06; if (w > 0) { c.x += dx / d * w; c.z += dz / d * w; } } const pull = .012 + .02 * f; c.x -= c.x * pull * (1 / sx); c.z -= c.z * pull * (1 / sz); if (c.chief) { let mz = 1e9; for (const o of mine) if (o !== c) mz = Math.min(mz, o.z - o.r); c.z += (mz - c.r * .35 - c.z) * .25; c.x += (0 - c.x) * .1; } if (c === root) c.z -= .05; }
-      for (let i = 0; i < mine.length; i++) for (let j = i + 1; j < mine.length; j++) { const a = mine[i], b = mine[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01, m = a.r + b.r + gap(a, b); if (d < m) { const q = (m - d) / d * .5; const wa = a.chief ? .15 : 1, wb = b.chief ? .15 : 1; a.x -= dx * q * wa; a.z -= dz * q * wa; b.x += dx * q * wb; b.z += dz * q * wb; } } }
+    const sx = port ? .80 : 1.22, sz = port ? 1.12 : .78, gap = (a, b) => a.court || b.court ? .5 : a.top === b.top ? (a.g === b.g ? -.15 : 1.1) : 2.3;
+    for (let it = 0; it < 420; it++) { const f = 1 - it / 420; for (const c of mine) { const T = c.hall || c.boss; if (T) { const dx = T.x - c.x, dz = T.z - c.z, d = Math.hypot(dx, dz) || 1, w = (d - c.r - T.r - gap(c, T)) * .06; if (w > 0) { c.x += dx / d * w; c.z += dz / d * w; } } const pull = .012 + .02 * f; c.x -= c.x * pull * (1 / sx); c.z -= c.z * pull * (1 / sz); if (c.chief) { let mz = 1e9; for (const o of mine) if (o !== c) mz = Math.min(mz, o.z - o.r); c.z += (mz - c.r * .35 - c.z) * .25; c.x += (isle.court.x - (isle.court.r + c.r) * .8 - c.x) * .1; } if (c === root) c.z -= .05; if (c.court) { c.x += (root.x - c.x) * .2; c.z += (root.z - root.r - c.r - .5 - c.z) * .2; } }
+      for (let i = 0; i < mine.length; i++) for (let j = i + 1; j < mine.length; j++) { const a = mine[i], b = mine[j], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || .01, m = a.r + b.r + gap(a, b); if (d < m) { const q = (m - d) / d * .5; const wa = a.chief ? .15 : a.court ? .3 : 1, wb = b.chief ? .15 : b.court ? .3 : 1; a.x -= dx * q * wa; a.z -= dz * q * wa; b.x += dx * q * wb; b.z += dz * q * wb; } } }
+    if (mine.length === 2) { const c = isle.court; c.x = root.x; c.z = root.z - root.r - c.r + .1; }
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (const c of mine) { x0 = Math.min(x0, c.x - c.r); x1 = Math.max(x1, c.x + c.r); z0 = Math.min(z0, c.z - c.r); z1 = Math.max(z1, c.z + c.r); } const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; for (const c of mine) { c.x -= mx; c.z -= mz; } isle.rx = (x1 - x0) / 2; isle.rz = (z1 - z0) / 2;
     // the ground climbs away from you, so that everyone can be seen
     const hi = (1.05 + .36 * Math.sqrt(isle.rx * isle.rz)) * cl.rise * (mine.length > 1 ? 1 : .55), jig = {}, gz = {}; for (const c of mine) (gz[c.g] ||= []).push(c.z); for (const c of mine) { const L = gz[c.g], cz = lerp(c.z, L.reduce((a, b) => a + b, 0) / L.length, .62), t = clamp((isle.rz - cz - c.r) / (2 * isle.rz - 2 * c.r + .01)); jig[c.g] ??= (r() - .5) * 1.5; c.y = Math.max(.62, .62 + hi * t ** 1.12 + (mine.length > 2 ? jig[c.g] * Math.min(1, isle.rz / 10) + (r() - .5) * .22 : 0)); }
     if (isle.summit) isle.summit.y = Math.max(...mine.map((c) => c.y)) + 2.6;
     // what covers it: each project inside has its own, the high ones cold, the low ones sand
-    const tops = [...new Set(mine.map((c) => c.top))].filter((t) => t >= 0), mean = (t) => { const L = mine.filter((c) => c.top === t); return L.reduce((s, c) => s + c.y, 0) / L.length; }, G = cl.grounds; const byH = tops.filter((t) => t !== P.root).sort((a, b) => mean(b) - mean(a)); const gr = { [P.root]: G[0], [-1]: G[0] }; byH.forEach((t, i) => (gr[t] = G[1 + (i % (G.length - 1))])); for (const c of mine) c.ground = gr[c.top] || G[0];
+    const tops = [...new Set(mine.map((c) => c.top))].filter((t) => t >= 0), mean = (t) => { const L = mine.filter((c) => c.top === t); return L.reduce((s, c) => s + c.y, 0) / L.length; }, G = cl.grounds; const byH = tops.filter((t) => t !== P.root).sort((a, b) => mean(b) - mean(a)); const gr = { [P.root]: G[0], [-1]: G[0], [-2]: G[0] }; byH.forEach((t, i) => (gr[t] = G[1 + (i % (G.length - 1))])); for (const c of mine) c.ground = gr[c.top] || G[0];
     isle.cells = mine; isle.r = r; isle.hi = Math.max(...mine.map((c) => c.y));
   });
   // where each island lies: the greatest first, the others in front of it, never touching
@@ -60,6 +64,7 @@ export function layout(team, asp) {
 }
 function bound(o, L) { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9; for (const c of L) { x0 = Math.min(x0, c.x - c.r); x1 = Math.max(x1, c.x + c.r); z0 = Math.min(z0, c.z - c.r); z1 = Math.max(z1, c.z + c.r); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); } return Object.assign(o, { cells: L, x: (x0 + x1) / 2, z: (z0 + z1) / 2, y: (y0 + y1) / 2, rx: (x1 - x0) / 2, rz: (z1 - z0) / 2, y0, y1 }); }
 function place(c, team, spots, r) {
+  if (c.court) return;
   const L = c.members.map((id) => team.agents[id]); if (c.chief) { spots[L[0].id] = { p: [c.x, c.y, c.z + .3], yaw: .05, cell: c, wind: 1.1 }; return; }
   const P = L.map((a, i) => { const lead = a.role === 'lead', tall = { scout: 1, judge: .9, writer: .9, painter: .6, lead: 1, maker: -.3, keeper: -.9 }[a.role] + (a.rank - 1) * .5; return { a, lead, x: lead ? 0 : (r() - .5) * c.r, z: lead ? -c.r * .45 : -tall * c.r * .35 + (r() - .5) * c.r * .8, tall, q: .60 + (a.rank === 0 ? -.12 : 0), arc: r() }; });
   for (let it = 0; it < 160; it++) { for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) { const a = P[i], b = P[j], dx = b.x - a.x, dz = (b.z - a.z), d = Math.hypot(dx, dz) || .01, m = (a.q + b.q) * 1.30; if (d < m) { const q = (m - d) / d * .4; a.x -= dx * q; a.z -= dz * q; b.x += dx * q; b.z += dz * q; } } for (const p of P) { const d = Math.hypot(p.x, p.z), m = c.r - .62; if (d > m) { p.x *= m / d; p.z *= m / d; } if (c.k === 0 && c.depth > 0) p.z = Math.min(p.z, c.r * .74 - (/scout|keeper|writer/.test(p.a.role) ? 1.75 : 1.0)); if (p.lead) { p.x *= .9; p.z += (-c.r * .5 - p.z) * .1; } } }
