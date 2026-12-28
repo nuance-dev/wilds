@@ -218,6 +218,12 @@ export async function start({ canvas, hud, team, still, from }) {
     return (h.spot = best);
   };
   let lights = [];
+  // a fire between you and the one you visit goes out for as long as you are there
+  const inWay = (p, a) => {
+    if (!open || !p || (a === open && a.beside?.side)) return false;
+    const x = p[0] - open.home.x, z = p[2] - open.home.z, ex = Math.sin(open.lens), ez = Math.cos(open.lens), t = x * ex + z * ez, [l, r] = pair(open), s = x * ez - z * ex;
+    return t > .2 && t < reach(open) + 1 && s > l - .5 && s < r + .5;
+  };
   const crowd = (dt = 0) => {
     far.begin(); props.begin(); plumes.begin(); kites.begin();
     const T = [], smoking = new Set(), low = Math.max(.4, Math.min(1, (14 / Math.max(calls, 1)) ** .4)), tall = hearth(dt);
@@ -250,7 +256,7 @@ export async function start({ canvas, hud, team, still, from }) {
     }
     lights = [];
     for (const h of hearths.values()) {
-      const p = beside(h), a = h.a, v = h.v * (a === open ? 1 : 1 - clamp(a.tuck.v)), more = 1 + .09 * Math.min(h.n - 1, 6); // more hands, a bigger fire
+      const p = beside(h), a = h.a, v = h.v * (a === open ? 1 : 1 - clamp(a.tuck.v)) * (h.out = lerp(h.out ?? 1, inWay(p, a) ? 0 : 1, dt ? 1 - Math.exp(-dt * 3) : 1)), more = 1 + .09 * Math.min(h.n - 1, 6); // more hands, a bigger fire
       if (!p || v < .03 || (a === open && a.beside && !a.beside.side)) continue;
       if (a.spot.prop !== 'fire' && a.dist < 90) props.put('fire', a.dist < 13 ? 0 : 1, p[0], p[1], p[2], a.face, .62 * Math.min(1, v * 1.5), a.spot.pseed || .4, -1, 0, tints(a), 0);
       plumes.put(3, p[0], p[1] + .08, p[2], (a.spot.prop === 'fire' ? .62 : .46) * (.6 + .4 * v) + .14 * a.beat, a.spot.pseed || .4, 1, a === open ? 0 : tall * more * v);

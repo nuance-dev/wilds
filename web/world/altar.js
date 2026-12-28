@@ -47,7 +47,7 @@ const DEPTHF = 'precision highp float; out vec4 o; void main(){ o=vec4(1.); }';
 const HGTF = 'precision highp float; in vec3 vW; out vec4 o; void main(){ float h=clamp((vW.y+3.)/24.,0.,1.)*65535.; float a=floor(h/256.); o=vec4(a/255.,(h-a*256.)/255.,0.,1.); }';
 
 // the inverse of post.js: matrix, grade, curve, log, matrix
-const UNFILM = /* glsl */`const mat3 iB=mat3(.84248,.04233,.04238,.07843,.87847,.07843,.07922,.07917,.87914); const mat3 iA=mat3(1.19688,-.0529,-.05297,-.09802,1.1519,-.09804,-.09903,-.09896,1.15107); vec3 c=iB*clamp(t,0.,1.); float l=dot(c,vec3(.2126,.7152,.0722)); c=max(l+(c-l)/1.24,vec3(0)); c=pow(c,vec3(1./1.36)); c=clamp(c,.005,.984); vec3 x=(1.05531)+c*((1.46326)+c*((-0.88514)+c*((0.50977)+c*(-0.11581))))+(-1.32359)*sqrt(c)+(0.18638)*log(c+.002)+(-0.07436)*log(1.01-c); return max(iA*exp2(x*16.5-12.47393),vec3(0))/1.22;`;
+export const UNFILM = /* glsl */`const mat3 iB=mat3(.84248,.04233,.04238,.07843,.87847,.07843,.07922,.07917,.87914); const mat3 iA=mat3(1.19688,-.0529,-.05297,-.09802,1.1519,-.09804,-.09903,-.09896,1.15107); vec3 c=iB*clamp(t,0.,1.); float l=dot(c,vec3(.2126,.7152,.0722)); c=max(l+(c-l)/1.24,vec3(0)); c=pow(c,vec3(1./1.36)); c=clamp(c,.005,.984); vec3 x=(1.05531)+c*((1.46326)+c*((-0.88514)+c*((0.50977)+c*(-0.11581))))+(-1.32359)*sqrt(c)+(0.18638)*log(c+.002)+(-0.07436)*log(1.01-c); return max(iA*exp2(x*16.5-12.47393),vec3(0))/1.22;`;
 
 // The faces: black polished stone. At rest it holds smoke; the work comes up out of it and is shown exactly as it was made.
 const FACEV = /* glsl */`precision highp float; in vec2 position; in vec4 iO,iF,iR,iK; uniform mat4 viewMatrix,projectionMatrix; out vec3 vW,vN,vX; out vec2 vU; flat out vec4 vR,vK,vF;

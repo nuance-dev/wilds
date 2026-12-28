@@ -6,6 +6,7 @@ import { LIGHT, NOISE } from './gl.js';
 import { raw } from './terra.js';
 import { ib, SHQ } from './crowd.js';
 import { paintShot, paintLine, moves } from './shots.js';
+import { UNFILM } from './altar.js';
 import { Keys, KEYS_U, KEYS } from './keys.js';
 
 const FACE = { w: 1.57, h: 0.98, y: 0.93 },
@@ -33,6 +34,8 @@ const FS = /* glsl */ `precision highp float; precision highp int; precision hig
 in vec3 vW,vN,vL; in vec4 vK; flat in vec4 vP,vC,vX; flat in float vSeed,vHot,vAir,vSun; out vec4 o;
 uniform sampler2D tRock,tNoise,tFar; uniform sampler2DArray tMid,tNear,tHeld; uniform vec4 uCut; ${LIGHT}${NOISE}${SHQ}${KEYS_U}
 vec3 lin(vec3 c){ return c*(c*(c*.305306011+.682171111)+.012522878); }
+// undo the film at the end of the frame, so that a picture leaves the screen as it came
+vec3 film(vec3 t){ ${UNFILM} }
 vec3 picture(vec2 u,int tier,float at){ u=clamp(u,.004,.996);
   if(tier==0){ vec2 c=vec2(mod(at,${FAR.cols}.),floor(at/${FAR.cols}.)); vec2 q=(c+clamp(u,vec2(.02,.03),vec2(.98,.97)))*vec2(${FAR.w}.,${FAR.h}.)/2048.; return texture(tFar,q).rgb; }
   if(tier==1) return texture(tMid,vec3(u,at)).rgb; u.y*=uCut.x; return tier==2?texture(tNear,vec3(u,at)).rgb:texture(tHeld,vec3(u,at)).rgb; }
@@ -51,7 +54,7 @@ void main(){
   if(ins>.0){
     vec2 uu=vec2(u.x,1.-u.y); vec3 pic=lin(picture(uu,0,vP.y)); if(tier>0) pic=mix(pic,lin(picture(uu,tier,vP.z)),vP.w); pic=mix(vec3(.030,.034,.034)+vC.rgb*.10*(1.-u.y),pic,vC.a);
     // polished: the picture has its own light, and a little of the sky's
-    vec3 F=normalize(cross(dFdx(vW),dFdy(vW))); float dayl=dot(irr(F),vec3(.3))*.22; vec3 g=pic*(uCut.y+dayl+vAir*.65+.5*step(.001,up1))*mix(1.,.30,cold); vec3 Rf=reflect(-V,F); float f=.03+.5*pow(1.-max(dot(F,V),0.),5.); g+=irr(Rf)*f*.35*(1.-.7*vAir);
+    vec3 F=normalize(cross(dFdx(vW),dFdy(vW))); float dayl=dot(irr(F),vec3(.3))*.22; vec3 g=pic*(uCut.y+dayl+vAir*.65+.5*step(.001,up1))*mix(1.,.30,cold); vec3 Rf=reflect(-V,F); float f=.03+.5*pow(1.-max(dot(F,V),0.),5.); if(tier>1&&vC.a>.5) g=mix(g,film(picture(uu,tier,vP.z)*.955)*mix(1.,.62,cold),vP.w*vC.a); g+=irr(Rf)*f*.30*(1.-.7*vAir);
     g*=mix(.55,1.,smoothstep(0.,.05,min(e.x,e.y)+.012)); c=mix(c,g*(1.+.22*vHot),ins); }
   c+=vec3(1.,.72,.34)*vHot*(.10*r.z+.55*smoothstep(.16,.0,max(abs(l.x)-.785,abs(l.y-.93)-.49))*(1.-ins)*front); // the frame takes the light when you point at it
   // the last line of the log is cut into the foot, and lit from behind
