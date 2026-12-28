@@ -94,6 +94,13 @@ export class Studio {
   moved() {
     this.n = 0;
   }
+  // makes the shaders in the background, where the browser can
+  async ask() {
+    this.renderer.setRenderTarget(this.one);
+    const all = this.renderer.compileAsync(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+    await all;
+  }
   // adds k samples and shows the sum
   draw(k = 4, most = 160) {
     const {

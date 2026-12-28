@@ -409,10 +409,7 @@ export const ready = async () => {
   const s = first();
   s.resize(64, 40);
   setup(s, 12, 12, { turn: 0.55, tilt: 0.5, zoom: 0.72 }, 0, false);
-  s.renderer.setRenderTarget(s.one);
-  const all = s.renderer.compileAsync(s.scene, s.camera);
-  s.renderer.setRenderTarget(null);
-  await all;
+  await s.ask();
   s.draw(1);
 };
 export function still(ctx, w, h, t) {

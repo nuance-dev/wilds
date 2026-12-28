@@ -1,6 +1,6 @@
 // A new hand: printed parts, five cords and one dial. Pull, and every finger closes until it touches.
 import * as THREE from 'three';
-import { stage, fonts, keep, clamp, mix, ease, calm } from './kit.js';
+import { stage, fonts, keep, clamp, mix, ease, calm, risen } from './kit.js';
 import { Studio, turntable, stillRenderer } from './light.js';
 
 const GROUND = '#ff8089',
@@ -55,7 +55,17 @@ async function load() {
   }
   kit = { parts, fingers: [...meta.fingers, meta.thumb], cords: meta.cords };
 }
-export const ready = () => Promise.all([fonts('Bricolage'), kit || load()]);
+export const ready = async () => {
+  await Promise.all([fonts('Bricolage'), kit || load()]);
+  await risen();
+  if (small) return;
+  const s = first();
+  dressed(s, 0);
+  frame(s, { turn: 0.24, tilt: 0.16, zoom: 0.92 }, 64, 40);
+  s.resize(64, 40);
+  await s.ask();
+  s.draw(1);
+};
 
 // ---- form -------------------------------------------------------------------------------------------------------
 // several parts that move together become one mesh; `kind` says what each is made of: 0 shell, 1 soft, 2 joint
@@ -805,15 +815,19 @@ function frame(s, view, w, h) {
 }
 
 let small = null;
+const first = () => (small ||= make(null, { renderer: stillRenderer(), map: 1024 }));
+const dressed = ({ hand }, n) => {
+  if (hand.thing !== THINGS[n] || !hand.shown) (hand.take(THINGS[n]), hand.dress(n === 2 ? 3 : n), (hand.shown = true));
+};
 export function still(ctx, w, h, t) {
   keep(ctx, w, h, t, 'hand', 0.4, w > 900 ? 1600 : 720, (cw, ch, put) => {
-    small ||= make(null, { renderer: stillRenderer(), map: 1024 });
+    first();
     const { hand } = small,
       x = (t * 0.09) % 3,
       n = Math.floor(x),
       k = x - n;
     small.resize(cw, ch);
-    if (hand.thing !== THINGS[n] || !hand.shown) (hand.take(THINGS[n]), hand.dress(n === 2 ? 3 : n), (hand.shown = true));
+    dressed(small, n);
     const pull = ease(k / 0.24) * ease((1 - k) / 0.14);
     hand.fingers.forEach((f, i) => (f.p = clamp(pull * 1.15 - 0.03 * i)));
     hand.away = 1 - ease(k / 0.06) * ease((1 - k) / 0.05);
