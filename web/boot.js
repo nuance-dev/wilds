@@ -19,13 +19,20 @@ const sharp = (v) => { if (v !== q) S.sharp((q = v)); };
 // and longer until the next try each time that was too much. If fewer pixels do not help, something else is slow: they come back.
 let sum = 0, n = 0, late = 0, good = 0, wait = 1500, from = null, tried = false, pause = 0, held = 9; const six = [];
 // A phone that saves its battery draws every other time, however little there is to draw. Then twice the time is on time.
-// That is known once the fewest pixels came no sooner. It is asked again later, and more rarely each time it was so
-let half = false, ask = 20000, left = 0, even = 0, rise = 0;
+// A busy chip can look just the same. So it is asked: for six frames nothing is drawn, and if they come no sooner, it is the phone.
+// It is asked again later, and more rarely each time the answer was the same
+let half = false, ask = 20000, left = 0, even = 0, rise = 0, blank = 0, soon = 0;
 const saves = (a) => a > 31 && a < 35.5 && even > n * 0.8;
-const halve = () => { half = true; left = ask; ask = Math.min(ask * 4, 3.6e6); from = null; pause = 0; };
+const answer = (yes) => {
+  ask = yes === half ? Math.min(ask * 4, 3e5) : 20000; left = ask; blank = sum = n = even = 0;
+  if (yes && !half) { from = null; pause = 0; tried = true; level(Math.min(at, near ? NEAR : big() ? 2 : 0)); }
+  half = yes;
+};
 const level = (i) => { at = i; sharp(LEVELS[at]); late = good = 0; };
 const pace = (ms) => {
-  if (ms > 200) return; sum += ms; six[n++ % 6] = half ? ms / 2 : ms; even += ms > 28 && ms < 39;
+  if (ms > 200) return;
+  if (blank) { soon += ms < 24; if (soon > 1) answer(false); else if (!--blank) answer(true); return; }
+  sum += ms; six[n++ % 6] = half ? ms / 2 : ms; even += ms > 28 && ms < 39;
   // far too late already: straight to what should fit, not one step after another. Most of the six have to say so: a hand that
   // takes hold of the map costs a frame or two, and that is no reason
   const mid = n === 6 ? [...six].sort((a, b) => a - b)[2] : 0;
@@ -37,13 +44,14 @@ const pace = (ms) => {
   }
   if (n < (rising ? 20 : 24)) return;
   const raw = sum / n, span = sum, held30 = saves(raw), a = half ? raw / 2 : raw; sum = n = even = 0;
-  if (rising) { if (a > 19) { if (held30 && rise > 31 && raw > rise * 0.93) { sharp(Math.min(1, q / 0.82)); return halve(); } rise = raw; sharp(Math.max(0.45, q * 0.82)); } return; }
-  if (half && (raw < 24 || (left -= span) < 0)) half = false;
+  if (rising) { if (a > 19) { if (held30 && rise > 31 && raw > rise * 0.93) { sharp(Math.min(1, q / 0.82)); half = true; left = 0; return; } rise = raw; sharp(Math.max(0.45, q * 0.82)); } return; }
+  left -= span; if (half && raw < 24) { half = false; ask = 20000; left = 0; }
+  if (half && left < 0) { blank = 6; soon = 0; return; }
   if ((pause -= span) > 0) return;
   if (a > 19) {
     good = 0; if (a < 26 && !late++) return;
     if (tried) { wait = Math.min(60000, wait * 2); tried = false; held = at + 1; }
-    if (at === LEVELS.length - 1 && held30 && !half && (!from || raw > from.a * 0.93)) { halve(); tried = true; return level(Math.min(at, near ? NEAR : big() ? 2 : 0)); }
+    if (at === LEVELS.length - 1 && held30 && !half && (!from || raw > from.a * 0.93)) { if (left < 0) { blank = 6; soon = 0; return; } }
     if (at < LEVELS.length - 1) { from ??= { at, a }; level(at + 1); } else if (from && from.at < at && a > from.a * 0.93) { level(from.at); from = null; pause = 60000; }
     return;
   }
@@ -76,6 +84,6 @@ if (!still) {
   const t1 = performance.now(); S.step(1e-4); S.draw(); await drawn(S); const ms = performance.now() - t1; const q0 = q, fit = (goal) => Math.min(1, q0 * Math.sqrt(goal / ms)); sharp(Math.max(0.5, fit(13)));
   S.calm.then(() => { rising = false; sum = n = even = 0; const v = Math.max(q, fit(17)), i = LEVELS.findIndex((l) => l <= v + 0.02); level(i < 0 ? LEVELS.length - 1 : i); });
   S.opening.lit = await sea.lit(); S.clock(now()); S.step(1e-4); S.draw(); sea.leave(S.calm); let last = performance.now();
-  const tick = (t) => { if (!S.hold) { if (!rising) visit(); pace(t - last); } const dt = Math.max(0, Math.min(0.1, (t - last) / 1000)); last = t; if (!S.hold) { S.step(dt); S.draw(); } requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  const tick = (t) => { if (!S.hold) { if (!rising) visit(); pace(t - last); } const dt = Math.max(0, Math.min(0.1, (t - last) / 1000)); last = t; if (!S.hold && !blank) { S.step(dt); S.draw(); } requestAnimationFrame(tick); }; requestAnimationFrame(tick);
 }
 Object.assign(window, { S, w, ui, __ready: true });
