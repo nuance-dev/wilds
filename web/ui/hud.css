@@ -35,11 +35,9 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 #ui .peb::before{content:"";position:absolute;inset:3px;border-radius:52% 48% 47% 53%/49% 53% 47% 51%;background:var(--stone);box-shadow:var(--edge),0 5px 10px -2px #1b140c80;transition:transform .18s var(--ease)}
 #ui .peb>*{position:relative}#ui .peb:active::before{transform:scale(.92)}
 #ui .peb:nth-child(even)::before{rotate:70deg;box-shadow:inset 1.5px -1.5px 1px #fff8e8cc,inset -2px 1.5px 2px #4a3a2473,0 3px 6px -2px #1b140c66}
-#ui .back,#ui .calls{position:absolute!important;top:calc(14px + env(safe-area-inset-top))}#ui .back{left:14px}
-#ui .calls{right:16px;isolation:isolate;font-size:19px!important;font-weight:680!important;color:#fffaf0;font-variant-numeric:tabular-nums}
-/* someone out of sight needs you: the stone has a beak, and it turns to them */
-#ui .calls::after{content:"";position:absolute;z-index:-2;inset:0;background:var(--ember);clip-path:polygon(100% 50%,80% 34%,80% 66%);rotate:var(--way,0rad);scale:.7;transition:scale .35s var(--ease)}#ui .calls.far::after{scale:1.16}
-#ui .calls::before{z-index:-1;background:var(--ember);box-shadow:inset 1.5px 1.5px 1px #ffb08a99,inset -1.5px -2px 2px #5a1a0880,0 5px 10px -2px #1b140c80}
+#ui .back{position:absolute!important;top:calc(14px + env(safe-area-inset-top));left:14px}
+/* what the sea says, for whoever cannot see it */
+#ui .said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media(hover:hover){#ui .peb:hover::before{transform:scale(1.07)}#ui .name:hover{box-shadow:0 1.5px 0 #fffaf099}}
 #ui .land{position:absolute;translate:-50% -50%;font-weight:600;color:#fffaf0;pointer-events:auto;text-align:center;width:auto;text-shadow:0 2px 12px #0d3a4080;caret-color:#fffaf0;border-bottom:2px solid #fffaf0}
 .tag-say{pointer-events:none;z-index:4!important;background:none}.tag-say .wk-say{pointer-events:auto}
@@ -65,7 +63,9 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 #ui .ring [data-verb=fire] i::after{background:radial-gradient(circle at 42% 36%,#ffc08a,#e2592a 45%,#9a3414)}
 #ui .word{position:absolute;left:0;top:0;margin:0;transform:translate(-50%,-50%);pointer-events:none;white-space:nowrap}
 #ui .word,#ui .fired{color:#fffaf0;font-size:25px;line-height:1.15;font-weight:660;letter-spacing:-.018em;text-shadow:0 1px 2px #0d0a06f2,0 0 3px #0d0a06e6,0 0 8px #0d0a06b3,0 0 26px #0d0a0699}
-#ui .fired{position:absolute;left:0;top:0;width:0;margin:0;font-size:34px;display:flex;justify-content:center;white-space:nowrap;opacity:0;transition:opacity .5s}#ui .fired.in{opacity:1;transition:opacity .25s}
+#ui .fired{position:absolute;left:0;top:0;width:0;margin:0;font-size:34px;display:flex;flex-direction:column;align-items:center;gap:10px;white-space:nowrap;opacity:0;transition:opacity .5s}#ui .fired.in{opacity:1;transition:opacity .25s}
+/* the way back: under what happened, as quiet as a name */
+#ui .undo{all:unset;box-sizing:border-box;pointer-events:none;cursor:pointer;min-width:88px;padding:9px 16px;text-align:center;font-size:21px;line-height:1.1}#ui .in .undo{pointer-events:auto}#ui .undo:hover,#ui .undo:focus-visible{text-decoration:underline 2px;text-underline-offset:6px}
 
 /* the god has no box: its words lie on the water */
 #ui .godsay{position:absolute;left:50%;bottom:calc(clamp(22px,6vh,64px) + env(safe-area-inset-bottom));translate:-50% 0;width:min(900px,100vw - 36px);text-align:center;color:#fff6e4;text-shadow:0 0 22px #0b1a20b3,0 1px 3px #0b1a2080}

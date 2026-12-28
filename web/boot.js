@@ -83,7 +83,7 @@ if (!still) {
   S.clock(now()); S.step(1e-4); S.draw(); await drawn(S);
   // how long one frame takes says how sharp the rise can be: smooth matters more while everything moves
   const t1 = performance.now(); S.step(1e-4); S.draw(); await drawn(S); const ms = performance.now() - t1; const q0 = q, fit = (goal) => Math.min(1, q0 * Math.sqrt(goal / ms)); sharp(Math.max(0.5, fit(13)));
-  S.calm.then(() => { rising = false; sum = n = even = 0; const v = Math.max(q, fit(17)), i = LEVELS.findIndex((l) => l <= v + 0.02); level(i < 0 ? LEVELS.length - 1 : i); });
+  S.calm.then(() => { S.risen = true; rising = false; sum = n = even = 0; const v = Math.max(q, fit(17)), i = LEVELS.findIndex((l) => l <= v + 0.02); level(i < 0 ? LEVELS.length - 1 : i); });
   S.opening.lit = await sea.lit(); S.clock(now()); S.step(1e-4); S.draw(); sea.leave(S.calm); let last = performance.now();
   const tick = (t) => { if (!S.hold) { if (!rising) visit(); pace(t - last); } const dt = Math.max(0, Math.min(0.1, (t - last) / 1000)); last = t; if (!S.hold && !blank) { S.step(dt); S.draw(); } requestAnimationFrame(tick); }; requestAnimationFrame(tick);
 }

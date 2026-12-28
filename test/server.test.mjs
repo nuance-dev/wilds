@@ -48,7 +48,7 @@ test('other pages and other names for this computer are refused', async () => {
   assert.equal((await ask('/api/world', { cookie, host: 'evil.example' })).status, 403)
 })
 test('an agent with the key can talk, but not approve, fire or judge', async () => {
-  for (const verb of ['allow', 'deny', 'answer', 'fire', 'replace', 'praise', 'scold']) {
+  for (const verb of ['allow', 'deny', 'answer', 'fire', 'rehire', 'replace', 'praise', 'scold']) {
     const before = acts.length
     await act({ agent: 'a', do: verb }, { 'x-wilds': key })
     assert.equal(acts.length, before, verb)

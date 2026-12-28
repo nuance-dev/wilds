@@ -433,8 +433,8 @@ export class World {
   // Someone who finished long ago and whom the person never did anything with.
   old(raw, now) {
     if (this.kept.everyone || raw.id === chiefId || raw.id === this.kept.chief || this.newest.has(raw.id)) return false
-    if (now - Math.max(raw.moved, raw.started ?? 0) <= (raw.boss ? earlierAfter.helper : earlierAfter.other) || this.state(raw, now) !== 'rest') return false
     const note = this.kept.agents[raw.id]
+    if (now - Math.max(raw.moved, raw.started ?? 0, note?.back ?? 0) <= (raw.boss ? earlierAfter.helper : earlierAfter.other) || this.state(raw, now) !== 'rest') return false
     return !(note?.named || note?.praise || note?.scold || note?.accepted)
   }
 
@@ -467,6 +467,15 @@ export class World {
     this.save()
     for (const id of this.raw.keys()) this.touch(id)
     return { ok: true, when: 'now', say: on ? 'Everyone is here' : 'Only the recent ones' }
+  }
+
+  // The last few of a project who went out of sight come back, and stay as long as anyone else.
+  wake(project, most = 12) {
+    const under = (id) => { for (let one = id; one; one = this.projects.get(one)?.parent) if (one === project) return true; return false }
+    const back = [...this.earlier].filter(([, home]) => under(home)).map(([id]) => this.raw.get(id)).filter(Boolean).sort((a, b) => b.moved - a.moved).slice(0, most)
+    for (const raw of back) { this.note(raw.id).back = this.now(); this.touch(raw.id) }
+    if (back.length) this.save()
+    return { ok: back.length > 0, when: 'now', say: back.length ? 'Awake' : 'Nobody is asleep here' }
   }
 
   agent(raw, now) {

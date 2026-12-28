@@ -37,6 +37,7 @@ All ids are strings, stable across restarts. Never use an array index as an id.
 Helpers leave sight a day after they finish, others after three days. The newest three of a
 project always stay, and so does anyone the person named, praised, scolded or approved.
 A project nobody touched for a week, up to about a month, comes with its newest conversation.
+`w.wake(project)` brings the newest twelve of them back, for that project and whatever is inside it.
 `w.everyone(true)` brings all of the last week back. Open the page again after calling it.
 
 ### Agent (a character)
@@ -117,7 +118,8 @@ Every agent, watched or connected, can be renamed, opened, read back and accepte
 the person looked: `claims` becomes `proven`, until its next change. The agent isn't told.
 
 Verbs: `accept`, `praise {text?}`, `scold {text?}`, `say {text, files}`, `answer {ask, option | text}`,
-`allow {ask}`, `deny {ask, text?}`, `stop`, `fire`, `replace {text?}`.
+`allow {ask}`, `deny {ask, text?}`, `stop`, `fire`, `rehire`, `replace {text?}`.
+`rehire` undoes `fire`: the agent is no longer in `w.world.agents`, but its id still works for this.
 `files` are File or Blob objects (paste, drop, camera, recorded voice).
 
 Every act resolves to `{ ok, when, say }`:

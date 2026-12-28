@@ -4,6 +4,7 @@ import { mountTag, edit } from './tag.js';
 import { mountGod } from './god.js';
 import { mountWhisper } from './whisper.js';
 import { mountKeys } from './keys.js';
+import { mountSea } from './sea.js';
 export function mount({ S, w }) {
   const work = mountWork({ S, w }),
     root = Object.assign(document.createElement('div'), { id: 'ui' });
@@ -11,7 +12,8 @@ export function mount({ S, w }) {
   const tag = mountTag({ S, w, work, root }),
     whisper = mountWhisper({ S, w, work, tag }),
     keys = mountKeys({ S, w, work, tag, whisper }),
-    god = mountGod({ S, w, work, root, whisper });
+    god = mountGod({ S, w, work, root, whisper }),
+    sea = mountSea({ S, w, root, next: tag.next });
   // the Chief is not one of the crowd: whoever asks for it gets the god
   const open = S.open;
   S.open = (id) => (w.agent(id)?.role === 'chief' ? god.call() : open(id));
@@ -40,5 +42,5 @@ export function mount({ S, w }) {
       },
     );
   };
-  return { work, tag, whisper, keys, god, step: (dt) => (tag.step(dt), god.step(dt)) };
+  return { work, tag, whisper, keys, god, step: (dt) => (tag.step(dt), sea.step(), god.step(dt)) };
 }

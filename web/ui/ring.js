@@ -131,7 +131,11 @@ export function mountRing({ root, used = () => {} }) {
     const { clientX: px, clientY: py } = e,
       d = Math.hypot(px - x, py - y),
       q = d > R + 44 ? null : under(px, py);
-    if (!q) return close();
+    if (!q) {
+      close();
+      // an answer under your hand takes the same press
+      return document.elementsFromPoint(px, py).find((o) => o.matches('.picks button'))?.click();
+    }
     const known = q.full || q === lit;
     light(q);
     swell(px, py);
