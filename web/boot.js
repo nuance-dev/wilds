@@ -1,15 +1,14 @@
 // Finds the World (real agents through live.js, otherwise the demo), opens the 3D world on it, then the controls.
 import { NAME } from './name.js';
-import { createDemo } from './demo/index.js';
 import { start } from './world/main.js';
 import { toTeam, keyed } from './world/adapt.js';
-import { mount } from './ui/index.js';
 import { mark } from './world/ready.js';
 import { opening, lands, warm, prime, drawn, low, same } from './world/opening.js';
-document.title = NAME; const still = !!window.__still, sea = window.sea, now = () => (Date.now() - sea.born) / 1000, canvas = document.getElementById('gl'), hud = document.getElementById('hud');
+// another page can bring its own World and its own controls (island/boot.js)
+const own = await window.__own; document.title = own?.title ?? NAME; const still = !!window.__still, sea = window.sea, now = () => (Date.now() - sea.born) / 1000, canvas = document.getElementById('gl'), hud = document.getElementById('hud');
 // while real history is read, the water already says how far it is and how many projects there are
 const reading = ({ done, total, projects }) => { sea.light(0.2 + (0.45 * done) / Math.max(total, 1)); sea.found(projects); };
-const demo = createDemo(), w = await import('./live.js').then((m) => m.connect({ demo, reading })).catch(() => demo);
+const demo = own?.w ?? (await import('./demo/index.js')).createDemo(), w = own?.w ?? (await import('./live.js').then((m) => m.connect({ demo, reading })).catch(() => demo)), { mount } = own ?? (await import('./ui/index.js'));
 const team = toTeam(w), S = keyed(await start({ canvas, hud, team, still, ready: sea.up, from: still && !window.__open ? null : (home, far) => { const v = sea.full ? low(home, far) : same(home, far); sea.to(v); return v; } }), team, w);
 const top = Math.min(devicePixelRatio || 1, 2), LEVELS = [1, 0.87, 0.75, 0.66, 0.58, 0.5, 0.45].filter((q) => q === 1 || top * q >= 0.75), big = () => !still && innerWidth * innerHeight * top * top > 4.5e6;
 let at = big() ? 2 : 0, q = LEVELS[at], rising = false;

@@ -1,0 +1,44 @@
+name: Leave out
+
+# Whoever opens the issue "Leave me out" is taken off every island (web/island/out.js). Only the account that opened it counts, and
+# only its fingerprint is kept. Nothing else that is written there is read.
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  actions: write
+
+jobs:
+  out:
+    if: startsWith(github.event.issue.title, 'Leave me out')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: Add the account to the list
+        env:
+          LOGIN: ${{ github.event.issue.user.login }}
+          ISSUE: ${{ github.event.issue.number }}
+          GH_TOKEN: ${{ github.token }}
+          TZ: UTC
+        run: |
+          git config user.name nuance-dev
+          git config user.email 185998268+nuance-dev@users.noreply.github.com
+          # several can ask at the same moment: whoever comes second starts again from what the first one left
+          for try in 1 2 3 4 5 6; do
+            git fetch -q origin main && git reset -q --hard FETCH_HEAD
+            node scripts/leave-out.mjs "$LOGIN"
+            git add -A web
+            if git diff --cached --quiet; then done=1; break; fi
+            git commit -qm "One more account left out of the islands"
+            if git push -q origin HEAD:main; then done=1; gh workflow run pages.yml --ref main; break; fi
+            sleep $((try * 3))
+          done
+          test -n "$done"
+          gh issue close "$ISSUE" --comment "Done. You are on no island any more, and your repositories have none. It shows within a few minutes."

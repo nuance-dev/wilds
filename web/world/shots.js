@@ -78,6 +78,7 @@ function media(shot, need = 0, w = 0) {
   }
   const el = (m.pic = document.createElement('img'));
   el.decoding = 'async';
+  if (/^https?:/.test(shot.src) && new URL(shot.src).origin !== location.origin) el.crossOrigin = 'anonymous'; // or the chip would refuse it
   el.addEventListener('load', () => (m.ok = el.naturalWidth > 0) || (m.bad = true), { once: true });
   el.addEventListener('error', () => (m.bad = true), { once: true });
   el.src = shot.src;
