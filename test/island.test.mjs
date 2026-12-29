@@ -41,7 +41,7 @@ test('an island asks for all of its files at once', () => {
     go = (f) => {
       if (had.has(f)) return;
       had.add(f);
-      for (const [, to] of read(f).matchAll(/(?:^|;|\n)\s*(?:import|export)\s*(?:[\w*{}\s,$]+?from\s*)?['"](\.[^'"]+)['"]/g)) go(join(dirname(f), to));
+      for (const [, to] of read(f).matchAll(/(?:^|;|\n)\s*(?:import|export)\s*(?:[\w*{}\s,$]+?from\s*)?['"](\.[^'"]+)['"]/g)) go(join(dirname(f), to).replaceAll('\\', '/'));
     };
   for (const f of ['island/boot.js', 'world/main.js', 'boot.js', 'demo/shots.js']) go(f);
   const list = /for \(const f of `([^`]+)`/.exec(read('404.html'))[1].split(' ').filter((f) => !f.startsWith('vendor/')).map((f) => f + '.js');
