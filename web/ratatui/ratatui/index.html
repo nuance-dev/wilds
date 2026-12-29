@@ -2,10 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<base href="../../">
+<link rel="preload" as="fetch" crossorigin href="ratatui/ratatui/island.json" data-island="ratatui/ratatui">
 <title>ratatui/ratatui</title>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 <script>
 // GitHub Pages answers every address it does not know with this page, so owner/name is an address of its own.
-(() => { const at = location.hostname.endsWith('.github.io') ? '/' + location.pathname.split('/')[1] + '/' : document.documentElement.dataset.base || '/'; window.__at = at; const b = document.createElement('base'); b.href = at; document.head.append(b); })();
+(() => { const at = location.hostname.endsWith('.github.io') ? '/' + location.pathname.split('/')[1] + '/' : document.documentElement.dataset.base || '/'; window.__at = at; const b = document.createElement('base'); b.href = at; document.head.append(b);
+// all at once, not one after another as each file names the next (test/island.test.mjs keeps the list)
+for (const f of `vendor/three.module.min vendor/three.core.min island/boot island/read island/faces island/poster island/out island/world world/util island/ui ui/work ui/work-kinds ui/story ui/reply ui/keys island/share world/adapt world/layout world/land world/forms world/size world/main world/gl world/sky world/strands world/cast world/parts world/actor world/post world/terra world/crowd world/coarse world/veg world/awake world/gulls world/names world/altar world/bridge world/ink world/lines world/gather world/stones world/shots world/sheet world/reel world/painter world/keys world/pictures world/ready world/quiet boot name world/opening world/tide demo/shots demo/paint/pen demo/paint/prose demo/paint/film demo/paint/game demo/paint/data demo/paint/brands demo/paint/science demo/paint/maps demo/paint/code demo/paint/snips demo/paint/words demo/paint/ui demo/paint/home demo/paint/hand demo/paint/cast demo/paint/product demo/paint/change demo/previews`.split(' ')) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f + '.js' })); })();
 </script>
 <meta name="description" content="Type any GitHub repository. Whoever works on it becomes a spirit on its island.">
 <meta property="og:title" content="ratatui/ratatui, as an island">
@@ -17,13 +22,12 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <style>html{background:#798f9d}#sea{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;opacity:0;transition:opacity .5s}#sea.on{opacity:1}#sea.off{opacity:0;transition:opacity .4s linear}#wait{display:none}#ui{transition:opacity .9s}.opening #ui{opacity:0}</style>
-<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
 <script>for (const h of ['ui/hud.css', 'ui/work.css', 'island/island.css']) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: h })); document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: 'icon.png' }));</script>
-<script src="sea.js"></script>
+<script>document.write('<script src="sea.js"><\/script>') // written, or the browser looks for it beside the address before it knows where the site is</script>
 <canvas id="gl"></canvas>
 <div id="hud"></div>
-<script type="module" src="island/boot.js"></script>
+<script>document.write('<script type="module" src="island/boot.js"><\/script>')</script>
 </body>
 </html>

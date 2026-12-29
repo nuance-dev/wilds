@@ -65,6 +65,18 @@ form.onsubmit = (e) => {
 };
 // What every island needs, whoever lives on it: files, and the shaders, which take a graphics chip longest the first time
 const prepare = () => import('../world/main.js').then((m) => m.prepare({ canvas: document.getElementById('gl'), still: !!window.__still, ready: window.sea.up }));
+// while you type, or while GitHub is still answering, a small island comes and goes unseen, so that the graphics chip has met everything
+const rehearse = () =>
+  prepare()
+    .then(() => import('../world/main.js'))
+    .then((m) => {
+      if (window.__still) return;
+      const people = Array.from({ length: 12 }, (_, i) => ({ login: 'n' + i, n: 1 })),
+        repo = { full: 'n0/n', about: '', stars: 1, language: 'Rust', pushed: Date.now(), born: 0 },
+        commits = people.map((p, i) => ({ by: p.login, title: 'n', t: Date.now() - i * 1e6, url: '' }));
+      return m.rehearsal({ canvas: document.getElementById('gl'), hud: document.getElementById('hud'), team: toTeam(still(toWorld([{ repo, people, pulls: [], commits, total: 12 }]))) });
+    })
+    .catch(() => {});
 const cap = (p, ms, or) => window.__still ? p : Promise.race([p, new Promise((r) => setTimeout(r, ms, or))]);
 let standing = false,
   crowd = null;
@@ -97,20 +109,32 @@ function face(world, w) {
   P.salt = best.salt;
 }
 class Left extends Error {}
+// A page made for one island has what there is to read beside it, a day old at most (scripts/islands.mjs). An old one is not used
+const kept = () => {
+  const l = document.querySelector('link[data-island]');
+  if (!l || made || l.dataset.island.toLowerCase() !== name.toLowerCase()) return null;
+  return fetch(l.href, { signal: AbortSignal.timeout(4000) })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => (d && Date.now() - d.t < 4 * 864e5 ? d.repos : null))
+    .catch(() => null);
+};
 async function own() {
   root.classList.add('reading');
   let repos;
   // a page made beforehand carries what it needs
   const ready = made?.[find(name)] ?? window.__island;
   crowd = faces();
+  // the great stone shows whose place it is. That is known before anything is read
+  const sign = asked.name && !ready && poster({ full: name }).catch(() => null);
   const come = (L) => L.length && shown(L).then((l) => crowd?.add(l.map((login) => ({ login }))));
   if (ready) repos = ready.repos;
   else {
     // the one whose place it is comes first, then those who did most
-    const first = come([asked.owner]);
+    const first = come([asked.owner]),
+      near = await kept();
     const slow = setTimeout(words, 2500, 'Reading who is there');
     try {
-      repos = asked.name ? [await repository(name, (L) => first.then(() => come(L.slice(0, 9))))] : await person_(asked.owner);
+      repos = near ? near : asked.name ? [await repository(name, (L) => first.then(() => come(L.slice(0, 9))))] : await person_(asked.owner);
     } finally {
       clearTimeout(slow);
       say.classList.remove('on');
@@ -125,9 +149,9 @@ async function own() {
   performance.mark('wilds:read');
   crowd?.add(toWorld(repos, { owner: asked.owner }).agents);
   // pictures are worth a moment, not a wait: what is late joins the great stone when it comes
-  const signs = repos.map((r) => poster(r.repo).catch(() => null)),
+  const signs = repos.map((r) => (sign && r.repo.full.split('/')[0].toLowerCase() === asked.owner.toLowerCase() ? sign : poster(r.repo).catch(() => null))),
     shows = repos.map((r, i) => ready?.pictures[i] ?? (i < 6 ? pictures(r.repo, asked.name ? 5 : 2).catch(() => []) : [])),
-    posters = await Promise.all(signs.map((p) => cap(p, 1200, null))),
+    posters = await Promise.all(signs.map((p) => cap(p, 800, null))),
     pics = await Promise.all(shows.map((p) => cap(p, 50, null)));
   const world = toWorld(repos, { owner: asked.owner, pictures: pics, posters }),
     w = still(world);
@@ -154,7 +178,8 @@ const go = () => {
   root.classList.remove('first');
   if (window.sea.full && !window.__still) root.classList.add('opening');
   say.classList.remove('on');
-  prepare().catch(() => {}); // if it can't, the world says so
+  // if it can't, the world says so
+  document.querySelector('link[data-island]') || made ? prepare().catch(() => {}) : rehearse();
   window.__own = own();
   window.__own.then(
     () => {
@@ -178,15 +203,5 @@ const go = () => {
 if (asked) go();
 else {
   start(...EXAMPLES.map(link));
-  // while you type, a small island comes and goes unseen
-  prepare()
-    .then(() => import('../world/main.js'))
-    .then((m) => {
-      if (standing || window.__still) return;
-      const people = Array.from({ length: 12 }, (_, i) => ({ login: 'n' + i, n: 1 })),
-        repo = { full: 'n0/n', about: '', stars: 1, language: 'Rust', pushed: Date.now(), born: 0 },
-        commits = people.map((p, i) => ({ by: p.login, title: 'n', t: Date.now() - i * 1e6, url: '' }));
-      return m.rehearsal({ canvas: document.getElementById('gl'), hud: document.getElementById('hud'), team: toTeam(still(toWorld([{ repo, people, pulls: [], commits, total: 12 }]))) });
-    })
-    .catch(() => {});
+  rehearse();
 }

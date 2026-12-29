@@ -33,3 +33,6 @@ xcuserdata/
 
 # Blender backups
 *.blend[0-9]*
+
+# read when the site is put online (scripts/islands.mjs)
+web/*/*/island.json

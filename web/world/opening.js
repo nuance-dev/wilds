@@ -57,7 +57,8 @@ export async function warm(S, told) {
   ask(r, scene, cam, S.hdr);
   const L = [...r.info.programs],
     first = new Set([...scene.children.filter((o) => o.visible).flatMap((o) => [o.material, o.userData.depth]), ...Object.values(S.post)].map((m) => m?.isMaterial && r.properties.get(m).currentProgram).filter(Boolean));
-  if (S.near) ask(r, S.near.scene, cam, S.hdr); // for later, so nobody waits for it
+  // for a close look, so nobody waits for it later. On a chip that is slow anyway it would only stand in front of the island in the queue
+  if (S.near && performance.now() < 2600) ask(r, S.near.scene, cam, S.hdr);
   const n = L.length,
     ready = new Set();
   let most = 1;

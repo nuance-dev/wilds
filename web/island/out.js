@@ -12,8 +12,8 @@ export async function shown(names) {
   return names.filter((_, i) => !gone[i]);
 }
 /** what was read, without them. null if it is their own */
-export async function without(repos) {
-  const out = new Set(await list);
+export async function without(repos, those = list) {
+  const out = new Set(await those);
   if (!out.size || !crypto.subtle) return repos;
   const names = new Set(repos.flatMap((r) => [r.repo.full.split('/')[0], ...r.people.map((p) => p.login), ...r.pulls.map((p) => p.by), ...r.commits.map((c) => c.by)])),
     gone = new Set();
