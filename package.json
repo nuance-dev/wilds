@@ -1,6 +1,6 @@
 {
   "name": "wilds",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "See and manage every AI agent you run, in one living world.",
   "type": "module",
   "license": "MIT",
