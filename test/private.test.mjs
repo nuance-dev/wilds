@@ -1,6 +1,6 @@
 // Private mode: a secret is put everywhere an app or a person can put words, and must not come out anywhere the page can ask.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -142,7 +142,10 @@ test('Wilds knows no address on the internet that it could send anything to', ()
   const top = fileURLToPath(new URL('..', import.meta.url))
   const known = /^https?:\/\/(\$\{host\}|localhost|127\.0\.0\.1|nuance-dev\.github\.io\/wilds|github\.com\/nuance-dev\/wilds|raw\.githubusercontent\.com\/nuance-dev\/wilds\/main\/install|www\.apple\.com\/DTDs|www\.w3\.org\/)/
   for (const dir of ['src', 'bin', 'plugin', 'web']) for (const name of readdirSync(join(top, dir), { recursive: true })) {
-    if (!/\.(m?js|html|css)$/.test(name) || /vendor/.test(name)) continue
+    if (!/\.(m?js|html|css)$/.test(name) || /vendor/.test(name) || !statSync(join(top, dir, name)).isFile()) continue
+    // the page that shows any GitHub project reads GitHub. It is a page of the website, and nothing in Wilds opens it
+    if (dir === 'web' && /^island[\\/]/.test(name)) continue
+    if (dir === 'web' && /^(ui|world|[\w-]+\.js$|index\.html$|connect\.html$)/.test(name)) assert.doesNotMatch(readFileSync(join(top, dir, name), 'utf8'), /(from|import\()\s*['"][^'"]*island\//, `${name} opens it`)
     for (const [url] of readFileSync(join(top, dir, name), 'utf8').matchAll(/https?:\/\/[\w$][^\s'"`)<]*/g)) assert.match(url, known, `${dir}/${name}`)
   }
 })
