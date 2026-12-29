@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url)),
   web = join(root, 'web'),
-  read = (f) => readFileSync(join(web, f), 'utf8');
+  read = (f) => readFileSync(join(web, f), 'utf8').replace(/\r\n/g, '\n'); // Windows checks files out with its own line ends
 
 test('an island is found by whatever people type', async () => {
   const { parse } = await import('../web/island/read.js');
