@@ -1,12 +1,14 @@
 name: Pages
 
-# Puts web/ online as the demo. There is nothing to build.
+# Puts web/ online as the demo. There is nothing to build. What the islands with a page of their own show is read here, once a day
 # While the repository is private the job is skipped, because Pages needs a public one.
 
 on:
   push:
     branches: [main]
-    paths: [web/**, .github/workflows/pages.yml]
+    paths: [web/**, scripts/islands.mjs, .github/workflows/pages.yml]
+  schedule:
+    - cron: '17 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -30,6 +32,11 @@ jobs:
         with:
           persist-credentials: false
       - run: test -s web/index.html
+      - run: node scripts/islands.mjs
+        continue-on-error: true # without it those pages read for themselves
+        timeout-minutes: 4
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:

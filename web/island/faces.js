@@ -77,9 +77,9 @@ export function faces() {
     return left;
   };
   const end = () => ((gone = true), root.remove());
-  // on its own until the world is there, then in step with it
+  // on its own until the world comes up, then in step with it
   const tick = (now) => {
-    if (gone || S) return;
+    if (gone || S?.opening) return;
     if (start) put(Math.min(0.05, (now - start) / 1000));
     start = now;
     requestAnimationFrame(tick);
@@ -92,7 +92,7 @@ export function faces() {
       S = world;
     },
     step(dt) {
-      if (gone || !S) return;
+      if (gone || !S?.opening) return;
       put(dt);
       if (!document.documentElement.classList.contains('rising') && S.opening) (root.style.opacity = 0), setTimeout(end, 400), (gone = true);
     },

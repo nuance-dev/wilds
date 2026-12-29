@@ -83,6 +83,15 @@ export function mount({ S, w, name, who, self, repos, address, crowd }) {
   foot.append(share, here_, leave, ours);
   document.body.append(root, foot, pin);
   crowd?.join(S);
+  // on one line with the address, wherever the browser puts that
+  const field = document.querySelector('#of'),
+    level = () => {
+      const r = field.getBoundingClientRect();
+      if (r.height) share.style.top = `${((r.top + r.bottom) / 2).toFixed(1)}px`;
+    };
+  level();
+  addEventListener('resize', level);
+  document.fonts.ready.then(level);
   mountKeys({ S, w, work, tag: {}, whisper: {} });
 
   // the name of the only island stands in the address already
@@ -149,7 +158,7 @@ export function mount({ S, w, name, who, self, repos, address, crowd }) {
     root,
     step(dt = 0) {
       crowd?.step(dt);
-      if (!told && !document.documentElement.classList.contains('rising')) ((told = true), count());
+      if (!told && !document.documentElement.classList.contains('rising')) ((told = true), count(), level());
       if (!came && !document.documentElement.classList.contains('opening') && (S.risen || window.__still)) {
         came = true;
         const a = who && w.world.agents.find((q) => q.login.toLowerCase() === who.toLowerCase());

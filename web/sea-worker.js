@@ -118,12 +118,27 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
     canvas.width = Math.round(w * dpr * fine);
     canvas.height = Math.round(h * dpr * fine);
   };
-  const ease = (gap) => {
-    slow = gap > 0.04 ? slow + 1 : 0;
-    if (slow < 5 || fine < 0.5) return;
-    slow = 0;
-    fine *= 0.7;
-    size({ w, h, dpr });
+  // On a slow chip it also waits: until it has done the last picture, and then three times as long as that took. Whatever makes the world stands in the
+  // same queue, and a sea that is always in it doubles the wait
+  let sent = null,
+    begun = 0,
+    next = 0;
+  const ease = () => {
+    const now = performance.now();
+    if (sent) {
+      if (g.clientWaitSync(sent, 0, 0) === g.TIMEOUT_EXPIRED) return !slow && now - begun < 34; // two frames: a quick chip never misses one
+      g.deleteSync(sent);
+      sent = null;
+      const took = now - begun;
+      slow = took < 34 ? 0 : slow + 1;
+      next = slow ? now + Math.min(900, took * 3) : 0;
+      if (slow > 2 && fine > 0.5) {
+        slow = 1;
+        fine *= 0.7;
+        size({ w, h, dpr });
+      }
+    }
+    return now >= next;
   };
   const draw = (t) => {
     const gap = Math.max(0, t - last),
@@ -162,8 +177,14 @@ export async function sea(canvas, { w, h, dpr, view, born, still }) {
   const tick = () => {
     if (!live) return;
     const t = clock();
-    ease(t - last);
-    draw(t);
+    if (ease()) {
+      draw(t);
+      if (!sent) {
+        begun = performance.now();
+        sent = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        g.flush();
+      }
+    }
     if (!still) requestAnimationFrame(tick);
   };
   land({ px: null, n: 96, box: [view.x - 130, view.z - 110, 260, 220] });

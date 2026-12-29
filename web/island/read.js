@@ -72,10 +72,10 @@ const first = (s) => String(s || '').split('\n')[0].replace(/`/g, '').trim();
 const person = (login) => !!login && !BOT.test(login);
 
 // ---------- one repository
-async function fromGitHub(full, told) {
+async function fromGitHub(full, told, more) {
   const crew = (L) => L && L.filter((p) => p.type !== 'Bot' && person(p.login)),
     [people, pulls, commits] = await Promise.all([
-      gh(`repos/${full}/contributors?per_page=100`).then((L) => (told(crew(L).map((p) => p.login)), L), none), // the very largest have too many for GitHub to list
+      gh(`repos/${full}/contributors?per_page=100`).then((L) => (told(crew(L).map((p) => p.login)), L.length === 100 && more(), L), () => void more()), // the very largest have too many for GitHub to list
       gh(`repos/${full}/pulls?state=all&sort=updated&direction=desc&per_page=100`).catch(none),
       gh(`repos/${full}/commits?per_page=100`).catch(none),
     ]),
@@ -119,21 +119,25 @@ async function fromIndex(full, parts = 'rpc', told = none) {
   };
 }
 
-/** Everything about one repository. told([login]) hears who is there as soon as that is known, the most active first. */
-export async function repository(full, told = none) {
+/** Everything about one repository. told([login]) hears who is there as soon as that is known, the most active first. A visitor does
+ * not wait long for the index when GitHub has answered: patient does. */
+export async function repository(full, told = none, patient = false) {
   const kept = store.get(full.toLowerCase());
   if (kept) return kept;
   let a = null,
-    why = null;
+    why = null,
+    index = null;
+  const more = () => (index ||= fromIndex(full, 'p'));
   try {
-    a = await fromGitHub(full, told);
+    a = await fromGitHub(full, told, () => more().catch(none));
   } catch (e) {
     why = e;
   }
   if (why instanceof Missing) throw why;
   // the index knows everybody, GitHub names a hundred at a time
+  const enough = !patient && a && (a.people || a.commits?.length);
   if (!a || !a.people || a.full) {
-    const b = await fromIndex(a?.repo.full || full, a ? 'p' : 'rpc', a ? none : told).catch(async (e) => {
+    const b = await (a ? Promise.race([more(), ...(enough ? [new Promise((f) => setTimeout(f, 1200, null))] : [])]) : fromIndex(full, 'rpc', told)).catch(async (e) => {
       // it may have a new name
       const now = a ? null : await ask(`https://repos.ecosyste.ms/api/v1/repositories/lookup?url=https://github.com/${full}`).catch(none);
       if (now?.full_name && now.full_name !== full) return fromIndex(now.full_name);
@@ -144,7 +148,7 @@ export async function repository(full, told = none) {
       if ((b.people?.length || 0) > (a.people?.length || 0)) (a.people = b.people), (a.lately = false);
       a.total = b.total;
       a.commits ||= b.commits;
-    }
+    } else a.lately = true;
   }
   a.people ||= [];
   a.pulls ||= [];

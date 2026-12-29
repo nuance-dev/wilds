@@ -33,29 +33,39 @@ const FOV = 24, TAN = Math.tan(FOV * Math.PI / 360), FRESH = 'Lumi Taro Brisa Or
 let early = null;
 export const prepare = (o) => (early ||= making(o));
 async function making({ canvas, still, ready }) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }); renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; renderer.sortObjects = false; renderer.info.autoReset = false;
-  const [[rLo, rMeta, fLo, fMeta, pLo, pMeta, rock, wood, env, tn, slate, slateMeta], cut] = await Promise.all([Promise.all([bin('rocks-lo.bin'), json('rocks.json'), bin('far-lo.bin'), json('far.json'), bin('props-lo.bin'), json('props.json'), tex('rock.webp'), tex('wood.webp'), tex('env.webp', { flip: false }), tex('noise.webp'), bin('slate.bin'), json('slate.json')]), carving('far')]); mark('files'); await ready;
-  const post = new Post(renderer, !still && devicePixelRatio >= 1.5 ? 2 : 4); if (!still) askAll(renderer, post); U.tRock.value = rock; U.tWood.value = wood;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false, depth: false }); renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.toneMapping = THREE.NoToneMapping; renderer.autoClear = false; renderer.sortObjects = false; renderer.info.autoReset = false; renderer.debug.checkShaderErrors = false; // asking for errors makes the page wait for each shader in turn
+  // the shaders take a new chip longest, and need none of the files: so they are asked for first, as soon as the sea is up
+  const files = Promise.all([Promise.all([bin('rocks-lo.bin'), json('rocks.json'), bin('far-lo.bin'), json('far.json'), bin('props-lo.bin'), json('props.json'), tex('rock.webp'), tex('wood.webp'), tex('env.webp', { flip: false }), tex('noise.webp'), bin('slate.bin'), json('slate.json')]), carving('far')]);
+  files.catch(() => {});
+  await ready;
+  const post = new Post(renderer, !still && devicePixelRatio >= 1.5 ? 2 : 4); if (!still) askAll(renderer, post); mark('asked');
+  const [[rLo, rMeta, fLo, fMeta, pLo, pMeta, rock, wood, env, tn, slate, slateMeta], cut] = await files; mark('files'); U.tRock.value = rock; U.tWood.value = wood;
   return { renderer, post, cut, rLo, rMeta, fLo, fMeta, pLo, pMeta, rock, wood, env, tn, slate, slateMeta };
 }
 
 // A small world nobody sees, built and drawn once on a few points: after it the chip has met everything a world is made of. It stops as
 // soon as a real one is wanted
-let wanted = false;
+let wanted = false,
+  dress = null;
 const STOP = new Error('wanted');
-export const rehearsal = (o) => start({ ...o, dry: true }).catch((e) => { if (e !== STOP) console.warn(e); });
+export const rehearsal = (o) => (dress ||= wanted ? null : dressed(o));
+async function dressed(o) {
+  const dry = []; // what has to be cleared away after it, however far it came
+  try { await start({ ...o, dry }); } catch (e) { if (e !== STOP) console.warn(e); }
+  for (const f of dry) f();
+}
 
 // from: where the eye starts, as a function of the view it is going to (see opening.js)
 // ready: a promise. The long work begins after it, and is cut into pieces, so that whatever is on the page meanwhile keeps moving
 export async function start({ canvas, hud, team, still, from, ready, dry }) {
-  if (!dry) wanted = true;
+  if (!dry) { wanted = true; await dress; }
   const T0 = performance.now(), { renderer, post, cut, rLo, rMeta, fLo, fMeta, pLo, pMeta, rock, wood, env, tn, slate, slateMeta } = await prepare({ canvas, still, ready }), pause = breather(still); let W = innerWidth, HH = innerHeight, dp = 1, glass = 1; const phone = Math.min(W, HH) < 560;
   // the far view first
   const more = ['parts.bin', 'rocks-hi.bin', 'far-hi.bin', 'props-hi.bin'], late = still ? Promise.all([...more.map(bin), json('parts.json')]) : null;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, W / HH, .5, 700); let usher = null; const breath = () => { if (dry && wanted) throw STOP; usher?.pump(); return pause(); }; team.chief = null; /* the Chief is no longer one of the crowd: see god.js */ const map = await pieces(laying(team, W / HH), breath);
-  const CAP = 2 ** Math.ceil(Math.log2(Math.max(512, Math.min(8000, team.agents.length + 100)))), state = new Float32Array(COLS * CAP * 4), tState = new THREE.DataTexture(state, COLS, CAP, THREE.RGBAFormat, THREE.FloatType); tState.needsUpdate = true; U.tChar.value = tState; const still0 = [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, .8, 0, 0, 0, 0, 0, 0, 0, 0, 0], GI = CAP - 1; state.set(still0, GI * COLS * 4);
-  const terra = new Terra({ scene, renderer, map, noise: tn, env }); await breath(); await pieces(terra.build({ lo: rLo, meta: rMeta }), breath); const shown = new Pictures(renderer, team, map, phone), height = (x, z) => terra.height(x, z);
-  for (const c of map.cells) c.y = height(c.x, c.z); const soon = () => { if (!still) ask(renderer, scene, cam, post.hdr); }, shC = new Shadow(2048, U.tShC, U.uShC), shL = new Shadow(phone ? 2048 : 3072, U.tShL, U.uShL);
+  const CAP = 2 ** Math.ceil(Math.log2(Math.max(512, Math.min(8000, team.agents.length + 100)))), state = new Float32Array(COLS * CAP * 4), tState = new THREE.DataTexture(state, COLS, CAP, THREE.RGBAFormat, THREE.FloatType); tState.needsUpdate = true; U.tChar.value = tState; dry?.push(() => { tState.dispose(); for (const o of scene.children) o.geometry?.dispose(); }); const still0 = [0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, .8, 0, 0, 0, 0, 0, 0, 0, 0, 0], GI = CAP - 1; state.set(still0, GI * COLS * 4);
+  const terra = new Terra({ scene, renderer, map, noise: tn, env }); dry?.push(() => { for (const { value: v } of Object.values(terra.u)) if (v?.isTexture && v !== tn) v.dispose(); }); await breath(); await pieces(terra.build({ lo: rLo, meta: rMeta }), breath); const shown = new Pictures(renderer, team, map, phone); dry?.push(() => shown.dispose()); const height = (x, z) => terra.height(x, z);
+  for (const c of map.cells) c.y = height(c.x, c.z); const soon = () => { if (!still) ask(renderer, scene, cam, post.hdr); }, shC = new Shadow(2048, U.tShC, U.uShC), shL = new Shadow(phone ? 2048 : 3072, U.tShL, U.uShL); dry?.push(() => { for (const s of [shC, shL]) s.rt.dispose(); });
   await breath(); const trees = new Trees(scene, terra, tn); await breath(); const bridges = new Bridges(scene, terra), far = new Far(scene, fMeta, CAP, tn), props = new Props(scene, pMeta, tn, shown.agents.texture, CAP), tools = new Tools(scene, CAP); far.load(fLo, 1); props.load(pLo, 1); soon(); await breath(); const stages = new Altars(scene, terra, { atlas: shown.isles, big: shown.big }, tn, rock, { far: cut, tiles: shown.isles.texture, cell: (I) => shown.isles.at(map.isles.indexOf(I)) }); soon(); terra.rtH.dispose(); terra.rtA.dispose(); await pieces(terra.field(), breath); if (!still) { usher = new Usher(renderer, scene, cam, post.hdr, shL.rt); usher.on = true; } await breath(); await shown.open(breath); shown.set(stages); await breath(); const plumes = new Plumes(scene, tn, 128), kites = new Kites(scene, 128), air = new Air(scene, map, tn), gulls = new Gulls(scene, map); const sea = terra.sea; sea.userData.ord = 6; scene.add(sea); for (const o of scene.children) if (o.geometry?.type === 'SphereGeometry') o.userData.ord = 5; const sheetNames = await names(scene, terra, team, { stones: stages.L.flatMap((e) => e.young).filter((q) => q.base.y < 1) }); let parts = null; await breath();
   const stones = new Stones({ scene, renderer, meta: slateMeta, buf: slate, noise: tn, phone, cap: CAP, still }); await breath();
   // it is made while nobody is doing anything, piece by piece, and is not drawn before somebody calls. whoever calls sooner gets it at once
@@ -63,7 +73,7 @@ export async function start({ canvas, hud, team, still, from, ready, dry }) {
   const warmed = async (L, pictures) => { const k = new THREE.Scene(); k.add(...L); ask(renderer, k, cam, post.hdr); await shaders(renderer); if (!still) await hand(renderer, pictures); if (!still) await rehearse({ r: renderer, scene: k, cam, lit: post.hdr, dark: shL.rt, rest }); dirty = true; };
   const summon = () => (coming ||= import('./god.js').then(({ God }) => (god = new God(scene, { box: map.box, wide: Math.max(map.box.x1 - map.box.x0, (map.box.z1 - map.box.z0) * .9), noise: tn, rock, phone, rest, warm: warmed })))), call = async () => { hurry = true; now(); await summon(); await god.ready; return god; };
   const ink = new Ink(scene, tn), lines = new Lines(scene, tn); lines.fresh = () => (dirty = true); soon(); if (!dry) mark('land');
-  if (dry) { await usher.rest(async () => { if (wanted) throw STOP; await next(); }); mark('rehearsed'); for (const o of scene.children) o.geometry?.dispose(); shown.dispose(); for (const s of [shC, shL]) s.rt.dispose(); tState.dispose(); return; }
+  if (dry) { await usher.rest(async () => { if (wanted) throw STOP; await next(); }); return void mark('rehearsed'); }
   // what cuts holes in itself comes after what does not: the chip skips more that way
   const holes = (o) => (o.material && !o.material.transparent && /discard/.test(o.material.fragmentShader) ? .5 : 0); post.last(scene);
   const order = () => { const L = scene.children.map((o, i) => [(o.userData.ord || 0) + holes(o), i, o]); L.sort((a, b) => a[0] - b[0] || a[1] - b[1]); scene.children = L.map((l) => l[2]); }; let dirty = true;
@@ -358,7 +368,7 @@ export async function start({ canvas, hud, team, still, from, ready, dry }) {
   // the fine things come one at a time, so that no single frame has to take them all
   const close = still ? null : { scene: kit({ ...team.agents[0], role: 'lead', rank: 2, seed: .4 }, GI, shown.agents.texture), go(rest) { const k = close.scene; S.near = null; return rehearse({ r: renderer, scene: k, cam, lit: post.hdr, dark: shL.rt, rest }); } }; close?.scene.add(stages.near());
   const detail = async ([pb, rh, fh, ph, pj]) => {
-    const rest = () => still || next(); if (!still) { if (usher.left) await usher.rest(next); await S.near?.go(next); }
+    const rest = () => still || next(); if (!still) { if (usher.left) await usher.rest(next); if (S.near) { ask(renderer, S.near.scene, cam, post.hdr); await shaders(renderer); } await S.near?.go(next); }
     parts = new Parts(pb, pj, shown.agents.texture, scene); dirty = true; if (!still) await rest();
     for (const more of [() => terra.detail(rh), () => far.load(fh, 0), () => props.load(ph, 0)]) { more(); focusAt.set(1e9, 0, 0); dirty = true; if (!still) await rest(); }
     for (const k of ['lo', 'hi']) { const c = await carving(k); if (S._dead) return; if (!still) await hand(renderer, c.tex); stages.detail(c, k); focusAt.set(1e9, 0, 0); dirty = true; if (!still) await rest(); }
