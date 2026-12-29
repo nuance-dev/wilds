@@ -35,6 +35,20 @@ html,body{margin:0;height:100%;overflow:hidden;overscroll-behavior:none;-webkit-
 #ui .peb::before{content:"";position:absolute;inset:3px;border-radius:52% 48% 47% 53%/49% 53% 47% 51%;background:var(--stone);box-shadow:var(--edge),0 5px 10px -2px #1b140c80;transition:transform .18s var(--ease)}
 #ui .peb>*{position:relative}#ui .peb:active::before{transform:scale(.92)}
 #ui .peb:nth-child(even)::before{rotate:70deg;box-shadow:inset 1.5px -1.5px 1px #fff8e8cc,inset -2px 1.5px 2px #4a3a2473,0 3px 6px -2px #1b140c66}
+/* private: a mask in the corner, above everything, with its word beside it for as long as it is on */
+.veil{--ink:#2a231b;--ember:#b4431f;--edge:inset 1.5px 1.5px 1px #fff8e8cc,inset -1.5px -2px 2px #4a3a2473;--ease:cubic-bezier(.2,.7,.1,1);position:fixed;z-index:6;left:14px;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;pointer-events:none;color:#fffaf0;font:560 14px/1.3 Host,system-ui,sans-serif;text-shadow:0 1px 2px #0d0a06f2,0 0 4px #0d0a06cc,0 0 12px #0d0a06cc;transition:opacity .9s}
+.veil:not(.on){z-index:3}.opening .veil:not(.on){opacity:0}
+.veil .peb{all:unset;position:relative;width:46px;height:46px;flex:none;display:grid;place-items:center;color:var(--ink);cursor:pointer;pointer-events:auto;touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+.veil .peb::before{content:"";position:absolute;inset:3px;border-radius:52% 48% 47% 53%/49% 53% 47% 51%;background:var(--stone);box-shadow:var(--edge),0 5px 10px -2px #1b140c80;transition:transform .18s var(--ease)}
+.veil .peb:focus-visible{outline:2.5px solid #fffaf0;outline-offset:2px;border-radius:24px}.veil .peb:active::before{transform:scale(.92)}
+.veil svg{position:relative;width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.veil p{margin:0;display:grid}.veil:not(.on) p{opacity:0;transition:opacity .2s}.veil span{display:none}.veil b{font-size:17px;font-weight:660}.veil span{font-size:13.5px}
+.veil .peb:focus-visible+p{opacity:1}.veil .peb:focus-visible+p span{display:block}
+/* on: the dark stone. it fills with embers while you hold it */
+.veil.on .peb{color:#f4ead6}.veil.on .peb::before{background:linear-gradient(0deg,#ee6a2c,#b4431f) bottom/100% 0% no-repeat,linear-gradient(160deg,#5b6469,#343b40 45%,#23282c);box-shadow:inset 1.5px 1.5px 1px #aeb9bc80,inset -2px -2.5px 3px #0c0f1199,0 3px 9px -1px #0d0a0699}
+.veil.on.held .peb::before{background-size:100% 100%,auto;transition:background-size .8s linear}
+@media(hover:hover){.veil .peb:hover::before{transform:scale(1.07)}.veil .peb:hover+p{opacity:1}.veil .peb:hover+p span{display:block}}
+.told{position:fixed;z-index:3;left:18px;bottom:calc(18px + env(safe-area-inset-bottom));max-width:min(300px,60vw);color:#fffaf0;font:560 13.5px/1.35 Host,system-ui,sans-serif;text-decoration:none;text-wrap:balance;text-shadow:0 1px 2px #0d0a06f2,0 0 4px #0d0a06cc,0 0 12px #0d0a06cc}.told[hidden]{display:none}.told:hover,.told:focus-visible{text-decoration:underline;text-underline-offset:3px}
 #ui .back{position:absolute!important;top:calc(14px + env(safe-area-inset-top));left:14px}
 /* what the sea says, for whoever cannot see it */
 #ui .said{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}

@@ -152,7 +152,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
       const film = s.shot.kind === 'video' || s.shot.demo; s.live?.play?.(open.to === 1 && (cur || (m && film && s.shown > .4 && films++ < (Math.min(W, H) < 560 ? 4 : 9))), cur)
       if (s.cur !== cur) { s.cur = cur; s.box.classList.toggle('wk-now', cur); s.box.inert = !cur }
     })
-    ;slabs.forEach(({ mark: k }, i) => { if (i === now) slabs[i].fresh = false; k.classList.toggle('on', i === now); k.classList.toggle('new', !!slabs[i].fresh) }); apart.hidden = !canOpen()
+    ;slabs.forEach(({ mark: k }, i) => { if (i === now) slabs[i].fresh = false; k.classList.toggle('on', i === now); k.classList.toggle('new', !!slabs[i].fresh) }); apart.hidden = !canOpen(); talk.hidden = !!w.world.private
   }
   const canOpen = () => !!w.open && w.world.mode === 'live' && slabs[now] && !/^(log|story)$/.test(slabs[now].shot.kind)
 

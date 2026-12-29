@@ -8,6 +8,9 @@ const ends = 'bi da do fi ka ki ko la lo ma mi mo na ni ra ri ro ta to vi wen wi
 const rude = /^(bonbi|simbi|ronco|malmo|malta|kalma)$/i
 const more = starts.flatMap((start) => ends.map((end) => start + end)).filter((name) => !/(.)\1\1/.test(name) && !rude.test(name) && !names.includes(name))
 
+// Every name Wilds makes up itself, without a number behind it.
+export const ownNames = new Set([...names, ...more])
+
 // Picks a name nobody else has. `taken` maps names to ids and is kept on disk.
 // An app that already named its agent keeps that name.
 export function nameFor(id, taken, given) {

@@ -6,6 +6,8 @@
 
 Every project is an island. Every agent is a masked spirit. When one needs you, it stands up.
 
+**It runs on your computer. No account, no server, and it sends us nothing.**
+
 **[Open the demo](https://nuance-dev.github.io/wilds)** in your browser. Its agents and companies are made up.
 
 <table><tr>
@@ -54,10 +56,12 @@ Works with Claude Code, Codex and OpenCode.
 - **See everyone.** Working, waiting for you, idle, finished.
 - **Open what they made.** Videos, pictures, pages, files.
 - **Talk to them.** Answer, praise, scold, replace, hire. It reaches the real agent.
+- **Show it to anyone.** Press the mask in the corner. Every name, word and picture becomes a made-up one.
 
 ## Yours
 
-It runs on your computer. No account, no server. It asks before it connects.
+Your agents talk to their own AI company, as they always do. Wilds adds nothing to that, unless you
+let it tidy names with your own AI. It asks before it connects.
 
 `~/.wilds/bin/wilds connect --plan` shows what connecting changes. `~/.wilds/bin/wilds uninstall` undoes everything. [More](docs/how-it-works.md)
 

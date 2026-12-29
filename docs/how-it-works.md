@@ -16,11 +16,22 @@ Its own folder, `~/.wilds`, and one icon. Connecting an app adds what `wilds con
 
 ## What leaves your computer
 
-Nothing, from Wilds. Your agents talk to their own AI company as they always do, and Wilds never
+Wilds sends us nothing. There is no server of ours, no account, no counting and no check for updates:
+`wilds update` asks GitHub only when you run it. Your agents talk to their own AI company as they always do, and Wilds never
 sees your logins. Two things use that same AI through your own app: messages you send to an
 agent, and tidying names, which sends project and task titles. Tidying is a switch.
 
 A page an agent made may load things from the internet when it is shown, as in any browser.
+
+## Private mode
+
+For a stream, a video or someone beside you. Press the mask in the corner and it is on at once, also
+after a restart. Hold the mask to end it.
+
+Real names, words, pictures and files then stay inside the program and never reach the page. What you
+see instead is made up. First names Wilds invented stay, so you still know who is who. How many agents
+there are, what state they are in, since when, and which app they use stay true.
+Nothing you press reaches an agent, and no file opens. It hides what is in Wilds, not your other windows.
 
 ## More
 

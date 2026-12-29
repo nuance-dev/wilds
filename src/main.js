@@ -45,6 +45,9 @@ export async function main({ port } = {}) {
     },
     again: () => { Object.assign(settings, readJson(at('settings.json'), {})); hub.reconnect() },
     sort: () => sorter.now(),
+    // Private mode is written down first, so it is still on after a restart, whatever ends this one.
+    private: () => !!settings.private,
+    hide: (on) => { settings.private = !!on; keep() },
     quit,
   }
   server = await serve(hub, { port, tools })

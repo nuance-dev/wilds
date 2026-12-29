@@ -9,6 +9,7 @@ Real agents and demo agents never need different code.
 {
   v: 1,
   mode: 'live' | 'demo',
+  private?: true,        // names, words and pictures are made up, and every act is refused
   everyone?: boolean,    // true while those who finished long ago are shown too
   apps:     [App],
   projects: [Project],   // flat list; `parent` makes projects inside projects
@@ -111,6 +112,10 @@ is what it made at that moment. It is read from disk each time, so ask only when
 `option` is the index of the choice. `w.means(agentId, verb)` gives one true sentence about
 what an action does in the app that agent lives in, for whoever wants to know before pressing.
 The words live in `src/means.js`.
+
+`w.hide(on)` turns private mode on or off and opens the page again. While it is on, Wilds sends only who is
+where, in which state and since when (src/veil.js), and the page lends them the demo's work (web/private.js).
+There is no `w.rename`, `w.open` or `w.history` then.
 
 `w.setup()` reads which apps are connected, `w.tidy()` sorts names and roles with the person's
 own AI, `w.quit()` closes Wilds. `/connect.html` is the page for all of that. The demo has none

@@ -6,6 +6,7 @@ import { createServer } from 'node:http'
 import { open, stat } from 'node:fs/promises'
 import { extname, join, sep } from 'node:path'
 import { at, remove, root, version, writeJson } from './home.js'
+import { Veil } from './veil.js'
 
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webp': 'image/webp', '.avif': 'image/avif', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.bin': 'application/octet-stream', '.wasm': 'application/wasm', '.mp4': 'video/mp4', '.ico': 'image/x-icon', '.webmanifest': 'application/manifest+json', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg' }
 const secret = () => randomBytes(24).toString('base64url')
@@ -18,11 +19,18 @@ const alone = {
 // Only the person, in the page, may do these. An agent must not approve itself.
 const personOnly = new Set(['accept', 'allow', 'deny', 'answer', 'fire', 'rehire', 'replace', 'praise', 'scold'])
 
+// In private mode the page may ask for these and nothing else. What it sees is made up, so nothing it presses reaches an agent.
+const quietly = new Set(['/api/private', '/api/map', '/api/wake', '/api/opened', '/api/setup', '/api/sort', '/api/quit'])
+
 export async function serve(hub, { port = 4747, tools } = {}) {
   const key = secret()       // for helpers on this computer
   const visit = secret()     // for the page, never written to disk
   const tickets = new Map()  // one-time codes that open the page
   const pages = new Set()
+  const veil = new Veil(hub.world)
+  const hidden = () => !!tools.private?.()
+  // What the page may know. Helpers on this computer get the real thing.
+  const seen = () => (hidden() ? veil.all(hub.world.all()) : hub.world.all())
   let address
 
   const server = createServer(async (request, response) => {
@@ -40,6 +48,7 @@ export async function serve(hub, { port = 4747, tools } = {}) {
         // Pages made by agents run alone and carry no cookie. Their address is the key, and
         // it opens only their own folder.
         const [, code, rest] = url.pathname.match(/^\/page\/([\w-]+)\/(.*)$/) ?? []
+        if (code && hidden()) return page(response, 404, 'Private is on.')
         if (code) return await part(request, response, code, hub.media.part(code, decodeURIComponent(rest)))
       }
       const origin = request.headers.origin
@@ -60,7 +69,8 @@ export async function serve(hub, { port = 4747, tools } = {}) {
       if (!person && !helper) return path === '/' ? page(response, 403, 'Open Wilds from its icon.') : reply(403, { error: 'closed' })
 
       if (request.method === 'GET') {
-        if (path === '/api/world') return reply(200, hub.world.all())
+        if (person && hidden() && /^\/(media|api\/(history|folders))\b/.test(path)) return reply(404, { error: 'private' })
+        if (path === '/api/world') return reply(200, person ? seen() : hub.world.all())
         if (path === '/api/news' && person) return news(request, response)
         if (path === '/api/setup' && person) return reply(200, await tools.look())
         if (path === '/api/folders') return reply(200, Object.fromEntries(hub.world.roots))
@@ -72,6 +82,8 @@ export async function serve(hub, { port = 4747, tools } = {}) {
       }
       if (request.method !== 'POST') return reply(405, { error: 'no' })
       if (person && !origin) return reply(403, { error: 'wrong page' })
+
+      if (person && hidden() && !quietly.has(path)) return reply(200, { ok: false, when: 'now', say: 'Private is on' })
 
       if (path === '/api/file' && person) {
         const bytes = await read(request, 200_000_000)
@@ -89,6 +101,11 @@ export async function serve(hub, { port = 4747, tools } = {}) {
         return reply(200, await hub.hire(person ? body : { ...body, model: undefined }))
       }
       if (path === '/api/open' && person) return reply(200, await hub.open(String(body.id ?? '')))
+      if (path === '/api/private' && person) {
+        tools.hide(body.on === true)
+        for (const send of pages) send({ world: seen() })
+        return reply(200, { ok: true })
+      }
       if (path === '/api/everyone' && person) return reply(200, hub.world.everyone(body.on))
       if (path === '/api/map' && person) return reply(200, hub.world.place(body.map))
       if (path === '/api/wake' && person) return reply(200, hub.world.wake(String(body.project ?? '')))
@@ -133,12 +150,12 @@ export async function serve(hub, { port = 4747, tools } = {}) {
   function news(request, response) {
     response.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' })
     const send = (value) => response.write(`data: ${JSON.stringify(value)}\n\n`)
-    send({ world: hub.world.all() })
+    send({ world: seen() })
     pages.add(send)
     const beat = setInterval(() => response.write(': still here\n\n'), 20_000)
     response.on('close', () => { pages.delete(send); clearInterval(beat) })
   }
-  hub.world.listeners.add((change) => { for (const send of pages) send(change) })
+  hub.world.listeners.add((change) => { if (!pages.size) return; const news = hidden() ? veil.news(change) : change; for (const send of pages) send(news) })
 
   // In a page, /style.css means the top of its own folder. The browser asks each time whether
   // a part has changed, so work an agent just redid never shows its old look.

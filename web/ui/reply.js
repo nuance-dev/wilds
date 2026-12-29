@@ -28,7 +28,7 @@ export function mountReply({ w, host, now, lift = () => {}, talk = () => {}, sen
     if (at) { at.face.querySelectorAll('.wk-spot').forEach((n) => n.remove()); for (const [x, y] of draft?.spots ?? []) { const n = el('i', 'wk-spot'); n.style.left = x * 100 + '%'; n.style.top = y * 100 + '%'; at.face.append(n) } }
     grow() }
   function open() {
-    if (on) return; at = now(); const who = at && hearer(w, at.shot, at.ref); if (!at) return
+    if (on || w.world.private) return; at = now(); const who = at && hearer(w, at.shot, at.ref); if (!at) return
     on = true; listens(); draft = drafts.get(at.shot.id) ?? { text: '', files: [], spots: [] }; drafts.set(at.shot.id, draft); field.value = draft.text; field.placeholder = who?.name ?? ''; said.textContent = ''; at.live?.rest?.(true)
     bar.classList.remove('told'); bar.hidden = false; host.classList.add('wk-talking'); draw(); field.focus({ preventScroll: true }); room(); talk(true) }
   function close() { if (!on) return; on = false; ear?.abort(); draft.text = field.value; if (at) { at.face.querySelectorAll('.wk-spot').forEach((n) => n.remove()); at.live?.rest?.(false) } bar.hidden = true; host.classList.remove('wk-talking'); lift(0); if (bar.contains(document.activeElement)) host.focus({ preventScroll: true }); at = null; talk(false) }

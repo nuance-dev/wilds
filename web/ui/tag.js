@@ -200,7 +200,8 @@ export function mountTag({ S, w, work, root }) {
       out(false);
     }, secs * 1000);
   };
-  const can = (a, v) => !a.can || a.can.includes(v) || v === 'accept';
+  // in private mode everything you read is made up, so nothing you press may reach anyone
+  const can = (a, v) => !w.world.private && (!a.can || a.can.includes(v) || v === 'accept');
   async function act(verb, more) {
     const a = id;
     let r;
@@ -219,7 +220,7 @@ export function mountTag({ S, w, work, root }) {
       fits = FITS[a.state] ?? DONE,
       has = {
         say: can(a, 'say'),
-        praise: claims || can(a, 'praise'),
+        praise: can(a, claims ? 'accept' : 'praise'),
         scold: !/work|ask/.test(a.state) && can(a, 'scold'),
         story: true,
         stop: /work|ask/.test(a.state) && can(a, 'stop'),
@@ -277,14 +278,14 @@ export function mountTag({ S, w, work, root }) {
   function fill() {
     const a = id && w.agent(id);
     if (!a) return;
-    const claims = a.state === 'claims',
+    const claims = a.state === 'claims' && !w.world.private,
       left = met === id && !/ask|claims/.test(a.state) ? waiting().length : 0, // you have just answered them, and others wait too
       sig = [id, a.name, a.state, a.ask?.id, a.ask?.q, left].join('|');
     if (sig === drawn) return;
     const fresh = !drawn.startsWith(id + '|');
     drawn = sig;
     if (name.isConnected) name.textContent = a.name;
-    const q = a.state === 'ask' && a.ask;
+    const q = a.state === 'ask' && !w.world.private && a.ask;
     idle = (q && q.kind !== 'allow' && q.detail) || '';
     if (fresh || !note) hint.textContent = idle;
     // what is asked is cut into the stone only where the answers do not say it themselves
@@ -339,8 +340,9 @@ export function mountTag({ S, w, work, root }) {
     mark ? app.setAttribute('aria-label', s) : app.removeAttribute('aria-label');
   };
   name.onclick = () => {
+    if (!w.rename) return;
     edit(name, w.agent(id)?.name ?? '', async (s) => {
-      const r = await w.rename?.(id, s);
+      const r = await w.rename(id, s);
       if (r && !r.ok) tell(r.say);
       name.textContent = w.agent(id)?.name ?? '';
     });

@@ -42,6 +42,15 @@ export async function connect({ demo, reading } = {}) {
   if (first?.mode !== 'live') return demo
   if (demo && first.agents.length < 2) return demo
 
+  // In private mode Wilds sends no names, words or pictures. Made-up ones take their place.
+  const dress = first.private ? await import('./private.js').then((m) => m.wardrobe(), () => (news) => news) : (news) => news
+  dress(first)
+  // Goes dark at once, then opens again on what may be seen.
+  const dark = () => { document.body.style.display = 'none' }
+  const again = () => { dark(); location.reload() }
+  // The browser may keep a page to go back to. That one could be from before.
+  addEventListener('pageshow', (e) => { if (e.persisted) again() })
+
   const world = first
   const agents = new Map(), projects = new Map(), listeners = new Set()
   const fill = () => {
@@ -72,6 +81,8 @@ export async function connect({ demo, reading } = {}) {
     if (news.world) {
       // The full picture, on opening and after every lost connection.
       const next = news.world
+      if (!next.private !== !world.private) return again()
+      dress(next)
       const now = new Set([...next.agents, ...next.projects].map((one) => one.id))
       const goneAgents = [...agents.keys()].filter((id) => !now.has(id)), goneProjects = [...projects.keys()].filter((id) => !now.has(id))
       drop(world.agents, agents, goneAgents); drop(world.projects, projects, goneProjects)
@@ -79,12 +90,13 @@ export async function connect({ demo, reading } = {}) {
       world.apps = next.apps
       return tell([...goneAgents, ...next.agents.map((a) => a.id)], [...goneProjects, ...next.projects.map((p) => p.id)])
     }
+    dress(news)
     drop(world.agents, agents, news.gone); drop(world.projects, projects, news.gone)
     merge(world.projects, projects, news.projects); merge(world.agents, agents, news.agents)
     tell([...news.gone, ...news.agents.map((a) => a.id)], [...news.gone, ...news.projects.map((p) => p.id)])
   }
 
-  return {
+  const live = {
     world,
     agent: (id) => agents.get(id),
     project: (id) => projects.get(id),
@@ -121,5 +133,16 @@ export async function connect({ demo, reading } = {}) {
     setup: (change) => (change ? send('/api/setup', change) : fetch('/api/setup').then((r) => r.json()).catch(() => lost)),
     tidy: () => send('/api/sort', {}),
     quit: () => send('/api/quit', {}),
+    // Private mode: the page goes dark before anyone hears of it, and stays dark if Wilds did not.
+    async hide(on = true) {
+      if (on) dark()
+      const { ok } = await send('/api/private', { on })
+      if (ok) again()
+      else if (on) document.documentElement.append(Object.assign(document.createElement('p'), { id: 'wait', textContent: lost.say, style: 'animation:none;opacity:1' }))
+      return { ok, when: 'now', say: ok ? '' : lost.say }
+    },
   }
+  // What it shows is made up, so there is nothing to rename, open or read back.
+  if (world.private) for (const real of ['rename', 'open', 'history']) delete live[real]
+  return live
 }
