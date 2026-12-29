@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>simonw/datasette</title>
+<script>
+// GitHub Pages answers every address it does not know with this page, so owner/name is an address of its own.
+(() => { const at = location.hostname.endsWith('.github.io') ? '/' + location.pathname.split('/')[1] + '/' : document.documentElement.dataset.base || '/'; window.__at = at; const b = document.createElement('base'); b.href = at; document.head.append(b); })();
+</script>
+<meta name="description" content="Type any GitHub repository. Whoever works on it becomes a spirit on its island.">
+<meta property="og:title" content="simonw/datasette, as an island">
+<meta property="og:description" content="Whoever works on it is a spirit there.">
+<meta property="og:url" content="https://nuance-dev.github.io/wilds/simonw/datasette/">
+<meta property="og:image" content="https://nuance-dev.github.io/wilds/simonw/datasette/card.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
+<style>html{background:#798f9d}#sea{position:fixed;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;opacity:0;transition:opacity .5s}#sea.on{opacity:1}#sea.off{opacity:0;transition:opacity .4s linear}#wait{display:none}#ui{transition:opacity .9s}.opening #ui{opacity:0}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<script>for (const h of ['ui/hud.css', 'ui/work.css', 'island/island.css']) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: h })); document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: 'icon.png' }));</script>
+<script src="sea.js"></script>
+<canvas id="gl"></canvas>
+<div id="hud"></div>
+<script type="module" src="island/boot.js"></script>
+</body>
+</html>

@@ -41,7 +41,7 @@ export class Pictures {
     this.held = null; // the island whose picture is large and alive
   }
   async open(breath) {
-    await openShots();
+    await openShots(this.w.world.mode !== 'island'); // the pieces of the demo are not on an island of real people
     for (const e of this.L) {
       this.isle(e, 0);
       await breath?.();

@@ -56,7 +56,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
       if (best > 0) list.unshift(...list.splice(best, 1))
     }
     const had = new Set(), out = []
-    for (const s of list) { const key = s && (s.src || s.work || s.demo || s.id); if (!s || had.has(key)) continue; had.add(key); out.push(s.work ? { ...s, kind: 'work' } : s); if (out.length === 24) break }
+    for (const s of list) { const key = s && (s.src || s.work || (s.url ? s.id : s.demo) || s.id); if (!s || had.has(key)) continue; had.add(key); out.push(s.work ? { ...s, kind: 'work' } : s); if (out.length === 24) break }
     if (!out.length) out.push(quiet({ project, agent }))
     if (agent) out.push(...aside.filter((s) => !had.has(s.src || s.demo || s.id)), { id: 'story', kind: 'story', alt: w.agent(agent)?.name ?? '' }); return out
   }
@@ -154,7 +154,7 @@ export function mountWork({ S = {}, w, root = document.body }) {
     })
     ;slabs.forEach(({ mark: k }, i) => { if (i === now) slabs[i].fresh = false; k.classList.toggle('on', i === now); k.classList.toggle('new', !!slabs[i].fresh) }); apart.hidden = !canOpen()
   }
-  const canOpen = () => !!w.open && w.world.mode === 'live' && slabs[now] && !/^(log|story)$/.test(slabs[now].shot.kind)
+  const canOpen = () => !!w.open && w.world.mode !== 'demo' && slabs[now] && !/^(log|story)$/.test(slabs[now].shot.kind)
 
   function tick(t) {
     const dt = Math.min(.06, (t - last) / 1000 || .016); last = t; const wait = open.to === 1 && open.v === 0 && t - born < 180 && !slabs[now]?.face.querySelector('.in,.wk-file'); for (const s of springs) if (s !== open || !wait) s.step(dt) // never leave the stone empty-handed

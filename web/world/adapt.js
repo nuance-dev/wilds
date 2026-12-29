@@ -32,12 +32,12 @@ export function toTeam(w) {
   for (const g of groups) g.members.sort((a, b) => (agents[b].role === 'lead') - (agents[a].role === 'lead'));
   const projects = groups
     .filter((g) => g.parent < 0)
-    .map((g) => ({ id: g.id, key: g.key, salt: hash(g.key) % 9973, root: g.id, size: g.size, tint: tint(world.projects[g.id].tint) }));
+    .map((g) => ({ id: g.id, key: g.key, salt: world.projects[g.id].salt ?? hash(g.key) % 9973, climate: world.projects[g.id].climate, root: g.id, size: g.size, tint: tint(world.projects[g.id].tint) }));
   return { w, agents, groups, projects, chief: agents.find((a) => a.role === 'chief') };
 }
 export function keyed(S, team, w) { // the engine speaks numbers, everyone else speaks ids
-  const num = (k) => typeof k === 'number' ? k : team.agents.findIndex((a) => a.key === k), grp = (k) => team.groups.findIndex((g) => g.key === k), raw = { open: S.open.bind(S), go: S.go.bind(S), at: S.at, opened: S.opened, act: S.act.bind(S), hire: S.hire.bind(S) };
-  S.open = (k) => { const n = num(k); if (n >= 0) raw.open(n); }; S.go = (k) => raw.go(k == null ? -1 : grp(k)); S.at = () => team.groups[raw.at()]?.key ?? null; S.opened = () => team.agents[raw.opened()]?.key ?? null; S.act = (k, v, then) => raw.act(num(k), v, then);
+  const num = (k) => typeof k === 'number' ? k : team.agents.findIndex((a) => a.key === k), grp = (k) => team.groups.findIndex((g) => g.key === k), raw = { open: S.open.bind(S), go: S.go.bind(S), at: S.at, opened: S.opened, act: S.act.bind(S), hire: S.hire.bind(S), where: S.where.bind(S) };
+  S.open = (k) => { const n = num(k); if (n >= 0) raw.open(n); }; S.where = (k) => raw.where(num(k)); S.go = (k) => raw.go(k == null ? -1 : grp(k)); S.at = () => team.groups[raw.at()]?.key ?? null; S.opened = () => team.agents[raw.opened()]?.key ?? null; S.act = (k, v, then) => raw.act(num(k), v, then);
   const seen = new Map(w.world.agents.map((a) => [a.id, a.state]));
   const join = (k, a) => { const g = team.groups.findIndex((q) => q.key === a.project); if (g < 0) return void (stale ||= !!a.project); const n = raw.hire(a.role, { group: g, agent: { key: k, app: a.app, name: a.name, seed: a.seed, role: a.role, rank: a.rank, state: a.state, praise: a.praise, scold: a.scold, screen: 'code', log: a.log.map((l) => l.say) } }); if (n == null) stale = true; seen.set(k, a.state); if (a.state !== 'work') setTimeout(() => S.act(k, w.agent(k)?.state ?? a.state), 3600); };
   w.on('change', ({ agents }) => { for (const k of agents) { const a = w.agent(k); if (!a) { if (seen.delete(k)) raw.act(num(k), 'fire'); } else if (!seen.has(k)) num(k) >= 0 && S.act(k, 'back', a.state) ? seen.set(k, a.state) : join(k, a); else if (seen.get(k) !== a.state) { seen.set(k, a.state); S.act(k, a.state); } } });
