@@ -102,3 +102,21 @@ test('whoever stopped without a word does not look busy', { skip: process.platfo
   try { await claudes.count() } finally { process.env.PATH = old }
   assert.deepEqual([seen(id.id)[0], seen(at.id)[0]], ['rest', 'work'])
 })
+
+test('whoever asks through Wilds is not sent to their own window first', { skip: process.platform === 'win32' }, async () => {
+  const hears = claude(said('user', 'Count the shells', 1)), deaf = claude(said('user', 'Count the crabs', 1))
+  const files = [hears, deaf].map((one) => claudes.open(one.path)), sessions = files.map((file) => file.session)
+  claudes.hears.add(sessions[0])
+  const bin = join(home, 'bin'), old = process.env.PATH
+  save(join(bin, 'claude'), ['#!/bin/sh', `echo '${JSON.stringify(sessions.map((sessionId) => ({ pid: 1, kind: 'interactive', sessionId, status: 'waiting' })))}'`])
+  chmodSync(join(bin, 'claude'), 0o755)
+  process.env.PATH = `${bin}${delimiter}${old}`
+  const asks = () => [hears, deaf].map((one) => claudes.world.get(one.id).ask?.id)
+  try {
+    await claudes.count()
+    assert.deepEqual(asks(), [undefined, 'window'])
+    files[0].waiting -= 4000
+    await claudes.count()
+    assert.deepEqual(asks(), ['window', 'window'])
+  } finally { process.env.PATH = old }
+})
