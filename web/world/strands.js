@@ -78,6 +78,10 @@ const mk = (flat, depth) => new THREE.RawShaderMaterial({ glslVersion: THREE.GLS
 let M = null; export const strandMats = () => (M ||= { hair: mk(false, false), flat: mk(true, false), hairD: mk(false, true), flatD: mk(true, true) });
 let G = null; const strips = () => (G ||= { hair: strip(2, 6), flat: strip(3, 8) });
 
+// A coat of a few broad plates has no hair to spare: leave some out and there is a hole. They go last
+const flat = (kind, n) => kind === 'flat' && n < 400;
+export const share = (o, lod) => Math.ceil(o.userData.n * (o.userData.few ? Math.min(1, lod * 2) : lod));
+
 export class Strands { // a growing list, then two meshes
   constructor() { this.h = []; this.f = []; }
   // cp: 12 numbers, n: coat normal, c/d: root and tip colour (sqrt-linear 0..1)
@@ -88,7 +92,7 @@ export class Strands { // a growing list, then two meshes
     list.forEach(([ty, p, w, s, ao, nn, c, d, bone, tw, k1, k2], i) => { const o = i * 16; a.set([p[0], p[1], p[2], w, p[3], p[4], p[5], s, p[6], p[7], p[8], ty + (bone ? 0.75 : 0.25), p[9], p[10], p[11], ao], o); b.set([q(c[0]), q(c[1]), q(c[2]), q(k1), q(d[0]), q(d[1]), q(d[2]), q(k2)], i * 8); const l = Math.hypot(...nn) || 1; m.set([nn[0] / l * 127, nn[1] / l * 127, nn[2] / l * 127, Math.max(-127, Math.min(127, tw * 127))].map(Math.round), i * 4); });
     const g = new THREE.InstancedBufferGeometry(), S = strips()[kind]; g.setAttribute('position', S.p); g.setIndex(S.i); const ia = new THREE.InstancedInterleavedBuffer(a, 16); [0, 4, 8, 12].forEach((o, k) => g.setAttribute('a' + k, new THREE.InterleavedBufferAttribute(ia, 4, o)));
     const ib = new THREE.InstancedInterleavedBuffer(b, 8); g.setAttribute('aC', new THREE.InterleavedBufferAttribute(ib, 4, 0, true)); g.setAttribute('aD', new THREE.InterleavedBufferAttribute(ib, 4, 4, true)); g.setAttribute('aN', new THREE.InstancedBufferAttribute(m, 4, true)); g.setAttribute('aI', new THREE.InstancedBufferAttribute(new Float32Array([index]), 1, false, 1e6));
-    g.instanceCount = n; g._maxInstanceCount = n; const mat = strandMats(), o = new THREE.Mesh(g, mat[kind]); o.frustumCulled = false; o.userData = { lit: mat[kind], depth: mat[kind + 'D'], n, kind }; return o;
+    g.instanceCount = n; g._maxInstanceCount = n; const mat = strandMats(), o = new THREE.Mesh(g, mat[kind]); o.frustumCulled = false; o.userData = { lit: mat[kind], depth: mat[kind + 'D'], n, kind, few: flat(kind, n) }; return o;
   }
   meshes(index, rnd) { const r = []; if (this.h.length) r.push(Strands.mesh(this.h, 'hair', index, rnd)); if (this.f.length) r.push(Strands.mesh(this.f, 'flat', index, rnd)); return r; }
 }
