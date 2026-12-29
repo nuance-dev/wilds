@@ -311,7 +311,9 @@ export class Claude {
       if (!running && raw.phase === 'work' && Date.now() - raw.moved > 60_000) this.world.put(file.id, { phase: 'lost', running: null, ask: null })
       // A turn can end without a word, and then only this says so. Someone who just began may not be counted as busy yet.
       if (running && session.status === 'idle' && raw.phase === 'work' && !raw.ask && raw.moved < began - 5000) this.world.put(file.id, { phase: 'done', running: null })
-      if (running && session.status === 'waiting' && !raw.ask) this.world.put(file.id, { ask: { id: 'window', kind: 'text', q: 'Waiting for you in its own window', options: [] } })
+      // Whoever hears us asks through Wilds, a moment after this says "waiting". Only if no question came by a later look is it in their window.
+      file.waiting = running && session.status === 'waiting' && !raw.ask ? file.waiting || began : 0
+      if (file.waiting && (!this.hears.has(file.session) || began - file.waiting > 3000)) this.world.put(file.id, { ask: { id: 'window', kind: 'text', q: 'Waiting for you in its own window', options: [] } })
       if (raw.ask?.id === 'window' && session?.status !== 'waiting') this.world.put(file.id, { ask: null })
     }
   }
@@ -330,7 +332,7 @@ export class Claude {
       : event.transcript_path
     const file = path && this.open(path)
     if (!this.hears.has(event.session_id)) { this.hears.add(event.session_id); setTimeout(() => this.refresh(), 50) }
-    if (file) { this.read(file); this.person(file, { cwd: event.cwd }) }
+    if (file) { file.waiting = 0; this.read(file); this.person(file, { cwd: event.cwd }) }
     const say = (text) => ({ hookSpecificOutput: { hookEventName: event.hook_event_name, additionalContext: text } })
     switch (event.hook_event_name) {
       case 'UserPromptSubmit': {

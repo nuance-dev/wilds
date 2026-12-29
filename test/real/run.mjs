@@ -90,8 +90,8 @@ try {
       const file = `${app}-${verb}.txt`
       await until(id, (one) => one.state !== 'work', 15_000)
       const said = await post('/api/act', { agent: id, do: 'say', text: tools[app](file) })
-      const asking = await until(id, (one) => one.ask)
-      if (!check(`${app}: asks before it runs something`, asking?.ask.kind === 'allow', [said, await agent(id)])) continue
+      const asking = await until(id, (one) => one.ask?.kind === 'allow')
+      if (!check(`${app}: asks before it runs something`, !!asking, [said, await agent(id)])) continue
       await post('/api/act', { agent: id, do: verb, ask: asking.ask.id })
       await until(id, (one) => !one.ask && one.state !== 'work', 20_000)
       for (let i = 0; i < 20 && there && !existsSync(join(place, file)); i++) await wait(200)
