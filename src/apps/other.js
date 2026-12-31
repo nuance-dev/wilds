@@ -34,8 +34,10 @@ export class Other {
     if (!id) return { ok: false, say: 'Wilds does not know you yet. Add --as "<your job in three words>".' }
     this.work.told(id, { say, image, done })
     if (!id.startsWith('other:')) return { ok: true }
+    // Each --done is a new claim. Approval of an earlier one does not carry over.
+    const moved = this.world.now()
     this.world.put(id, {
-      moved: Date.now(), phase: done || ask ? 'done' : 'work', ...(done && { changed: true }),
+      moved, phase: done || ask ? 'done' : 'work', changed: !!done, ...(done && { changedAt: moved }),
       ask: ask ? { id: `q${hash(id + ask).slice(0, 10)}`, kind: 'text', q: short(ask, 140), options: [] } : null,
     })
     const words = this.mail.take(id)

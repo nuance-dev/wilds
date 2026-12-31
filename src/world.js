@@ -296,6 +296,7 @@ export class World {
 
   drop(id) {
     if (!this.raw.delete(id)) return
+    if (id === this.kept.chief) this.touch(chiefId)
     const was = this.agents.get(id)
     this.agents.delete(id)
     this.gone.add(id)
@@ -486,13 +487,18 @@ export class World {
     return { ok: back.length > 0, when: 'now', say: back.length ? 'Awake' : 'Nobody is asleep here' }
   }
 
+  // Use the same conversation and approval record when the clock advances as when the page opens.
+  asChief(raw) {
+    return { ...raw, ...this.raw.get(this.kept.chief), id: chiefId, boss: null, root: null, can: ['say', 'answer', 'allow', 'stop'] }
+  }
+
   agent(raw, now) {
     const note = this.kept.agents[raw.id] ?? {}
     const isChief = raw.id === chiefId
     // Since when it waits, which is later than when it started.
     const real = isChief ? this.raw.get(this.kept.chief) ?? raw : raw
     if (real.ask?.id !== real.asked?.id) real.asked = real.ask ? { id: real.ask.id, t: real.moved } : null
-    if (isChief) raw = { ...raw, ...this.raw.get(this.kept.chief), id: chiefId, boss: null, root: null, can: ['say', 'answer', 'allow', 'stop'] }
+    if (isChief) raw = this.asChief(raw)
     const helpers = raw.helpers ?? 0
     const role = isChief ? 'chief' : note.role ?? this.roleOf(raw, note, helpers)
     const project = isChief ? null : note.group ?? (raw.root ? this.project(raw.root).id : null)
@@ -661,7 +667,9 @@ export class World {
     this.gather()
     for (const [id, raw] of this.raw) {
       const seen = this.agents.get(id)
-      if (id !== chiefId && (seen ? seen.state !== this.state(raw, now) || this.left(raw) || this.old(raw, now) : raw.root && !this.left(raw) && !this.old(raw, now) && !this.kept.agents[id]?.fired && id !== this.kept.chief)) this.touch(id)
+      if (id === chiefId) {
+        if (seen && seen.state !== this.state(this.asChief(raw), now)) this.touch(id)
+      } else if (seen ? seen.state !== this.state(raw, now) || this.left(raw) || this.old(raw, now) : raw.root && !this.left(raw) && !this.old(raw, now) && !this.kept.agents[id]?.fired && id !== this.kept.chief) this.touch(id)
     }
   }
 

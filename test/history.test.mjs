@@ -66,7 +66,9 @@ rmSync(gone, { recursive: true }); rmSync(lastMonth[2], { recursive: true })
 
 const day = new Date(now - HOUR)
 const codex = (n, about, lines, day = new Date(now - HOUR), ago = 1) => {
-  const id = `01a2ba9b-1985-7b43-a509-${String(n).padStart(12, '0')}`
+  // Rollouts.find reads the session date from the first 48 bits of the id.
+  const born = day.getTime().toString(16).padStart(12, '0')
+  const id = `${born.slice(0, 8)}-${born.slice(8)}-7b43-a509-${String(n).padStart(12, '0')}`
   const all = [['session_meta', { id, cwd: site, timestamp: day.toISOString(), base_instructions: { text: 'z'.repeat(20_000) }, ...about }],
     ['response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context>\n<cwd>/x</cwd>\n</environment_context>' }] }], ...lines]
   file(join(home, '.codex', 'sessions', String(day.getFullYear()), String(day.getMonth() + 1).padStart(2, '0'), String(day.getDate()).padStart(2, '0'), `rollout-x-${id}.jsonl`),
