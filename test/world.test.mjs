@@ -4,12 +4,14 @@ import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { test } from 'node:test'
+import { Other } from '../src/apps/other.js'
 import { Gallery, tooWide } from '../src/gallery.js'
 import { shown } from '../src/home.js'
 import { Media } from '../src/media.js'
 import { answered } from '../src/outside.js'
 import { projectName, projectRoot, World } from '../src/world.js'
 import { Work } from '../src/work.js'
+import { look } from '../web/ui/god.js'
 
 const dir = mkdtempSync(join(tmpdir(), 'wilds-world-'))
 const MINUTE = 60_000
@@ -42,6 +44,77 @@ test('each state says only what is known', () => {
   world.put(id, { ask: null })
   clock.now += 13 * 60 * MINUTE
   assert.equal(see(id).state, 'rest')
+})
+
+// Made-up conversations, with the same clock for the app and the page.
+test('the Chief falls quiet too, and only a change reaches the page', () => {
+  const { clock, world, see } = fresh('chief')
+  const id = 'codex:harbour', start = clock.now
+  world.put(id, { app: 'codex', phase: 'work', turn: start, moved: start })
+  world.alias(id)
+  assert.equal(see('chief').busy, start)
+  const news = []
+  world.listeners.add(({ agents }) => news.push(...agents))
+  clock.now += 6 * MINUTE
+  assert.equal(see('chief').state, 'work')
+  assert.equal(news.length, 0)
+  clock.now++
+  const quiet = see('chief')
+  assert.equal(quiet.state, 'quiet')
+  assert.equal(quiet.updated, start)
+  assert.ok(!('busy' in quiet))
+  world.tick()
+  world.flush()
+  assert.deepEqual(news.map((a) => a.id), ['chief'])
+})
+
+test('the Chief stops asking after half a day, unless permission is still open', () => {
+  const { clock, world, work, see } = fresh('questions')
+  const id = 'claude:harbour'
+  const waiting = () => look('who needs me', world.all(), clock.now).agents
+  world.put(id, { app: 'claude', phase: 'work', moved: clock.now })
+  world.alias(id)
+  work.finished(id, 'Which sail should we use?')
+  assert.equal(see('chief').ask.t, clock.now)
+  assert.deepEqual(waiting(), ['chief'])
+  clock.now += 12 * 60 * MINUTE
+  assert.equal(see('chief').ask, null)
+  assert.deepEqual(waiting(), [])
+  world.put(id, { moved: clock.now, ask: { id: 'gate', kind: 'allow', q: 'Open the gate?', options: [] } })
+  assert.equal(see('chief').why, 'Waiting for your yes')
+  clock.now += 13 * 60 * MINUTE
+  assert.equal(see('chief').state, 'ask')
+  world.drop(id)
+  assert.deepEqual(waiting(), [])
+  assert.equal(see('chief').state, 'rest')
+})
+
+test('a new report cannot inherit approval of an earlier job', async (t) => {
+  const { clock, world, work, see } = fresh('reports')
+  t.mock.method(Date, 'now', () => clock.now)
+  const other = new Other({ world, work })
+  const who = { cwd: dir, as: 'sail maker' }
+  const id = other.who(who)
+  const done = () => look('what finished', world.all(), clock.now).agents
+  other.report({ ...who, say: 'First sail ready', done: true })
+  assert.equal(see(id).state, 'claims')
+  clock.now++
+  world.accept(id)
+  assert.equal(see(id).state, 'proven')
+  clock.now++
+  other.report({ ...who, say: 'Starting the next sail' })
+  assert.equal(see(id).state, 'work')
+  other.report({ ...who, ask: 'Which colour?' })
+  assert.equal(see(id).state, 'ask')
+  await other.act(id, 'answer', { text: 'Blue' })
+  assert.equal(see(id).state, 'rest')
+  assert.deepEqual(done(), [])
+  other.report({ ...who, say: 'Blue sail ready', done: true })
+  assert.equal(see(id).state, 'claims')
+  assert.deepEqual(done(), [id])
+  clock.now += 13 * 60 * MINUTE
+  assert.equal(see(id).state, 'rest')
+  assert.deepEqual(done(), [])
 })
 
 test('a repository is one project, and one inside another is its child', async () => {
